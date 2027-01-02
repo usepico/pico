@@ -1047,14 +1047,14 @@ find = '''
 '''
 replace = '''
 '''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "goes on past two minutes when a start failed in between, and ends once the daemon is ready" }
+catcher = { test = 'packages/runtime/src/lifecycle/start-wait.large.test.ts', harness = 'vitest-large', title = "goes on past two minutes while starts keep failing, ends with exit 1 once the restricted start of the current version failed, and ends after two minutes when a new launcher takes the home on every look and nothing starts" }
 
 [[mutant]]
 id = 'runtime: start keeps waiting after the restricted start of the current version failed'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (status.staged === null && status.launcher?.failures.some(({ restricted }) => restricted))'
 replace = 'if (false)'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "ends with exit 1 once the restricted start of the current version failed" }
+catcher = { test = 'packages/runtime/src/lifecycle/start-wait.large.test.ts', harness = 'vitest-large', title = "goes on past two minutes while starts keep failing, ends with exit 1 once the restricted start of the current version failed, and ends after two minutes when a new launcher takes the home on every look and nothing starts" }
 
 [[mutant]]
 id = 'runtime: a new launcher pid extends the wait for the daemon'
@@ -1066,7 +1066,7 @@ replace = '''
     status.current,
     status.launcher?.pid,
 '''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "ends after two minutes when another launcher takes the home on every look and nothing starts" }
+catcher = { test = 'packages/runtime/src/lifecycle/start-wait.large.test.ts', harness = 'vitest-large', title = "goes on past two minutes while starts keep failing, ends with exit 1 once the restricted start of the current version failed, and ends after two minutes when a new launcher takes the home on every look and nothing starts" }
 
 [[mutant]]
 id = 'runtime: update repeats the paths after a rollback whose record it already printed'

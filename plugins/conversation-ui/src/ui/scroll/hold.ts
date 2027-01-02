@@ -19,6 +19,8 @@ export interface Hold {
   readonly step: (button: Element | null) => void;
   readonly place: (row: HTMLElement | null, aim?: Aim) => void;
   readonly correct: () => void;
+  // Takes the view to the end of the conversation.
+  readonly end: () => void;
   // Whether the view moved since the hold last corrected it, and the held row moved with it, as the content
   // does under a scroll by the person. A layout change that the browser anchors moves the view and not the row.
   readonly away: () => boolean;
@@ -181,6 +183,9 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
       correct();
     },
     correct,
+    end: () => {
+      if (!atEnd()) write(-scroller.scrollTop);
+    },
     away,
     stop: () => {
       sizes.disconnect();

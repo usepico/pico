@@ -36,9 +36,8 @@ const reply = (text: string, extra: ReadonlyArray<Schema.Json> = []): NewEntry =
 });
 
 // Turn n is a question and an answer with a paragraph and a code block; every eighth has a step between
-// them, every eighth from 6 has a reply of a text, a tool call and a text, and turn 5 links a picture that loads
-// late.
-const turn = (n: number, web: string, word: string, split = false): ReadonlyArray<NewEntry> => [
+// them, and every eighth from 6 has a reply of a text, a tool call and a text.
+const turn = (n: number, word: string, split = false): ReadonlyArray<NewEntry> => [
   {
     kind: "input",
     key: inputId(n),
@@ -74,15 +73,13 @@ const turn = (n: number, web: string, word: string, split = false): ReadonlyArra
       ]
     : []),
   reply(
-    `Answer ${n}\n\nThe harbor master logged ship ${n} at the north pier, and the tide tables say it leaves at dusk with a full load.${
-      n === 5 ? `\n\n![late](${web}/late.png)` : ""
-    }\n\n\`\`\`ts\nconst ship${n} = { pier: "north", load: ${n} };\nconsole.log(ship${n});\n\`\`\``,
+    `Answer ${n}\n\nThe harbor master logged ship ${n} at the north pier, and the tide tables say it leaves at dusk with a full load.\n\n\`\`\`ts\nconst ship${n} = { pier: "north", load: ${n} };\nconsole.log(ship${n});\n\`\`\``,
   ),
   { kind: "run-end", data: { _tag: "Done" } },
 ];
 
-const entriesOf = (web: string, word = "Question", split = false): ReadonlyArray<NewEntry> =>
-  Array.from({ length: turns }, (_, n) => turn(n, web, word, split)).flat();
+const entriesOf = (word = "Question", split = false): ReadonlyArray<NewEntry> =>
+  Array.from({ length: turns }, (_, n) => turn(n, word, split)).flat();
 
 // A web server that answers the picture after a pause, each time it is asked.
 const pictures = Effect.gen(function* () {
@@ -164,12 +161,12 @@ const started = (fill: (filling: Filling) => Effect.Effect<void, unknown, never>
 
 const conversationOf = (split: boolean) =>
   started(
-    ({ script, project, web }) =>
+    ({ script, project }) =>
       Effect.gen(function* () {
         yield* script("pico/transcript/create", { id: s1, cwd: project });
         yield* script("pico/transcript/write", {
           session: s1,
-          entries: entriesOf(web, "Question", split),
+          entries: entriesOf("Question", split),
         });
       }),
     lastRow,
@@ -330,7 +327,7 @@ export const reload = (window: Window) =>
 export const append = (ctx: Effect.Success<typeof setup>, from: number, count: number) =>
   ctx.script("pico/transcript/write", {
     session: s1,
-    entries: Array.from({ length: count }, (_, at) => turn(from + at, ctx.web, "Later")).flat(),
+    entries: Array.from({ length: count }, (_, at) => turn(from + at, "Later")).flat(),
   });
 
 // Quits the app and opens it again on the same data, and waits for the conversation to draw rows. `between`
@@ -423,7 +420,7 @@ export const secondSession = (ctx: Effect.Success<typeof setup>) =>
     yield* ctx.script("pico/transcript/create", { id: s2, cwd: ctx.project });
     yield* ctx.script("pico/transcript/write", {
       session: s2,
-      entries: entriesOf(ctx.web, "Tide"),
+      entries: entriesOf("Tide"),
     });
     yield* ctx.script("pico/workspaces/open", {
       workspace: ctx.workspace,

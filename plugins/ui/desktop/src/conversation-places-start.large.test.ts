@@ -8,6 +8,7 @@ import { FirstParty } from "../test/pico.ts";
 import {
   belowView,
   narrowerNextTime,
+  reload,
   restart,
   rowsDrawn,
   scrollUp,
@@ -26,8 +27,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window } = yield* setup;
-        yield* scrollUp(window, 900);
+        const left = yield* scrollUp(window, 900);
         yield* Effect.sleep("600 millis");
+        yield* reload(window);
+        yield* shownAt(window, left);
         // A wheel turn that reaches the scroller once it is mounted and before it has any row.
         yield* promise(() =>
           window.page.addInitScript(() => {
@@ -83,9 +86,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const ctx = yield* setup;
-        yield* scrollUp(ctx.window, 900);
+        const left = yield* scrollUp(ctx.window, 900);
         yield* Effect.sleep("600 millis");
-        yield* quit(ctx.window);
+        const first = yield* restart(ctx, ctx.window);
+        yield* shownAt(first, left);
+        yield* quit(first);
         const window = yield* ctx.launch();
         yield* rowsDrawn(window);
         yield* wheelBy(window, 600);

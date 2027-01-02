@@ -8,7 +8,7 @@ import { holdingAttribute, throughAttribute } from "../../places.ts";
 import { after } from "./after.ts";
 import { type Aim, markedFor, outcomeOf, scrollsWith, waitsFor } from "./arrival.ts";
 import type { Hold } from "./hold.ts";
-import { earlierRow, keeping, listingRow } from "./kept.ts";
+import { earlierRow, keeping, rowWithKey } from "./kept.ts";
 import { glide, latestAttribute } from "./latest.ts";
 
 interface Wanted {
@@ -49,16 +49,12 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const drafts = yield* Drafts;
     let wanted: Wanted | null = null;
     let restoring: Wanted | null = null;
+    let waitedAtEnd = false;
     let held: HTMLElement | null = null;
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
     const toEnd = glide(scroller);
-    const keep = yield* keeping(
-      scroller,
-      () => restoring !== null || wanted !== null,
-      toEnd.gliding,
-    );
 
     const unmark = () => {
       stopMarking?.();
@@ -108,7 +104,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const look = (expired = false) => {
       if (wanted !== null) {
         const { seq, aim, kept } = wanted;
-        const row = kept !== null ? listingRow(scroller, seq, kept) : rowOf(scroller, seq);
+        const row = kept !== null ? rowWithKey(scroller, kept) : rowOf(scroller, seq);
         const through = scroller
           .querySelector(`[${throughAttribute}]`)
           ?.getAttribute(throughAttribute);
@@ -121,26 +117,30 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         const nearest = gone && kept !== null ? earlierRow(scroller, seq) : null;
         if (outcome === "land" && row !== null) land(row, aim, kept === null);
         else if (nearest !== null) land(nearest, { offset: 0 }, false);
-        else if (gone) release();
+        else if (gone) {
+          release();
+          if (kept !== null) hold.end();
+        }
       } else if (held !== null) {
         if (held.isConnected) hold.correct();
         else if (restoring !== null) want(restoring);
         else placeRow(null);
       }
     };
-    // Ten seconds after the rows are there, and not while there are none: pico may be slow to start.
-    const waitOut = (): (() => void) => {
+    // Ten seconds, and for a kept place not while there are no rows: pico may be slow to start.
+    const waitOut = (renews: boolean): (() => void) => {
       const mine = after(waitsFor, () => {
         if (stopWaiting !== mine) return;
-        if (scroller.querySelector("[data-seqs]") === null) stopWaiting = waitOut();
+        if (renews && scroller.querySelector("[data-seqs]") === null) stopWaiting = waitOut(renews);
         else look(true);
       });
       return mine;
     };
     const want = (next: Wanted) => {
       release();
+      waitedAtEnd = Math.abs(scroller.scrollTop) <= 1;
       restoring = next.kept !== null ? next : null;
-      stopWaiting = waitOut();
+      stopWaiting = waitOut(next.kept !== null);
       wanted = next;
       arriving();
       look();
@@ -158,9 +158,12 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       if (held !== null || wanted !== null || toEnd.gliding()) release();
     };
     // A scroll of the outer scroller that no wheel or touch event here announced, such as one that an
-    // embedded page chains. It is the person's when the view moved and the held row moved with it.
+    // embedded page chains. It is the person's when the view moved and the held row moved with it, or,
+    // for a kept place that still waits for its row, when the view left the end it stood at.
     const scrolled = () => {
-      if (held !== null && hold.away()) scrolledByPerson();
+      const left =
+        wanted !== null && wanted.kept !== null && waitedAtEnd && Math.abs(scroller.scrollTop) > 1;
+      if (held !== null ? hold.away() : left) scrolledByPerson();
     };
     const scrolledByPerson = () => {
       lastPressHere = false;
@@ -220,6 +223,12 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     document.addEventListener("pointerdown", touched, { capture: true });
     scroller.parentElement?.addEventListener("click", latest);
     scroller.parentElement?.addEventListener("wheel", overButton, { passive: true });
+    // After the listeners above, so a scroll that ends a hold does so before its place is kept.
+    const keep = yield* keeping(
+      scroller,
+      () => restoring !== null || wanted !== null,
+      toEnd.gliding,
+    );
     let sent: Set<string> | null = null;
     yield* Effect.forkScoped(
       Stream.runForEach(drafts.all, (all) =>

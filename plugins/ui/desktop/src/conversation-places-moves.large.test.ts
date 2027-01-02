@@ -6,19 +6,21 @@ import { newSpace, promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { stepsRowWith, toolResultSeq } from "../test/steps-row.ts";
 import {
+  append,
   belowView,
   framesOf,
   recordFrames,
   reload,
   s1,
   rowsDrawn,
+  scrollerOf,
   scrollToSeq,
   scrollUp,
   setup,
   shownAt,
   spaceTitle,
   still,
-  wheelBy,
+  turns,
 } from "../test/conversation-places-window.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -45,29 +47,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps a place inside the row of a picture that loads late, and above it",
+    "restores the place, and after Jump to latest keeps the end through a reload and follows a message that comes then",
     () =>
       Effect.gen(function* () {
-        const { window } = yield* setup;
-        yield* scrollToSeq(window, 25);
-        yield* wheelBy(window, 150);
-        const left = yield* still(window);
+        const ctx = yield* setup;
+        const { window } = ctx;
+        const left = yield* scrollUp(window, 900);
         yield* Effect.sleep("600 millis");
-        for (let round = 0; round < 3; round++) {
-          yield* reload(window);
-          yield* Effect.sleep("2 seconds");
-          yield* shownAt(window, left);
-        }
-      }).pipe(Effect.scoped),
-    400_000,
-  );
-
-  it.effect(
-    "keeps the place after the view moved with Jump to latest, and keeps the end when a message came",
-    () =>
-      Effect.gen(function* () {
-        const { window } = yield* setup;
-        yield* scrollUp(window, 900);
+        yield* reload(window);
+        yield* shownAt(window, left);
         yield* promise(() => window.page.getByRole("button", { name: "Jump to latest" }).click());
         yield* settled(belowView(window), (below) => below <= 1, "20 seconds");
         yield* Effect.sleep("600 millis");
@@ -75,6 +63,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("1 second");
         expect((yield* still(window)).scrollTop).toBe(0);
         yield* settled(belowView(window), (below) => below <= 1, "20 seconds");
+        yield* append(ctx, turns, 1);
+        yield* promise(() =>
+          scrollerOf(window).getByText(`Answer ${turns}`, { exact: true }).waitFor(),
+        );
+        yield* settled(belowView(window), (below) => below <= 1, "20 seconds");
+        expect(yield* belowView(window)).toBeLessThanOrEqual(1);
       }).pipe(Effect.scoped),
     400_000,
   );

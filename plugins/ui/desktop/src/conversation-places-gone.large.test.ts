@@ -67,11 +67,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           session: s1,
           entries: [{ kind: "rewind", data: { after: left.seq - 1 } }],
         });
-        yield* append(ctx, turns, 1);
+        yield* append(ctx, turns, 5);
         const window = yield* ctx.launch();
         yield* settled(panels(window), (shown) => shown.length === 2, "20 seconds");
         yield* promise(() =>
-          scrollerOf(window).getByText(`Answer ${turns}`, { exact: true }).waitFor(),
+          scrollerOf(window)
+            .getByText(`Answer ${turns + 4}`, { exact: true })
+            .waitFor(),
         );
         yield* settled(
           promise(() => scrollerOf(window).getAttribute("data-arriving")),

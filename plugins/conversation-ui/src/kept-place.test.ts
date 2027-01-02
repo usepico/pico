@@ -51,7 +51,7 @@ describe("a conversation whose tab kept a place", () => {
         const memory = store({
           atEnd: false,
           message: two.seq,
-          row: "",
+          row: String(two.seq),
           offset: 40,
         });
         const { element } = yield* show(
@@ -106,7 +106,7 @@ describe("a conversation whose tab kept a place", () => {
         const memory = store({
           atEnd: false,
           message: two.seq,
-          row: "",
+          row: String(two.seq),
           offset: 20,
         });
         const { element } = yield* show(
@@ -161,7 +161,7 @@ describe("a conversation whose tab kept a place", () => {
         const earlier = store({
           atEnd: false,
           message: two.seq,
-          row: "",
+          row: String(two.seq),
           offset: 40,
         });
         const shown = yield* show(
@@ -182,7 +182,7 @@ describe("a conversation whose tab kept a place", () => {
         const none = store({
           atEnd: false,
           message: one.seq,
-          row: "",
+          row: String(one.seq),
           offset: 40,
         });
         const bare = yield* show(
@@ -214,7 +214,7 @@ describe("a conversation whose tab kept a place", () => {
         const memory = store({
           atEnd: false,
           message: later.seq,
-          row: "",
+          row: String(later.seq),
           offset: 0,
         });
         const { element } = yield* show(
@@ -248,7 +248,7 @@ describe("a conversation whose tab kept a place", () => {
   );
 
   it.effect(
-    "puts back the row with the kept key when several rows list the seq, and the first of them when that key is gone",
+    "puts back the row with the kept key when several rows list the seq, and does not take another row that lists the seq when that key is gone",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -282,9 +282,13 @@ describe("a conversation whose tab kept a place", () => {
           offset: 10,
         });
         const again = yield* show(daemon, s1, [], [], undefined, null, undefined, folded.place);
-        const { scrolled: first } = scrollerOf(again.element);
-        yield* settled(() => first.length === 1);
-        expect(first).toStrictEqual([{ top: -90, behavior: "instant" }]);
+        const { scroller: second, scrolled: first } = scrollerOf(again.element);
+        yield* settled(
+          () => !second.hasAttribute("data-arriving") && rowOf(again.element, answer.seq) !== null,
+        );
+        expect(second.hasAttribute("data-arriving")).toBe(false);
+        expect(second.hasAttribute("data-holding")).toBe(false);
+        expect(first).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 
@@ -316,6 +320,7 @@ describe("a conversation whose tab kept a place", () => {
         expect(scroller.hasAttribute("data-arriving")).toBe(true);
         yield* daemon.commit([reply(1_000, [{ type: "text", text: "one" }])]);
         yield* settled(() => element.querySelector("[data-seqs]") !== null);
+        yield* settled(() => scroller.hasAttribute("data-arriving"));
         expect(scroller.hasAttribute("data-arriving")).toBe(true);
         vi.advanceTimersByTime(10_000);
         yield* settled(() => !scroller.hasAttribute("data-arriving"));
@@ -332,7 +337,7 @@ describe("a conversation whose tab kept a place", () => {
         const memory = store({
           atEnd: false,
           message: two.seq,
-          row: "",
+          row: String(two.seq),
           offset: 20,
         });
         const { element } = yield* show(
@@ -408,6 +413,116 @@ describe("a conversation whose tab kept a place", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "goes to the end when the kept row it stood at is taken away and no row is before it",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const [one, two] = [said("one"), said("two")];
+        yield* daemon.commit([one, two]);
+        const memory = store({ atEnd: false, message: one.seq, row: String(one.seq), offset: 40 });
+        const { element } = yield* show(
+          daemon,
+          s1,
+          [],
+          [],
+          undefined,
+          null,
+          undefined,
+          memory.place,
+        );
+        const { scroller, scrolled } = scrollerOf(element);
+        yield* settled(() => scrolled.length === 1);
+        expect(scrolled[0]?.top).toBeLessThan(0);
+        rowOf(element, one.seq)?.remove();
+        yield* settled(() => scrolled.length === 2);
+        expect(scrolled[1]).toStrictEqual({ top: -(scrolled[0]?.top ?? 0), behavior: "instant" });
+        expect(scroller.hasAttribute("data-arriving")).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives up a jump ten seconds after it was made, also while there are no rows, and keeps waiting for a kept place",
+    () =>
+      Effect.gen(function* () {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
+        const daemon = yield* daemonDouble;
+        const { element, arrive } = yield* show(
+          daemon,
+          s1,
+          [],
+          [],
+          undefined,
+          null,
+          undefined,
+          store(null).place,
+        );
+        const { scroller } = scrollerOf(element);
+        yield* arrive({ seq: 100_000 });
+        yield* settled(() => scroller.hasAttribute("data-arriving"));
+        expect(scroller.hasAttribute("data-arriving")).toBe(true);
+        vi.advanceTimersByTime(10_000);
+        yield* settled(() => !scroller.hasAttribute("data-arriving"));
+        expect(scroller.hasAttribute("data-arriving")).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("ends the hold before it keeps the place of the scroll that ended it", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const [one, two] = [said("one"), said("two")];
+      yield* daemon.commit([one, two]);
+      const memory = store({ atEnd: false, message: two.seq, row: String(two.seq), offset: 20 });
+      const { element } = yield* show(daemon, s1, [], [], undefined, null, undefined, memory.place);
+      const { scroller, scrolled } = scrollerOf(element);
+      yield* settled(() => scrolled.length === 1);
+      const rows = Array.from(
+        element.querySelectorAll("[data-seqs]"),
+      ) as unknown as Array<HTMLElement>;
+      standAt(rows[0] as HTMLElement, -40);
+      standAt(rows[1] as HTMLElement, 0);
+      scroller.scrollTo({ top: -300, behavior: "instant" });
+      scroll(scroller);
+      expect(memory.kept).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "takes a scroll that left the end as the person's while the kept place waits for its row",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const one = said("one");
+        yield* daemon.commit([one]);
+        const later = said("later");
+        const memory = store({
+          atEnd: false,
+          message: later.seq,
+          row: String(later.seq),
+          offset: 0,
+        });
+        const { element } = yield* show(
+          daemon,
+          s1,
+          [],
+          [],
+          undefined,
+          null,
+          undefined,
+          memory.place,
+        );
+        const { scroller, scrolled } = scrollerOf(element);
+        yield* settled(() => rowOf(element, one.seq) !== null);
+        scroller.scrollTo({ top: -200, behavior: "instant" });
+        scroll(scroller);
+        expect(scroller.hasAttribute("data-arriving")).toBe(false);
+        yield* daemon.commit([later]);
+        yield* idle;
+        expect(scrolled).toStrictEqual([{ top: -200, behavior: "instant" }]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("lets a jump that comes win over the kept place", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
@@ -416,7 +531,7 @@ describe("a conversation whose tab kept a place", () => {
       const memory = store({
         atEnd: false,
         message: one.seq,
-        row: "",
+        row: String(one.seq),
         offset: 40,
       });
       const { element, arrive } = yield* show(
@@ -430,10 +545,15 @@ describe("a conversation whose tab kept a place", () => {
         memory.place,
       );
       const { scrolled } = scrollerOf(element);
+      yield* settled(() => scrolled.length === 1);
+      const restored = scrolled[0]?.top;
+      expect(restored).toBeLessThan(0);
       yield* arrive({ seq: two.seq });
-      yield* settled(() => scrolled.length > 0);
+      yield* settled(() => scrolled.length >= 2);
       yield* idle;
-      expect(new Set(scrolled.map(({ top }) => top))).toStrictEqual(new Set([-250]));
+      expect(scrolled.slice(1).map(({ top }) => top)).toSatisfy((tops: Array<number>) =>
+        tops.every((top) => top === -250),
+      );
       expect(rowOf(element, two.seq)?.hasAttribute("data-arrived")).toBe(true);
     }).pipe(Effect.scoped),
   );
@@ -446,7 +566,7 @@ describe("a conversation whose tab kept a place", () => {
       const memory = store({
         atEnd: false,
         message: two.seq,
-        row: "",
+        row: String(two.seq),
         offset: 40,
       });
       const { element } = yield* show(daemon, s1, [], [], undefined, null, undefined, memory.place);
@@ -467,7 +587,7 @@ describe("a conversation whose tab kept a place", () => {
       const memory = store({
         atEnd: false,
         message: one.seq,
-        row: "",
+        row: String(one.seq),
         offset: 0,
       });
       const { element } = yield* show(daemon, s1, [], [], undefined, null, undefined, memory.place);
@@ -488,7 +608,7 @@ describe("a conversation whose tab kept a place", () => {
       const daemon = yield* daemonDouble;
       const [one, two] = [said("one"), said("two")];
       yield* daemon.commit([one, two]);
-      const memory = store({ atEnd: false, message: one.seq, row: "", offset: 0 });
+      const memory = store({ atEnd: false, message: one.seq, row: String(one.seq), offset: 0 });
       const { element } = yield* show(daemon, s1, [], [], undefined, null, undefined, memory.place);
       const { scroller, scrolled } = scrollerOf(element);
       yield* settled(() => scrolled.length === 1);

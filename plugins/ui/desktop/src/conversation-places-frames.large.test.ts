@@ -17,6 +17,7 @@ import {
 interface Sample {
   readonly scrollTop: number;
   readonly key: string | null;
+  readonly text: string | null;
   readonly t: number;
   readonly visible: boolean;
 }
@@ -44,6 +45,7 @@ const recordStanding = ({ page }: Parameters<typeof rowsDrawn>[0]) =>
           samples.push({
             scrollTop: scroller.scrollTop,
             key: row?.dataset["key"] ?? null,
+            text: row?.textContent?.slice(0, 60) ?? null,
             t: performance.now(),
             visible: true,
           });
@@ -75,6 +77,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* recordStanding(window);
           const left: Stand = yield* scrollUp(window, 900);
           yield* Effect.sleep("600 millis");
+          const before = yield* promise(() =>
+            window.page.evaluate(() => {
+              const { standing } = globalThis as unknown as { standing: Array<Sample> };
+              return standing.at(-1) ?? null;
+            }),
+          );
+          expect(before?.key).toBe(left.key);
+          expect(before?.text).toBeTruthy();
           yield* hide(ctx);
           yield* Effect.sleep("500 millis");
           for (let cycle = 0; cycle < 5; cycle++) {
@@ -103,7 +113,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             );
             expect(samples.length).toBeGreaterThan(20);
             expect(samples.filter(({ scrollTop }) => scrollTop > -50)).toStrictEqual([]);
-            expect(new Set(samples.map(({ key }) => key)).size).toBe(1);
+            expect(samples.filter(({ key }) => key !== left.key)).toStrictEqual([]);
+            expect(samples.filter(({ text }) => text !== before?.text)).toStrictEqual([]);
             expect(left.scrollTop).toBeLessThan(-500);
             yield* hide(ctx);
             yield* Effect.sleep("500 millis");

@@ -54,14 +54,9 @@ const placeOf = (scroller: HTMLElement): Kept | null => {
 export const earlierRow = (scroller: HTMLElement, seq: number): HTMLElement | null =>
   rowsOf(scroller).findLast((row) => (seqOf(row) ?? Infinity) < seq) ?? null;
 
-// The top-level row with the key that lists the seq, else the first top-level row that lists it, as a run
-// that goes on folds its rows into a steps row whose key is another.
-export const listingRow = (scroller: HTMLElement, seq: number, key: string): HTMLElement | null => {
-  const listing = rowsOf(scroller).filter((row) =>
-    row.dataset["seqs"]?.split(" ").includes(String(seq)),
-  );
-  return listing.find((row) => row.dataset["key"] === key) ?? listing[0] ?? null;
-};
+// The top-level row with the key, if it is drawn.
+export const rowWithKey = (scroller: HTMLElement, key: string): HTMLElement | null =>
+  rowsOf(scroller).find((row) => row.dataset["key"] === key) ?? null;
 
 // Keeps the place of the view in the tab's TabPlace, at once when the view scrolls and once per frame after
 // its boxes change size, but not while `frozen`, not without size, not detached, and not before a row can

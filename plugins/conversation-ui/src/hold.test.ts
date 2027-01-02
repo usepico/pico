@@ -426,8 +426,15 @@ describe("a conversation scrolled up where the browser does not anchor, and the 
 
   it.effect("puts a row at the top of the view when its offset is more than the row is tall", () =>
     Effect.gen(function* () {
-      const w = yield* mounted(tall, true);
-      const row = w.row(2).item;
+      const w = yield* mounted(
+        [
+          [100, 100],
+          [100, 100],
+          [100, 100],
+        ],
+        true,
+      );
+      const row = w.row(1).item;
       w.hold.place(row, { offset: 2_000 });
       expect(w.topOf(row)).toBeCloseTo(viewTop, 0);
     }).pipe(Effect.scoped),

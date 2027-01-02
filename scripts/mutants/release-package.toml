@@ -1134,3 +1134,10 @@ replace = """
       shell: bash
       run: bun run"""
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > downloads the WebKit packages on Linux only, and installs WebKit on every system" }
+
+[[mutant]]
+id = "setup: the WebKit packages are downloaded on every Linux job"
+file = '.github/actions/setup/action.yml'
+find = "inputs.webkit == 'true' && runner.os == 'Linux'"
+replace = "runner.os == 'Linux'"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > downloads the WebKit packages on Linux only, and installs WebKit on every system" }

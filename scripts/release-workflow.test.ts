@@ -183,12 +183,12 @@ describe("release workflow", () => {
   it("downloads the WebKit packages on Linux only, and installs WebKit on every system", () => {
     const download = setupSteps.filter((step) => (step.run ?? "").includes("apt-get"));
     expect(download).toHaveLength(1);
-    expect(download[0]?.if).toContain("runner.os == 'Linux'");
+    expect(download[0]?.if).toBe("inputs.webkit == 'true' && runner.os == 'Linux'");
     const install = setupSteps.filter((step) =>
       (step.run ?? "").includes("install --with-deps webkit"),
     );
     expect(install).toHaveLength(1);
-    expect(install[0]?.if).not.toContain("runner.os");
+    expect(install[0]?.if).toBe("inputs.webkit == 'true'");
   });
 
   it("restores the cache of every mutant shard in each shard", () => {

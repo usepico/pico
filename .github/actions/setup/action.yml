@@ -48,23 +48,32 @@ runs:
       shell: bash
       run: |
         # The image's first apt mirror sometimes serves 100 kB/s, and the 139 MB of WebKit packages then take 15 minutes.
-        # Download them under a time limit, and when it passes, again from the next mirror. The install below unpacks them from apt's cache.
-        # The limit covers the download only: a killed dpkg would leave the package database half written.
-        # The dry run exits 1 when packages are missing, which is the usual case.
-        missing=$(bun run --cwd packages/relay-service playwright install-deps --dry-run webkit || true)
-        packages=$(sed -n 's/^  \([^ ]*\)$/\1/p' <<<"$missing" | tr '\n' ' ')
-        if [ -z "$packages" ]; then
-          grep -q 'All system dependencies are installed' <<<"$missing" || { echo "::error::could not read the package list from playwright install-deps --dry-run"; exit 1; }
-          exit 0
-        fi
-        download() {
-          sudo timeout --kill-after=5 "$1" sh -c 'apt-get update && apt-get install -y --no-install-recommends --download-only "$@"' sh $packages
+        # Update the index and download the packages under a time limit, and when it passes, again from the next mirror.
+        # The package list comes after the update, because the update can add packages the install needs.
+        # The install below unpacks them from apt's cache. Only downloads are limited: a killed dpkg would leave the package database half written.
+        attempt() {
+          sudo timeout --kill-after=5 "$1" apt-get update || return 1
+          # The dry run exits 1 when packages are missing, which is the usual case.
+          missing=$(bun run --cwd packages/relay-service playwright install-deps --dry-run webkit || true)
+          packages=$(sed -n 's/^  \([^ ]*\)$/\1/p' <<<"$missing" | tr '\n' ' ')
+          if [ -z "$packages" ]; then
+            grep -q 'All system dependencies are installed' <<<"$missing" && return 0
+            return 2
+          fi
+          sudo timeout --kill-after=5 "$1" apt-get install -y --no-install-recommends --download-only $packages || return 1
         }
-        download 75 || {
+        unreadable="::error::could not read the package list from playwright install-deps --dry-run"
+        rc=0
+        attempt 45 || rc=$?
+        [ "$rc" != 2 ] || { echo "$unreadable"; exit 1; }
+        if [ "$rc" != 0 ]; then
           echo "the first mirror did not finish in time, trying the next"
           sudo sed -i 1d /etc/apt/apt-mirrors.txt
-          download 300 || { echo "::error::both Ubuntu mirrors were too slow or failed to serve the WebKit packages, rerun the job"; exit 1; }
-        }
+          rc=0
+          attempt 150 || rc=$?
+          [ "$rc" != 2 ] || { echo "$unreadable"; exit 1; }
+          [ "$rc" = 0 ] || { echo "::error::both Ubuntu mirrors were too slow or failed to serve the WebKit packages, rerun the job"; exit 1; }
+        fi
     - if: inputs.webkit == 'true'
       shell: bash
       run: bun run --cwd packages/relay-service playwright install --with-deps webkit

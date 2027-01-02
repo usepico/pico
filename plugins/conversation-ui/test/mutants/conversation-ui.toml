@@ -3234,9 +3234,8 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps th
 [[mutant]]
 id = 'conversation-ui: a browser that anchors the scroll itself moves the column while the person scrolls'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''    if (!anchorless) return;
-    const top = scroller.scrollTop;'''
-replace = '    const top = scroller.scrollTop;'
+find = 'if (!anchorless || echo) return;'
+replace = 'if (echo) return;'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "corrects a step button it holds by writing the scroll at once, with no column move to undo, whatever the scroll does" }
 
 [[mutant]]

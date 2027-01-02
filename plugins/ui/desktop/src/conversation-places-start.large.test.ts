@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 // @effect-diagnostics globalTimers:off globalConsole:off
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -69,6 +70,7 @@ const instrument = (window: Pick<Window, "page">) =>
           },
         });
       }
+      return scroller.scrollTop;
     }),
   );
 const printLog = (name: string, window: Pick<Window, "page">) =>
@@ -146,6 +148,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   for (const [name, kept, wait] of [
     ["A kept place, wheel at once", true, 0],
     ["B kept place, wheel 3 s later", true, 3000],
+    ["A2 kept place, wheel at once", true, 0],
+    ["A3 kept place, wheel at once", true, 0],
     ["C no kept place, wheel at once", false, 0],
   ] as const)
     it.effect(
@@ -157,16 +161,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             yield* scrollUp(ctx.window, 900);
             yield* Effect.sleep("600 millis");
           }
-          const window = yield* restart(ctx, ctx.window);
-          yield* instrument(window);
+          const first = yield* restart(ctx, ctx.window);
+          yield* quit(first);
+          const window = yield* ctx.launch();
+          yield* rowsDrawn(window);
+          const before = yield* instrument(window);
           if (wait > 0) yield* Effect.sleep(`${wait} millis`);
-          const before = yield* still(window);
           yield* wheelBy(window, kept ? 600 : -600);
           yield* still(window);
           yield* Effect.sleep("1 second");
           const after = yield* still(window);
           console.log(
-            `WHEELLOG ${name} moved ${after.scrollTop - before.scrollTop} (before ${before.scrollTop}, after ${after.scrollTop})`,
+            `WHEELLOG ${name} moved ${after.scrollTop - before.scrollTop} (before ${before}, after ${after.scrollTop})`,
           );
           yield* printLog(name, window);
         }).pipe(Effect.scoped),

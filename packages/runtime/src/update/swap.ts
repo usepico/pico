@@ -3,9 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as ChildProcess from "effect/process/ChildProcess";
-import { decodeIndex, differences } from "@usepico/release-blob";
-import { type LauncherStatus, launcherStatus, ran } from "../lifecycle/launcher.ts";
+import { type LauncherStatus, launcherStatus } from "../lifecycle/launcher.ts";
 import { stopThenStart } from "../lifecycle/restart.ts";
 import { stop } from "../lifecycle/stop.ts";
 import { start } from "../lifecycle/start.ts";
@@ -13,7 +11,6 @@ import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import {
   folderOf,
   folders,
-  indexFile,
   installedDir,
   oldDir,
   type Part,
@@ -25,7 +22,8 @@ import { removal } from "./broken.ts";
 import { confirmRunning } from "./ran.ts";
 import { refuseBadConfig } from "../lifecycle/config.ts";
 import { alreadyAt, staged } from "./stage.ts";
-import { onlyWindowCode, windowOpen } from "./window.ts";
+import { windowOpen } from "./window.ts";
+import { type Download, appRule, closeWindow, entries, launcherWorks } from "./refusals.ts";
 
 // Whether `version` runs, is staged, or is the current one: the launcher starts it, or falls back to it.
 export const startable = (status: LauncherStatus, version: string) =>
@@ -37,16 +35,10 @@ const removed = (path: string) => Effect.ignore(removal(path));
 // removal in place would delete what that release holds on its way. A rename takes the folder out of its way first.
 const discarded = (path: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     yield* removed(`${path}.removing`);
     yield* renamed(path, `${path}.removing`);
     yield* removed(`${path}.removing`);
   }).pipe(Effect.ignore);
-
-const entries = (dir: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readDirectory(dir)).pipe(
-    Effect.orElseSucceed((): ReadonlyArray<string> => []),
-  );
 
 const exists = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)).pipe(
@@ -57,7 +49,6 @@ const exists = (path: string) =>
 // program but not overwrite it, so the file there moves to `aside` first.
 const put = (from: string, to: string, aside: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     if (process.platform === "win32" && (yield* exists(to))) yield* renamed(to, aside);
     yield* renamed(from, to);
   });
@@ -152,31 +143,8 @@ export const settle = (target: Target) =>
     ),
   );
 
-// Whether bin/ or app/ changed, and what the finished download holds.
-interface Download {
-  readonly folder: string;
-  readonly parts: ReadonlyArray<Part>;
-}
-
 const isPart = (name: string): name is Part =>
   name === "bin" || name === "release" || name === "app";
-
-const closeWindow = (message: string) =>
-  failWith(ExitCode.failure, message, "close it, then run `usepico update` again");
-
-// What the window rule says about app/: replace it, leave it, or refuse.
-const appRule = (home: string, download: Download) =>
-  Effect.gen(function* () {
-    if (!download.parts.includes("app")) return "unchanged" as const;
-    const fs = yield* FileSystem.FileSystem;
-    const index = decodeIndex(yield* fs.readFile(`${download.folder}/${indexFile}`));
-    const differing = differences(index, "app", yield* installedDir(home, "app"));
-    if (!(yield* windowOpen(home))) return "replace" as const;
-    if (onlyWindowCode(differing)) return "leave" as const;
-    return yield* closeWindow(
-      `pico's window is open and the new version changes its Electron or its loader (${differing.find((path) => !onlyWindowCode([path])) ?? ""})`,
-    );
-  });
 
 // The target whose launcher is the one this update replaced, which is the one to ask when the new launcher is what
 // fails. A launcher outside the home's bin/ was not replaced.
@@ -189,30 +157,6 @@ const previous = (target: Target) =>
     if ((yield* real(path.dirname(target.launcher))) !== (yield* real(bin))) return target;
     const aside = path.join(yield* oldDir(target.home), "bin", path.basename(target.launcher));
     return (yield* exists(aside)) ? { ...target, launcher: aside } : target;
-  });
-
-// A launcher that cannot even report a status would leave nobody a way to start or update pico, so the download's own
-// launcher is asked before anything in the home changes. `status` only reads.
-const launcherWorks = (target: Target, version: string, download: Download) =>
-  Effect.gen(function* () {
-    const path = yield* Path.Path;
-    const name = (yield* entries(`${download.folder}/bin`)).find(
-      (file) => path.parse(file).name === "pico-launcher",
-    );
-    if (name === undefined) return;
-    const run = yield* ran(
-      ChildProcess.make(`${download.folder}/bin/${name}`, ["status", "--home", target.home], {
-        stdin: "ignore",
-      }),
-    );
-    if (run.code !== 0)
-      return yield* failWith(
-        ExitCode.failure,
-        `the pico-launcher of ${version} does not work: \`status\` exited with code ${run.code}${
-          run.stderr === "" ? "" : `: ${run.stderr.trim()}`
-        }`,
-        "pico was not updated and keeps running; the published release may be damaged",
-      );
   });
 
 // Takes the finished download into the home and stages it: the new programs come before the stage, so a home whose

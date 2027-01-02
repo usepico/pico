@@ -75,6 +75,7 @@ export const daemonDouble = Effect.gen(function* () {
     lists.set(id, made);
     return made;
   });
+  const paused = yield* SubscriptionRef.make<ReadonlySet<SessionId>>(new Set());
   const ended = yield* Deferred.make<never, EntriesFailed>();
   const reads = { opened: 0, open: 0 };
   let recordings = 0;
@@ -101,7 +102,12 @@ export const daemonDouble = Effect.gen(function* () {
           action.name === "pico/loop/send" && recordings-- > 0 ? record(input) : Effect.void,
           (call as typeof Daemon.Service.call)(action as never, input as never),
         )) as never,
-      subscribe: () => Stream.die("composer-ui follows no action"),
+      subscribe: ((action: { readonly name: string }) =>
+        action.name === "pico/loop/states"
+          ? SubscriptionRef.changes(paused).pipe(
+              Stream.map((held) => [...held].map((session) => ({ session, paused: true }))),
+            )
+          : Stream.die("composer-ui follows only pico/loop/states")) as never,
     }),
     entries: Entries.of({
       of: (session) =>
@@ -129,6 +135,14 @@ export const daemonDouble = Effect.gen(function* () {
     move: (from: SessionId, to: SessionId) => Effect.sync(() => void moved.set(from, to)),
     // Records the next message sent before its answer, whatever that is.
     recordNext: Effect.sync(() => void (recordings = 1)),
+    // Makes pico/loop/states say that the session is paused, or not.
+    pause: (session: SessionId, value: boolean) =>
+      SubscriptionRef.update(paused, (held) => {
+        const next = new Set(held);
+        if (value) next.add(session);
+        else next.delete(session);
+        return next;
+      }),
     // Ends the session's entries.
     end: (why: EntriesFailed) => Deferred.fail(ended, why),
   };

@@ -16,6 +16,8 @@ import { archivedNotice } from "./ui/archived/notice.ts";
 import { ConversationView } from "./ui/conversation.ts";
 import { dimmed } from "./ui/rows/dimmed.ts";
 import { restore } from "./ui/new-page/restore.ts";
+import { pausedIds } from "./ui/paused/paused-ids.ts";
+import { stopPaused } from "./ui/paused/paused-line.ts";
 import { rows } from "./ui/rows/rows-query.ts";
 import { focusMessage } from "./ui/focus-message.ts";
 import { HeldEntries } from "./ui/rows/held-entries.ts";
@@ -39,7 +41,8 @@ export default UiPlugin.define(ConversationUi, {
     RowList.toLayer(RowListView),
     Layer.mergeAll(
       Conversation.toLayer(ConversationView).pipe(
-        Layer.provide([sideList, pages, restore, choose, workspaces]),
+        Layer.provide([sideList, pages, restore, choose, workspaces, stopPaused]),
+        Layer.provide(pausedIds),
         Layer.provide(seen),
         Layer.provide(dimmed),
       ),

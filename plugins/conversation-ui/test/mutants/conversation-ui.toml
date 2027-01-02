@@ -184,8 +184,8 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = '
 [[mutant]]
 id = 'conversation-ui: open work is labelled as done'
 file = 'plugins/conversation-ui/src/duration.ts'
-find = '  closedAt === null'
-replace = '  false'
+find = 'closedAt !== null || paused'
+replace = 'true'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'is Working with the time since the steps opened while they are open, and Worked for with their length once closed' }
 
 [[mutant]]
@@ -800,8 +800,8 @@ catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "l
 [[mutant]]
 id = "conversation-ui: the workspaces to choose from are not read"
 file = 'plugins/conversation-ui/src/ui.ts'
-find = 'restore, choose, workspaces]'
-replace = 'restore, choose, workspaces].slice(0, -1) as [typeof pages]'
+find = 'restore, choose, workspaces, stopPaused]'
+replace = 'restore, choose, stopPaused, workspaces].slice(0, -1) as [typeof pages]'
 catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
 
 [[mutant]]
@@ -3019,9 +3019,9 @@ catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title 
 id = 'conversation-ui: pico/loop being off keeps the archived ids'
 file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
 find = '''isMissing(failed)
-          ? Stream.concat'''
+      ? Stream.concat'''
 replace = '''false
-          ? Stream.concat'''
+      ? Stream.concat'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps following pico/loop/states after one answer failed, asking again at each new list of sessions, and shows nothing archived when pico/loop is off" }
 
 [[mutant]]
@@ -3048,14 +3048,14 @@ catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title 
 [[mutant]]
 id = 'conversation-ui: a failed first answer of pico/loop/states confirms the saved ids'
 file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
-find = '''          : Stream.never;
-      const ask'''
-replace = '''          : Stream.fromEffect(
-              Effect.map(ArchivedIds.peek({}), (known) =>
-                AsyncResult.getOrElse(known, (): ReadonlyArray<SessionId> => []),
-              ),
-            );
-      const ask'''
+find = '''      : Stream.never;
+  const ask'''
+replace = '''      : Stream.fromEffect(
+          Effect.map(ArchivedIds.peek({}), (known) =>
+            AsyncResult.getOrElse(known, (): ReadonlyArray<SessionId> => []),
+          ),
+        );
+  const ask'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for a saved id when the first answer of pico/loop/states fails, as pico has not confirmed it" }
 
 [[mutant]]
@@ -3648,3 +3648,52 @@ find = '''.attr("data-testid", "conversation-ui/notice-first-line")
 replace = '''.attr("data-testid", "conversation-ui/notice-first-line")
             .children(""),'''
 catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+
+[[mutant]]
+id = 'conversation-ui: a paused steps row still counts'
+file = 'plugins/conversation-ui/src/duration.ts'
+find = 'closedAt !== null || paused'
+replace = 'closedAt !== null'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "is Worked for with the time up to the last entry while the run is paused, however late it is" }
+
+[[mutant]]
+id = 'conversation-ui: an open steps row knows no last entry'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'lastAt: each.closedAt ?? previousAt ?? each.openedAt,'
+replace = 'lastAt: each.openedAt,'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an open steps row the time of the newest entry as lastAt, for the label of a paused run" }
+
+[[mutant]]
+id = 'conversation-ui: the steps row ignores that the run is paused'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'workedLabel(data, model.now, paused)'
+replace = 'workedLabel(data, model.now, false)'
+catcher = { test = 'plugins/conversation-ui/src/paused-session.test.ts', title = "reads Worked for the time up to its last entry in an open steps row of a paused run, and Working while it is not paused" }
+
+[[mutant]]
+id = 'conversation-ui: a paused conversation has no line'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'PausedLine(h, { key: "paused", props: { session } }),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/paused-session.test.ts', title = "ends with Paused and a Stop button while pico/loop/states says it is paused, once, and not for another session" }
+
+[[mutant]]
+id = 'conversation-ui: the paused line shows for any paused session'
+file = 'plugins/conversation-ui/src/ui/paused/paused-line.ts'
+find = '.includes(h.props.session);'
+replace = '.length > 0;'
+catcher = { test = 'plugins/conversation-ui/src/paused-session.test.ts', title = "ends with Paused and a Stop button while pico/loop/states says it is paused, once, and not for another session" }
+
+[[mutant]]
+id = 'conversation-ui: a failed stop of a paused run shows nothing'
+file = 'plugins/conversation-ui/src/ui/paused/paused-line.ts'
+find = 'Stopped: ($, { problem }) => $.set({ problem }),'
+replace = 'Stopped: ($) => $.set({ problem: null }),'
+catcher = { test = 'plugins/conversation-ui/src/paused-session.test.ts', title = "shows why Stop failed, and keeps the line" }
+
+[[mutant]]
+id = 'conversation-ui: the paused line follows another flag'
+file = 'plugins/conversation-ui/src/ui/paused/paused-ids.ts'
+find = '({ paused }) => paused'
+replace = '({ archived }) => archived'
+catcher = { test = 'plugins/conversation-ui/src/paused-session.test.ts', title = "ends with Paused and a Stop button while pico/loop/states says it is paused, once, and not for another session" }

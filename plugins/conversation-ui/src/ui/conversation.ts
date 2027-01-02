@@ -26,6 +26,7 @@ import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
 import { latestAttribute, WatchAway } from "./scroll/latest.ts";
+import { PausedLine } from "./paused/paused-line.ts";
 import { Sides } from "./sides.ts";
 
 const ConversationMessage = UiSchema.TaggedEnum({
@@ -237,7 +238,10 @@ export const ConversationView = Html.component({
               .class(styles.column)
               .attr(throughAttribute, value.through === null ? "" : String(value.through))
               .onMount(WatchSight().pipe(Mount.map((seen) => ConversationMessage.Saw({ seen }))))
-              .children(rowsOf(h, "rows", session, value.rows, dimmedOf(h.queries.dimmed))),
+              .children(
+                rowsOf(h, "rows", session, value.rows, dimmedOf(h.queries.dimmed)),
+                PausedLine(h, { key: "paused", props: { session } }),
+              ),
         }),
     });
     return h.section

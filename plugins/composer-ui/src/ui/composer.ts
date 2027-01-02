@@ -43,7 +43,9 @@ export const ComposerView = Html.component({
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
-    open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
+    open: Schema.NullOr(
+      Schema.Struct({ watched: SessionId, session: SessionId, run: Seq, paused: Schema.Boolean }),
+    ),
     away: Schema.Boolean,
     // The number of the last change of the message field whose text the draft holds.
     seen: Schema.Finite,
@@ -116,7 +118,10 @@ export const ComposerView = Html.component({
     }
     if (message._tag === "RunChanged")
       return $.evolve({
-        open: message.run === null ? null : { watched: message.watched, ...message.run },
+        open:
+          message.run === null
+            ? null
+            : { watched: message.watched, ...message.run, paused: message.paused },
       });
     if (message._tag === "LinkChanged") return $.evolve({ away: message.away });
     const changed = $.run(
@@ -138,7 +143,7 @@ export const ComposerView = Html.component({
     const started = draft.start !== null ? "" : undefined;
     const run = open?.watched === session ? open.run : null;
     const stopped = stop === null ? run : null;
-    const button = buttonOf(draft, run, stopped);
+    const button = buttonOf(draft, run, stopped, open?.paused === true);
     const unavailable = button === "Stopping" || (button === "Stop" && away);
     const root = h.div
       .class(styles.root)
@@ -146,7 +151,11 @@ export const ComposerView = Html.component({
       .onMount(
         WatchRun({ session }).pipe(
           Mount.map((watched) =>
-            ComposerMessage.RunChanged({ watched: watched.session, run: watched.run }),
+            ComposerMessage.RunChanged({
+              watched: watched.session,
+              run: watched.run,
+              paused: watched.paused,
+            }),
           ),
         ),
       );

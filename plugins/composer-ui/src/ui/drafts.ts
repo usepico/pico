@@ -54,6 +54,7 @@ export const ComposerMessage = UiSchema.TaggedEnum({
   RunChanged: {
     watched: SessionId,
     run: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
+    paused: Schema.Boolean,
   },
   LinkChanged: { away: Schema.Boolean },
   Pressed: {},

@@ -455,7 +455,9 @@ find = '''
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
-    open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
+    open: Schema.NullOr(
+      Schema.Struct({ watched: SessionId, session: SessionId, run: Seq, paused: Schema.Boolean }),
+    ),
     away: Schema.Boolean,
     // The number of the last change of the message field whose text the draft holds.
     seen: Schema.Finite,
@@ -493,7 +495,9 @@ replace = '''
     modelProblem: Schema.NullOr(Schema.String),
     taking: Schema.Array(Schema.String),
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
-    open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
+    open: Schema.NullOr(
+      Schema.Struct({ watched: SessionId, session: SessionId, run: Seq, paused: Schema.Boolean }),
+    ),
     away: Schema.Boolean,
     // The number of the last change of the message field whose text the draft holds.
     seen: Schema.Finite,
@@ -874,14 +878,16 @@ catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is Stop for a
 [[mutant]]
 id = 'composer-ui: an image in the message keeps Stop'
 file = 'plugins/composer-ui/src/ui/run.ts'
-find = ' || draft.images.length > 0'
+find = ''' ||
+  draft.images.length > 0'''
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is Stop for an empty field in an open run, Stopping once that run is stopped, and Send otherwise' }
 
 [[mutant]]
 id = 'composer-ui: a draft that is no session yet can stop'
 file = 'plugins/composer-ui/src/ui/run.ts'
-find = 'draft.start !== null || '
+find = '''draft.start !== null ||
+  '''
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = 'is Send for a draft that is no session yet' }
 
@@ -1980,3 +1986,32 @@ replace = '''
         }
         if (!takesDraft'''
 catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks for the rows of the session its draft moved to, with the same text and the popup open" }
+
+[[mutant]]
+id = 'composer-ui: a paused run shows Stop'
+file = 'plugins/composer-ui/src/ui/run.ts'
+find = '''  run === null ||
+  paused ||'''
+replace = '  run === null ||'
+catcher = { test = 'plugins/composer-ui/src/run.test.ts', title = "is Send for an empty field while the run is paused, and never Stop or Stopping" }
+
+[[mutant]]
+id = 'composer-ui: the composer ignores that the run is paused'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'const button = buttonOf(draft, run, stopped, open?.paused === true);'
+replace = 'const button = buttonOf(draft, run, stopped, false);'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "keeps Send while the run is paused, with an empty field too, sends nothing when it is pressed empty, and turns to Stop once the pause ends" }
+
+[[mutant]]
+id = 'composer-ui: a press of Send in a paused run stops it'
+file = 'plugins/composer-ui/src/ui/row/press.ts'
+find = 'open?.paused === true,'
+replace = 'false,'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "keeps Send while the run is paused, with an empty field too, sends nothing when it is pressed empty, and turns to Stop once the pause ends" }
+
+[[mutant]]
+id = 'composer-ui: the watched run never says it is paused'
+file = 'plugins/composer-ui/src/ui/stopping.ts'
+find = 'Stream.map(([run, paused]) => ({ session, run, paused }))'
+replace = 'Stream.map(([run]) => ({ session, run, paused: false }))'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "keeps Send while the run is paused, with an empty field too, sends nothing when it is pressed empty, and turns to Stop once the pause ends" }

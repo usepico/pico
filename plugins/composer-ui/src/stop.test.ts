@@ -37,6 +37,25 @@ const mark = (daemon: Effect.Success<typeof daemonDouble>, kind: "run-start" | "
 
 describe("the Stop button", () => {
   it.effect(
+    "keeps Send while the run is paused, with an empty field too, sends nothing when it is pressed empty, and turns to Stop once the pause ends",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { element } = yield* show(daemon, s1);
+        yield* daemon.pause(s1, true);
+        yield* mark(daemon, "run-start");
+        yield* settled(() => false).pipe(Effect.ignore);
+        expect(nameOf(element)).toBe("Send");
+        press(sendButton(element), 1);
+        yield* settled(() => false).pipe(Effect.ignore);
+        expect(daemon.sent).toStrictEqual([]);
+        expect(daemon.interrupted).toStrictEqual([]);
+        yield* daemon.pause(s1, false);
+        yield* until(() => nameOf(element) === "Stop");
+      }),
+  );
+
+  it.effect(
     "replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended",
     () =>
       Effect.gen(function* () {
@@ -139,9 +158,8 @@ describe("the Stop button", () => {
         yield* until(() => alerts(element).length === 1);
         yield* mark(daemon, "run-end");
         yield* mark(daemon, "run-start");
-        yield* until(() => alerts(element).length === 0);
+        yield* until(() => alerts(element).length === 0 && nameOf(element) === "Stop");
         expect(alerts(element)).toStrictEqual([]);
-        expect(nameOf(element)).toBe("Stop");
       }).pipe(Effect.scoped),
   );
 

@@ -41,28 +41,31 @@ const away = (daemon: typeof Daemon.Service) =>
     }),
   );
 
-// A subscription ends at its first failure, so each new list of sessions, which comes anew at each connection,
-// asks again. A failure shows nothing archived when pico/loop is off, and else leaves the list as it is.
+type State = (typeof LoopApi.actions.states.output.Type)[number];
+
+// The sessions whose state has the flag. A subscription ends at its first failure, so each new list of
+// sessions, which comes anew at each connection, asks again. A failure shows none when pico/loop is off, and
+// else leaves the list as it is.
+export const sessionsWith = (daemon: typeof Daemon.Service, flag: (state: State) => boolean) => {
+  const ids = daemon.subscribe(LoopApi.actions.states, {}).pipe(
+    Stream.map((states) => states.filter(flag).map(({ session }) => session)),
+    Stream.changes,
+  );
+  const shown = (failed: DaemonFailed) =>
+    isMissing(failed)
+      ? Stream.concat(Stream.succeed<ReadonlyArray<SessionId>>([]), Stream.never)
+      : Stream.never;
+  const ask = ids.pipe(Stream.catch(shown));
+  const retry = daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
+    Stream.switchMap(() => ask),
+    Stream.catch(() => Stream.never),
+  );
+  return ids.pipe(Stream.catch(() => retry));
+};
+
 export const archivedIds = Layer.merge(
   PicoAway.toLayer(Daemon.useSync((daemon) => () => away(daemon))),
   ArchivedIds.toLayer(
-    Daemon.useSync((daemon) => () => {
-      const ids = daemon.subscribe(LoopApi.actions.states, {}).pipe(
-        Stream.map((states) =>
-          states.filter(({ archived }) => archived).map(({ session }) => session),
-        ),
-        Stream.changes,
-      );
-      const shown = (failed: DaemonFailed) =>
-        isMissing(failed)
-          ? Stream.concat(Stream.succeed<ReadonlyArray<SessionId>>([]), Stream.never)
-          : Stream.never;
-      const ask = ids.pipe(Stream.catch(shown));
-      const retry = daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
-        Stream.switchMap(() => ask),
-        Stream.catch(() => Stream.never),
-      );
-      return ids.pipe(Stream.catch(() => retry));
-    }),
+    Daemon.useSync((daemon) => () => sessionsWith(daemon, ({ archived }) => archived)),
   ),
 );

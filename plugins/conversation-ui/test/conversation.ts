@@ -221,6 +221,9 @@ export const daemonDouble = Effect.gen(function* () {
   const states = yield* Latch.make(true);
   const statesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
   const archives: Array<{ readonly session: string; readonly archived: boolean }> = [];
+  const paused = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
+  const interrupts: Array<SessionId> = [];
+  let interruptFailure: DaemonFailed | null = null;
   let archiveFailure: DaemonFailed | null = null;
   let away = false;
   const daemon = Daemon.of({
@@ -235,6 +238,12 @@ export const daemonDouble = Effect.gen(function* () {
             ...now.filter((id) => id !== asked.session),
             ...(asked.archived ? [asked.session] : []),
           ]).pipe(Effect.as({ _tag: "Archived", seq: 1 }));
+        });
+      if (action.name === "pico/loop/interrupt")
+        return Effect.suspend(() => {
+          interrupts.push((input as { readonly session: SessionId }).session);
+          if (interruptFailure !== null) return Effect.fail(interruptFailure);
+          return SubscriptionRef.set(paused, []).pipe(Effect.as({ _tag: "Idle" }));
         });
       if (action.name === "pico/workspaces/list" && away)
         return Effect.fail({ _tag: "Offline", reason: "pico/server stopped" });
@@ -262,17 +271,30 @@ export const daemonDouble = Effect.gen(function* () {
               SubscriptionRef.changes(statesFailure).pipe(
                 Stream.switchMap((failure) =>
                   failure === null
-                    ? SubscriptionRef.changes(archived).pipe(
-                        Stream.map((ids) =>
-                          ids.map((session) => ({
+                    ? Stream.zipLatest(
+                        SubscriptionRef.changes(archived),
+                        SubscriptionRef.changes(paused),
+                      ).pipe(
+                        Stream.map(([archivedIds, pausedIds]) => [
+                          ...archivedIds.map((session) => ({
                             session,
                             running: false,
+                            paused: false,
                             needsUser: false,
                             end: null,
                             lastMessage: null,
                             archived: true,
                           })),
-                        ),
+                          ...pausedIds.map((session) => ({
+                            session,
+                            running: true,
+                            paused: true,
+                            needsUser: false,
+                            end: null,
+                            lastMessage: null,
+                            archived: false,
+                          })),
+                        ]),
                       )
                     : Stream.fail(failure),
                 ),
@@ -324,6 +346,12 @@ export const daemonDouble = Effect.gen(function* () {
     subscribed,
     // The sessions pico/loop/states says are archived, which pico/loop/archive changes.
     archived: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(archived, ids),
+    // The sessions pico/loop/states says are paused, which pico/loop/interrupt ends.
+    paused: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(paused, ids),
+    // The session of each call to pico/loop/interrupt, in order, and what it fails with, or null while it answers.
+    interrupts,
+    failInterrupt: (failure: DaemonFailed | null) =>
+      Effect.sync(() => void (interruptFailure = failure)),
     // What pico/loop/archive was called with, in order.
     archives,
     // What pico/loop/archive fails with, or null while it answers.

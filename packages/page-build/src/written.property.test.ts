@@ -26,12 +26,14 @@ const entries = (chosen: Slots, role: typeof Role.Type) =>
     slot.role === role ? [[names[at] ?? "", Uint8Array.from(slot.bytes)] as const] : [],
   );
 
-const shellOf = (chosen: Slots): Shell => ({
+const htmlOf = (shell: ShellName) => `<html>${shell}</html>`;
+
+const shellOf = (chosen: Slots, shell: ShellName): Shell => ({
   page: "",
   worker: "",
   files: Object.fromEntries(entries(chosen, "own")),
   code: Object.fromEntries(entries(chosen, "code")),
-  html: async () => "<html></html>",
+  html: async () => htmlOf(shell),
 });
 
 let cases = 0;
@@ -50,7 +52,10 @@ describe("the files of a page written for both shells", () => {
         const id = yield* written(
           { release: "", version: "1", out, plugins: [] },
           {
-            shells: { desktop: shellOf(chosen.desktop), phone: shellOf(chosen.phone) },
+            shells: {
+              desktop: shellOf(chosen.desktop, "desktop"),
+              phone: shellOf(chosen.phone, "phone"),
+            },
             bundle: {
               shells: { desktop: bundled("desktop"), phone: bundled("phone") },
               madeOf: new Map(),
@@ -60,13 +65,14 @@ describe("the files of a page written for both shells", () => {
         yield* fs.makeDirectory(`${home}/page`, { recursive: true });
         yield* fs.rename(`${out}/page`, `${home}/page/${id}`);
         for (const shell of shellNames) {
-          const own = new Map([
+          const own = new Map<string, Uint8Array>([
+            ["index.html", new TextEncoder().encode(htmlOf(shell))],
             ...entries(chosen[shell], "bundled"),
             ...entries(chosen[shell], "own"),
           ]);
           const listed = (yield* shellPage(home, id, shell))?.files ?? [];
           expect(listed.map(({ path }) => path).toSorted()).toStrictEqual(
-            ["index.html", ...own.keys()].toSorted(),
+            [...own.keys()].toSorted(),
           );
           for (const file of listed) {
             const answer = yield* shellFile(home, id, shell, file.path);
@@ -75,11 +81,18 @@ describe("the files of a page written for both shells", () => {
               file.sha256,
               file.size,
             ]);
-            const expected = own.get(file.path);
-            if (expected !== undefined) expect([...answer.bytes]).toStrictEqual([...expected]);
+            expect([...answer.bytes]).toStrictEqual([...(own.get(file.path) ?? [])]);
           }
-          for (const [path] of entries(chosen[shell], "code"))
-            expect(yield* shellFile(home, id, shell, path)).toStrictEqual({ _tag: "NoSuchFile" });
+          for (const [path, bytes] of entries(chosen[shell], "code"))
+            expect([...(yield* fs.readFile(`${home}/page/${id}/${shell}/${path}`))]).toStrictEqual([
+              ...bytes,
+            ]);
+          for (const from of shellNames)
+            for (const [path] of entries(chosen[from], "code"))
+              if (from === shell || !own.has(path))
+                expect(yield* shellFile(home, id, shell, path)).toStrictEqual({
+                  _tag: "NoSuchFile",
+                });
         }
         return true;
       }).pipe(Effect.scoped, Effect.provide(services)),

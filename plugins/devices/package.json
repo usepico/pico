@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts"
+    "./api": "./src/api.ts",
+    "./host-name": "./src/host-name.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",

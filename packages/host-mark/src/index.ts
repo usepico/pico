@@ -67,6 +67,9 @@ const DARK = { lightness: 0.79, chroma: 0.13 };
 const colour = (hue: number) =>
   `light-dark(oklch(${LIGHT.lightness} ${LIGHT.chroma} ${hue}), oklch(${DARK.lightness} ${DARK.chroma} ${hue}))`;
 
+// What the icon of a host whose id is not known yet is: 16 small dots, none on, in the muted colour.
+const blank: Pattern = { bits: 0, hue: 0 };
+
 export type MarkState = "idle" | "running" | "offline";
 
 // The CSS that a running icon needs, for a page that draws one: the whole icon breathes. It animates the svg's opacity alone,
@@ -80,15 +83,15 @@ export const markStyles = `
 
 // What both renderers draw: the attributes of the svg, and of each of its 16 circles. An offline host's lit dots are hollow
 // and grey, the way a host that cannot be reached shows.
-const drawing = (hostId: string, size: string, state: MarkState) => {
-  const { bits, hue } = patternOf(hostId);
+const drawing = (hostId: string | null, size: string, state: MarkState) => {
+  const { bits, hue } = hostId === null ? blank : patternOf(hostId);
   const offline = state === "offline";
   return {
     svg: {
       viewBox: "0 0 16 16",
       "aria-hidden": "true" as const,
       "data-state": state,
-      style: `flex:none;display:block;width:${size};height:${size};color:${offline ? "var(--muted-foreground, gray)" : colour(hue)}`,
+      style: `flex:none;display:block;width:${size};height:${size};color:${offline || hostId === null ? "var(--muted-foreground, gray)" : colour(hue)}`,
     },
     circles: Array.from({ length: SIZE }, (_, i) => {
       const on = ((bits >> i) & 1) === 1;
@@ -104,10 +107,10 @@ const drawing = (hostId: string, size: string, state: MarkState) => {
   };
 };
 
-// The icon in a view made with effect/ui. size is a CSS length.
+// The icon in a view made with effect/ui. size is a CSS length. A null id draws the blank icon.
 export const markView = <Msg>(
   h: Html.H<Msg>,
-  hostId: string,
+  hostId: string | null,
   size = "22px",
   state: MarkState = "idle",
 ) => {
@@ -127,7 +130,7 @@ interface SvgNode<E> {
 // The same icon as a DOM element, for pages that are not made with effect/ui. Pass the page's document.
 export const markElement = <E extends SvgNode<E>>(
   document: { createElementNS(namespace: string, name: string): E },
-  hostId: string,
+  hostId: string | null,
   size = "22px",
   state: MarkState = "idle",
 ) => {

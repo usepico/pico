@@ -1356,6 +1356,8 @@
         "@fontsource-variable/geist-mono": "catalog:",
         "@fontsource-variable/onest": "catalog:",
         "@usepico/daemon": "workspace:*",
+        "@usepico/devices": "workspace:*",
+        "@usepico/host-mark": "workspace:*",
         "@usepico/page-build": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/ui": "workspace:*",

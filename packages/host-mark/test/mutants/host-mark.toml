@@ -83,3 +83,10 @@ file = 'packages/host-mark/src/index.ts'
 find = '.host-mark { animation: none !important; }'
 replace = '.host-mark { }'
 catcher = { test = 'packages/host-mark/src/index.test.ts', title = "does not breathe with Reduce Motion" }
+
+[[mutant]]
+id = "host mark: the blank icon lights a dot"
+file = 'packages/host-mark/src/index.ts'
+find = 'const blank: Pattern = { bits: 0, hue: 0 };'
+replace = 'const blank: Pattern = { bits: 1, hue: 0 };'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is sixteen small grey dots, none on, for a host whose id is not known yet" }

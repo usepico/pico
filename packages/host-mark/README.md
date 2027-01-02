@@ -25,6 +25,7 @@ for (let row = 0; row < 4; row++) console.log(dots.slice(row * 4, row * 4 + 4).j
 
 - The first 4 bytes of the id choose one of 6090 shapes: 7 to 11 dots that join up and touch all four edges. The 5th byte chooses one of 12 hues.
 - `markView` draws the icon in a view made with `effect/ui`, and `markElement` in plain DOM. Both take an id and a size.
+- A `null` id, for a host not known yet, draws the blank icon: 16 small grey dots, none on.
 - `markView` and `markElement` take a state: `idle`, `running` (the whole icon breathes, with `markStyles` on the page; with Reduce Motion it stands still) or `offline` (hollow grey dots).
 - The icon shows in the host bar of [ui-mobile](../../plugins/ui/mobile/README.md).
 

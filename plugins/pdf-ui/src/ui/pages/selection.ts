@@ -148,12 +148,17 @@ export const handlesOverText = (node: HTMLElement, signal: AbortSignal) => {
   if (!matchMedia("(pointer: coarse)").matches) return;
   const gap = document.createElement("div");
   gap.className = styles.gap ?? "";
+  // Safari selects the word under a finger that stays. It finds the start of a word that begins a span only after an
+  // element in the flow that is no text. In a selection, that element would stretch what Safari shows as selected up to
+  // the top of the page.
+  const edge = document.createElement("div");
   let before: Range | null = null;
   document.addEventListener(
     "selectionchange",
     () => {
       const selection = getSelection();
       if (selection === null || selection.rangeCount === 0) return gap.remove();
+      if (!selection.isCollapsed) edge.remove();
       const range = selection.getRangeAt(0);
       const meets = (how: number) =>
         before !== null && range.compareBoundaryPoints(how, before) === 0;
@@ -173,9 +178,6 @@ export const handlesOverText = (node: HTMLElement, signal: AbortSignal) => {
     },
     { signal },
   );
-  // Safari selects the word under a finger that stays. It finds the start of a word that begins a span only after an
-  // element that is no text.
-  const edge = document.createElement("div");
   node.addEventListener(
     "pointerdown",
     ({ target }) => {

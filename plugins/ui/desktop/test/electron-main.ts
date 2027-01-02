@@ -94,14 +94,12 @@ if (process.platform === "linux" && process.env["PICO_TEST_HIDDEN"] === undefine
 const shownReport = process.env["PICO_TEST_SHOWN_REPORT"];
 if (shownReport !== undefined)
   app.on("web-contents-created", (_event, contents) => {
-    const within = <T>(wait: Promise<T>, otherwise: T) =>
-      Promise.race([wait, new Promise<T>((done) => setTimeout(() => done(otherwise), 10_000))]);
-    const ready = within(
-      new Promise<boolean>((done) => contents.once("ready-to-show", () => done(true))),
-      false,
-    );
+    const ready = new Promise<boolean>((done) => contents.once("ready-to-show", () => done(true)));
     contents.once("did-finish-load", async () => {
-      const readyToShow = await ready;
+      const readyToShow = await Promise.race([
+        ready,
+        new Promise<boolean>((done) => setTimeout(() => done(false), 10_000)),
+      ]);
       const seen: unknown = await contents.executeJavaScript(`new Promise((done) => {
         const answer = (frames) => done({ state: document.visibilityState, frames });
         requestAnimationFrame(() => answer(1));

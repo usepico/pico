@@ -76,6 +76,7 @@ interface Copied {
 }
 interface Fragment {
   readonly textContent: string | null;
+  readonly querySelector: (selector: string) => unknown;
   readonly querySelectorAll: (selector: string) => Iterable<{
     readonly getAttribute: (name: string) => string | null;
     readonly replaceWith: (text: string) => void;
@@ -91,6 +92,8 @@ interface Span {
   readonly setStart: (node: never, offset: number) => void;
   readonly setEnd: (node: never, offset: number) => void;
   readonly selectNodeContents: (node: never) => void;
+  readonly intersectsNode: (node: never) => boolean;
+  readonly toString: () => string;
   readonly comparePoint: (node: never, offset: number) => number;
 }
 interface Copyable {
@@ -106,10 +109,7 @@ interface Copyable {
   };
 }
 
-// A copy of text drawn by withChips gives the markers of the chips it covers, so that pasting it in a message
-// field gives the chips back. The selection decides, not where it ends: a triple-click ends at the start of the
-// next block, which is outside the node, so the part of the selection outside the node is copied by the browser
-// only when it holds text. A selection that covers no chip is copied as the browser does.
+// A triple-click selection ends at the start of the next block, outside the node.
 export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node: Copyable) => {
   const doc = node.ownerDocument;
   return Effect.acquireRelease(
@@ -118,6 +118,7 @@ export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node:
         const selection = doc.getSelection();
         if (selection === null || selection.rangeCount === 0 || selection.isCollapsed) return;
         const range = selection.getRangeAt(0);
+        if (!range.intersectsNode(node as never)) return;
         const whole = doc.createRange();
         whole.selectNodeContents(node as never);
         const inside = range.cloneRange();
@@ -125,6 +126,7 @@ export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node:
           inside.setStart(whole.startContainer as never, whole.startOffset);
         if (range.comparePoint(whole.endContainer as never, whole.endOffset) <= 0)
           inside.setEnd(whole.endContainer as never, whole.endOffset);
+        if (range.toString().trim() !== inside.toString().trim()) return;
         const outside = [
           [range.startContainer, range.startOffset, inside.startContainer, inside.startOffset],
           [inside.endContainer, inside.endOffset, range.endContainer, range.endOffset],
@@ -132,9 +134,9 @@ export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node:
           const part = doc.createRange();
           part.setStart(from as never, fromAt as number);
           part.setEnd(to as never, toAt as number);
-          return part.cloneContents().textContent ?? "";
+          return part.cloneContents();
         });
-        if (outside.some((text) => text.trim() !== "")) return;
+        if (outside.some((part) => part.querySelector("img") !== null)) return;
         const copy = inside.cloneContents();
         const chips = [...copy.querySelectorAll("[data-marker]")];
         if (chips.length === 0) return;

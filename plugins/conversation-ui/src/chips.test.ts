@@ -175,6 +175,23 @@ it.effect("leaves the blank space around the message out of its copy", () =>
   }),
 );
 
+it.effect("copies a selection that holds an image beside the message as the browser does", () =>
+  Effect.gen(function* () {
+    const { bubble } = yield* sentThenReplied(false);
+    const first = bubble.firstElementChild?.firstChild;
+    const picture = dom.document.createElement("img");
+    bubble.after(picture);
+    const parent = picture.parentNode;
+    if (first == null || parent == null) throw new Error("no text");
+    const at = [...parent.childNodes].indexOf(picture);
+    dom.getSelection().setBaseAndExtent(first, 0, parent, at + 1);
+    expect(copyFrom(bubble.firstElementChild).prevented).toBe(false);
+    picture.remove();
+    dom.getSelection().setBaseAndExtent(first, 0, bubble, bubble.childNodes.length);
+    expect(copyFrom(bubble.firstElementChild).prevented).toBe(true);
+  }),
+);
+
 it.effect(
   "copies a selection that goes on into the reply, or starts in text above, as the browser does",
   () =>

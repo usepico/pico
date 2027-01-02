@@ -74,6 +74,96 @@ const stored = `Look ${chip("[id].tsx")} and ${chip("100%.md")} please`;
 const twoLines = `One ${chip("[id].tsx")}\nsecond ${chip("100%.md")} line`;
 const plain = "nothing to mention here";
 
+// Off CI the clipboard is that of the person at this computer, so the window copies with an event that has a
+// clipboard of its own, and the text the browser would have copied is the selection.
+const usesClipboard = process.env["CI"] !== undefined;
+
+const copied = ({ app, page }: Window) =>
+  promise(async () => {
+    if (usesClipboard) {
+      await app.evaluate(({ clipboard }) => clipboard.writeText("stale"));
+      await page.keyboard.press("ControlOrMeta+c");
+      return app.evaluate(({ clipboard }) => clipboard.readText());
+    }
+    return page.evaluate(() => {
+      const data = new DataTransfer();
+      const event = new ClipboardEvent("copy", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      });
+      (document.activeElement ?? document.body).dispatchEvent(event);
+      return event.defaultPrevented
+        ? data.getData("text/plain")
+        : (getSelection()?.toString() ?? "");
+    });
+  });
+
+const pasted = ({ page }: Window, field: Locator, text: string) =>
+  promise(() =>
+    field.evaluate((element, given) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", given);
+      element.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    }, text),
+  ).pipe(Effect.andThen(promise(() => page.waitForTimeout(100))));
+
+const chipNames = (field: Locator) =>
+  promise(() =>
+    field
+      .getByTestId("composer-ui/chip")
+      .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label"))),
+  );
+
+const selected = ({ page }: Window) =>
+  promise(() => page.evaluate(() => getSelection()?.toString() ?? ""));
+
+// Waits until the box of the target has stayed where it is, since a reply or its footer moves what is below.
+const still = ({ page }: Window, target: Locator) =>
+  promise(async () => {
+    let [last, same] = ["", 0];
+    for (let at = 0; at < 50 && same < 4; at += 1) {
+      const box = JSON.stringify(await target.boundingBox());
+      same = box === last ? same + 1 : 0;
+      last = box;
+      await page.waitForTimeout(100);
+    }
+    if (same < 4) throw new Error("the layout does not settle");
+  });
+
+const boxOf = async (target: Locator) => {
+  const box = await target.boundingBox();
+  if (box === null) throw new Error("no box");
+  return box;
+};
+
+const tripleClick = (window: Window, target: Locator, inner: Locator = target) =>
+  Effect.gen(function* () {
+    yield* promise(() => inner.scrollIntoViewIfNeeded());
+    yield* still(window, target);
+    yield* promise(async () => {
+      const [box, at] = [await boxOf(target), await boxOf(inner)];
+      await window.page.mouse.click(box.x + 6, at.y + at.height / 2, { clickCount: 3 });
+    });
+  });
+
+const drag = (window: Window, from: Locator, to: Locator) =>
+  Effect.gen(function* () {
+    yield* promise(() => from.scrollIntoViewIfNeeded());
+    yield* still(window, from);
+    yield* still(window, to);
+    yield* promise(async () => {
+      const { mouse } = window.page;
+      const [a, b] = [await boxOf(from), await boxOf(to)];
+      await mouse.move(a.x + 6, a.y + a.height / 2);
+      await mouse.down();
+      await mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+      await mouse.up();
+    });
+  });
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "8 minutes",
@@ -91,34 +181,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           section.getByTestId("conversation-ui/user-bubble").filter({ hasText: text });
         const field = section.getByRole("textbox", { name: "Message" });
         const send = (text: string, chips: number) => say(w, text, chips);
-        const clipboard = () =>
-          promise(async () => {
-            await page.evaluate(() => navigator.clipboard.writeText("stale"));
-            await page.keyboard.press("Control+c");
-            return page.evaluate(() => navigator.clipboard.readText());
-          });
-        const pasted = () =>
-          Effect.gen(function* () {
-            yield* promise(async () => {
-              await field.click();
-              await page.keyboard.press("Control+a");
-              await page.keyboard.press("Delete");
-              await page.keyboard.press("Control+v");
-            });
-            return yield* promise(() =>
-              field
-                .getByTestId("composer-ui/chip")
-                .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label"))),
-            );
-          });
-        const tripleClick = (target: Locator, inner: Locator = target) =>
-          promise(async () => {
-            await inner.scrollIntoViewIfNeeded();
-            const [box, at] = [await target.boundingBox(), await inner.boundingBox()];
-            if (box === null || at === null) throw new Error("no box");
-            const [x, y] = [box.x + 6, at.y + at.height / 2];
-            await page.mouse.click(x, y, { clickCount: 3 });
-          });
         const range = (from: string, to: string) =>
           promise(() =>
             page.evaluate(
@@ -140,11 +202,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             ),
           );
 
+        yield* tripleClick(window, bubble(plain));
+        expect(yield* copied(window)).toBe(yield* selected(window));
+        expect(yield* selected(window)).toContain(plain);
+        expect(yield* copied(window)).not.toContain("mention:");
+
         yield* send(stored, 2);
         const m = bubble("Look");
-        yield* tripleClick(m);
-        expect(yield* clipboard()).toBe(stored);
-        expect(yield* pasted()).toStrictEqual(["[id].tsx", "100%.md"]);
+        yield* tripleClick(window, m);
+        expect(yield* copied(window)).toBe(stored);
+        yield* promise(async () => {
+          await field.click();
+          await page.keyboard.press("ControlOrMeta+a");
+          await page.keyboard.press("Delete");
+        });
+        yield* pasted(window, field, stored);
+        expect(yield* chipNames(field)).toStrictEqual(["[id].tsx", "100%.md"]);
 
         yield* promise(() =>
           m.evaluate((p) => {
@@ -155,31 +228,34 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             getSelection()?.addRange(r);
           }),
         );
-        expect(yield* clipboard()).toBe(stored);
+        expect(yield* copied(window)).toBe(stored);
 
         yield* range("Look", "please");
-        expect(yield* clipboard()).toBe(stored.slice(2, -3));
+        expect(yield* copied(window)).toBe(stored.slice(2, -3));
 
-        yield* range("Look", "Reply to: Look");
-        expect(yield* clipboard()).toContain("@[id].tsx and @100%.md");
-        yield* range(plain, "Look");
-        expect(yield* clipboard()).not.toContain("mention:");
+        const reply = section.getByText(replyTo("Look"));
+        yield* drag(window, m, reply);
+        const into = yield* selected(window);
+        expect(into).toContain("@[id].tsx and @100%.md please");
+        expect(into).toContain("Reply to: Lo");
+        expect(yield* copied(window)).toBe(into);
 
-        yield* tripleClick(bubble(plain));
-        expect(yield* clipboard()).not.toContain("mention:");
-        expect(yield* clipboard()).toContain(plain);
+        yield* drag(window, bubble(plain), m);
+        const from = yield* selected(window);
+        expect(from).toContain(plain);
+        expect(from).toContain("Look @[id].tsx");
+        expect(yield* copied(window)).toBe(from);
 
         yield* send(twoLines, 4);
         const lines = bubble("second");
-        const second = lines.getByTestId("composer-ui/chip").last();
-        yield* tripleClick(lines, second);
-        const line = yield* promise(() => page.evaluate(() => getSelection()?.toString() ?? ""));
-        expect(line).toBe("second @100%.md line\n\n");
-        expect(yield* clipboard()).toBe(`second ${chip("100%.md")} line`);
+        const second = lines.getByTestId("composer-ui/chip").filter({ hasText: "100%.md" });
+        yield* tripleClick(window, lines, second);
+        expect(yield* selected(window)).toBe("second @100%.md line\n\n");
+        expect(yield* copied(window)).toBe(`second ${chip("100%.md")} line`);
 
         yield* send(holding(stored), 6);
-        yield* tripleClick(bubble("hold:"));
-        expect(yield* clipboard()).toBe(holding(stored));
+        yield* tripleClick(window, bubble("hold:"));
+        expect(yield* copied(window)).toBe(holding(stored));
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -194,40 +270,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const section = sectionOf(window);
         yield* sending(w, stored, 2);
         const field = section.getByRole("textbox", { name: "Message" });
-        const clipboard = () =>
-          promise(async () => {
-            await page.evaluate(() => navigator.clipboard.writeText("stale"));
-            await page.keyboard.press("Control+c");
-            return page.evaluate(() => navigator.clipboard.readText());
-          });
         const sent = section.getByTestId("conversation-ui/user-bubble").filter({ hasText: "Look" });
-        const box = yield* promise(() => sent.boundingBox());
-        if (box === null) throw new Error("no box");
-        yield* promise(() =>
-          page.mouse.click(box.x + 6, box.y + box.height / 2, { clickCount: 3 }),
-        );
-        expect(yield* clipboard()).toBe(stored);
+        yield* tripleClick(window, sent);
+        expect(yield* copied(window)).toBe(stored);
 
-        yield* promise(async () => {
-          await field.click();
-          await page.keyboard.press("Control+v");
-        });
+        const mine = `Mine ${chip("other.md")} end`;
+        yield* pasted(window, field, mine);
         yield* settled(
           promise(() => field.getByTestId("composer-ui/chip").count()),
-          (shown) => shown === 2,
+          (shown) => shown === 1,
         );
-        yield* promise(() => page.keyboard.press("Control+a"));
-        expect(yield* clipboard()).toBe(stored);
+        yield* promise(async () => {
+          await field.click();
+          await page.keyboard.press("ControlOrMeta+a");
+          await page.waitForTimeout(100);
+        });
+        expect(yield* copied(window)).toBe(mine);
 
+        yield* promise(() => page.keyboard.press("Delete"));
+        yield* pasted(window, field, stored);
         yield* daemon.stop;
-        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() => field.press("Enter"));
         const unsent = section.getByLabel("Unsent message");
         yield* promise(() => unsent.waitFor({ timeout: 15_000 }));
-        const text = unsent.locator("p").filter({ hasText: "Look" });
-        const at = yield* promise(() => text.boundingBox());
-        if (at === null) throw new Error("no box");
-        yield* promise(() => page.mouse.click(at.x + 6, at.y + at.height / 2, { clickCount: 3 }));
-        expect(yield* clipboard()).toBe(stored);
+        yield* tripleClick(window, unsent.locator("p").filter({ hasText: "Look" }));
+        expect(yield* copied(window)).toBe(stored);
       }).pipe(Effect.scoped),
     300_000,
   );

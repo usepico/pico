@@ -310,7 +310,7 @@ catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "
 [[mutant]]
 id = 'composer-ui: a copy that goes beyond the message is taken over'
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
-find = 'if (outside.some((text) => text.trim() !== "")) return;'
+find = 'if (range.toString().trim() !== inside.toString().trim()) return;'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "copies a selection that goes on into the reply, or starts in text above, as the browser does" }
 
@@ -327,6 +327,13 @@ file = 'plugins/composer-ui/src/ui/chip/chip.ts'
 find = 'inside.setEnd(whole.endContainer as never, whole.endOffset);'
 replace = 'void 0;'
 catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "leaves the blank space around the message out of its copy" }
+
+[[mutant]]
+id = 'composer-ui: a copy that holds an image beside the message is taken over'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'if (outside.some((part) => part.querySelector("img") !== null)) return;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "copies a selection that holds an image beside the message as the browser does" }
 
 [[mutant]]
 id = 'composer-ui: a copy that covers no chip is taken over'

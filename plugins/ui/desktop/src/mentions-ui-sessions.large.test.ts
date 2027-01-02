@@ -161,16 +161,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(shapeOf(field), (text) => text === "");
         expect(yield* inputsOf(home.home, a)).toStrictEqual(["@kelp +0"]);
 
-        // The page itself leaves for b 50 ms after the Enter, so that no slow runner can make it late.
+        // The page itself leaves for b as the Enter is handled, so that no slow runner can make it late.
         yield* promise(() => field.click());
         yield* promise(() => page.keyboard.type("@kelp"));
         yield* promise(() =>
           page.evaluate((row) => {
             addEventListener(
               "keydown",
-              (event) => {
-                if (event.key === "Enter")
-                  setTimeout(() => document.querySelector<HTMLElement>(row)?.click(), 50);
+              (event: KeyboardEvent) => {
+                if (event.key === "Enter") document.querySelector<HTMLElement>(row)?.click();
               },
               { once: true },
             );

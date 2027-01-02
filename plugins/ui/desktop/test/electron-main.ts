@@ -278,6 +278,16 @@ if (launchLog !== undefined) {
     return got;
   };
 }
+// With PICO_TEST_NO_HOST_IDS set, the app's own page opens no WebSocket, so it never learns a host's id and the icon a
+// hosts.json written before the start gives stays.
+if (process.env["PICO_TEST_NO_HOST_IDS"] !== undefined)
+  app.on("web-contents-created", (_event, contents) => {
+    if (contents.session !== session.fromPartition("pico-app-layer")) return;
+    contents.session.webRequest.onBeforeRequest(
+      { urls: ["ws://*/*", "wss://*/*"] },
+      (_details, answer) => answer({ cancel: true }),
+    );
+  });
 // Each page of the app that finishes loading is written as "loaded <pid> <its URL without the query> <its text>".
 if (launchLog !== undefined)
   app.on("web-contents-created", (_event, contents) =>

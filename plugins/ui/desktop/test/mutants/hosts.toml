@@ -406,3 +406,10 @@ file = 'plugins/ui/desktop/src/window-files.ts'
 find = '''export const layerPreloadFile = "layer-preload.cjs";'''
 replace = '''export const layerPreloadFile = "layer-preload.js";'''
 catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }
+
+[[mutant]]
+id = 'desktop pictures: the app\'s page covers the page whatever its alpha'
+file = 'plugins/ui/desktop/test/shots/png.ts'
+find = 'const alpha = (top.pixels[from + 3] ?? 0) / 255;'
+replace = 'const alpha = 1;'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = "writes a picture that reads back the same, and lays the app's page over the page by its alpha" }

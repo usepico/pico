@@ -54,6 +54,7 @@ export interface Keeping {
 
 // Keeps the place of the view in the tab's TabPlace, once per frame after the view scrolls or its boxes
 // change size, but not while `frozen`, not without size, not detached, and not before a row can be named.
+// A page that unloads keeps the place at once, before the store writes what it holds as the page goes.
 // While the view glides to the latest, its place is the end. `last` is what was kept or read.
 export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: () => boolean) =>
   Effect.gen(function* () {
@@ -63,7 +64,8 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
     let frame = 0;
     const look = () => {
       frame = 0;
-      if (frozen() || !scroller.isConnected || scroller.getBoundingClientRect().height === 0) return;
+      if (frozen() || !scroller.isConnected || scroller.getBoundingClientRect().height === 0)
+        return;
       const now = gliding() ? ({ atEnd: true } as const) : placeOf(scroller);
       if (now === null || JSON.stringify(now) === JSON.stringify(last)) return;
       last = now;
@@ -84,6 +86,7 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
         watch();
         children.observe(scroller, { childList: true });
         scroller.addEventListener("scroll", soon, { passive: true });
+        addEventListener("beforeunload", look);
       }),
       () =>
         Effect.sync(() => {
@@ -91,6 +94,7 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
           sizes.disconnect();
           children.disconnect();
           scroller.removeEventListener("scroll", soon);
+          removeEventListener("beforeunload", look);
         }),
     );
     return { last: () => last, soon } satisfies Keeping;

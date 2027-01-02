@@ -1,5 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off
 // A conversation of 120 turns in the desktop window, and what a test asks of where its reader stands.
+import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import type { Page } from "playwright";
@@ -7,7 +8,7 @@ import { drawn, plain } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import type { TranscriptApi } from "@usepico/transcript/api";
 import { makeDirectory } from "@usepico/ui-page/testing";
-import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
+import { BuiltApp, envWith, openApp, quit, type Window } from "./electron.ts";
 import { openFromTree, panels, promise, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
@@ -36,19 +37,27 @@ const reply = (text: string, extra: ReadonlyArray<Schema.Json> = []): NewEntry =
 
 // Turn n is a question and an answer with a paragraph and a code block; every eighth has a step between
 // them, and turn 5 has a picture that loads late.
-const turn = (n: number, web: string): ReadonlyArray<NewEntry> => [
+export const turn = (n: number, web: string, word: string): ReadonlyArray<NewEntry> => [
   {
     kind: "input",
     key: inputId(n),
-    data: { from: "pico/server", text: `Question ${n} about the harbor` },
+    data: { from: "pico/server", text: `${word} ${n} about the harbor` },
   },
   { kind: "run-start", data: {} },
   ...(n % 8 === 3
     ? [
         reply(`Looking at step ${n}.`, [
-          { type: "call", id: `c${n}`, name: "bash", input: { command: `ls dock-${n}` } },
+          {
+            type: "call",
+            id: `c${n}`,
+            name: "bash",
+            input: { command: `ls dock-${n}` },
+          },
         ]),
-        { kind: "tool-result", data: { call: `c${n}`, failed: false, text: `dock-${n}` } } as NewEntry,
+        {
+          kind: "tool-result",
+          data: { call: `c${n}`, failed: false, text: `dock-${n}` },
+        } as NewEntry,
       ]
     : []),
   reply(
@@ -59,12 +68,14 @@ const turn = (n: number, web: string): ReadonlyArray<NewEntry> => [
   { kind: "run-end", data: { _tag: "Done" } },
 ];
 
-export const entriesOf = (web: string): ReadonlyArray<NewEntry> =>
-  Array.from({ length: turns }, (_, n) => turn(n, web)).flat();
+export const entriesOf = (web: string, word = "Question"): ReadonlyArray<NewEntry> =>
+  Array.from({ length: turns }, (_, n) => turn(n, web, word)).flat();
 
 // A web server that answers the picture after a pause, each time it is asked.
 const pictures = Effect.gen(function* () {
+  const file = `${yield* tempDir}/late.png`;
   const png = yield* drawn(plain(300, 200));
+  yield* promise(() => Bun.write(file, png));
   return yield* Effect.acquireRelease(
     Effect.sync(() => {
       const server = Bun.serve({
@@ -72,8 +83,11 @@ const pictures = Effect.gen(function* () {
         hostname: "127.0.0.1",
         fetch: async () => {
           await Bun.sleep(600);
-          return new Response(png, {
-            headers: { "content-type": "image/png", "cache-control": "no-store" },
+          return new Response(Bun.file(file), {
+            headers: {
+              "content-type": "image/png",
+              "cache-control": "no-store",
+            },
           });
         },
       });
@@ -104,7 +118,10 @@ export const setup = Effect.gen(function* () {
     projects: [project],
   })) as { readonly id: string };
   yield* script("pico/transcript/create", { id: s1, cwd: project });
-  yield* script("pico/transcript/write", { session: s1, entries: entriesOf(web) });
+  yield* script("pico/transcript/write", {
+    session: s1,
+    entries: entriesOf(web),
+  });
   yield* script("pico/workspaces/open", { workspace, session: s1 });
   const userData = yield* tempDir;
   const release = yield* BuiltApp;
@@ -118,7 +135,17 @@ export const setup = Effect.gen(function* () {
   yield* settled(panels(window), (shown) => shown.length === 1, "20 seconds");
   yield* openFromTree(window, s1);
   yield* promise(() => scrollerOf(window).getByText(lastRow).waitFor({ timeout: 20_000 }));
-  return { home, daemon, script, window, launch, userData, web, project, workspace };
+  return {
+    home,
+    daemon,
+    script,
+    window,
+    launch,
+    userData,
+    web,
+    project,
+    workspace,
+  };
 });
 
 export interface Stand {
@@ -141,7 +168,11 @@ export const standing = (window: Window) =>
       const seq = Number(row?.dataset["seqs"]?.split(" ")[0] ?? NaN);
       return row === undefined || Number.isNaN(seq)
         ? null
-        : { seq, top: row.getBoundingClientRect().top - view, scrollTop: scroller.scrollTop };
+        : {
+            seq,
+            top: row.getBoundingClientRect().top - view,
+            scrollTop: scroller.scrollTop,
+          };
     }),
   );
 
@@ -199,10 +230,81 @@ export const reload = (window: Window) =>
     );
   });
 
+// Adds `count` turns to the conversation, as messages that come while the window is closed or open do.
+export const append = (ctx: Effect.Success<typeof setup>, from: number, count: number) =>
+  ctx.script("pico/transcript/write", {
+    session: s1,
+    entries: Array.from({ length: count }, (_, at) => turn(from + at, ctx.web, "Later")).flat(),
+  });
+
+// Quits the app and opens it again on the same data, and waits for the conversation to draw rows.
+export const restart = (ctx: Effect.Success<typeof setup>, window: Window) =>
+  Effect.gen(function* () {
+    yield* quit(window);
+    const again = yield* ctx.launch();
+    yield* settled(panels(again), (shown) => shown.length === 2, "20 seconds");
+    yield* promise(() =>
+      scrollerOf(again).locator("[data-seqs]").first().waitFor({ timeout: 20_000 }),
+    );
+    return again;
+  });
+
+// How far the end of the last row is below the bottom of the view; 0 when the end is shown.
+export const belowView = (window: Window) =>
+  promise(() =>
+    scrollerOf(window).evaluate((scroller) => {
+      const rows = scroller.querySelectorAll("[data-seqs]");
+      const last = rows[rows.length - 1]?.getBoundingClientRect().bottom ?? Number.NaN;
+      return Math.max(0, last - scroller.getBoundingClientRect().bottom);
+    }),
+  );
+
 export const near = (a: Stand | null, b: Stand | null, within = 2) =>
   a !== null && b !== null && a.seq === b.seq && Math.abs(a.top - b.top) <= within;
 
+// The top of the row that lists the seq, from the top of the view; NaN while it is not drawn.
+export const topOfSeq = (window: Window, seq: number) =>
+  promise(() =>
+    scrollerOf(window).evaluate((scroller, wanted) => {
+      const row = [...scroller.querySelectorAll<HTMLElement>("[data-seqs]")].find(
+        (each) =>
+          each.parentElement?.closest("[data-seqs]") == null &&
+          each.dataset["seqs"]?.split(" ").includes(String(wanted)),
+      );
+      return row === undefined
+        ? Number.NaN
+        : row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    }, seq),
+  );
+
+// Waits until the row stands where it stood, within 2 px, and the view has stopped moving.
 export const shownAt = (window: Window, wanted: Stand) =>
-  settled(still(window), (now) => near(now, wanted), "20 seconds");
+  Effect.gen(function* () {
+    yield* settled(
+      topOfSeq(window, wanted.seq),
+      (top) => Math.abs(top - wanted.top) <= 2,
+      "20 seconds",
+    );
+    const quiet = yield* still(window);
+    const top = yield* topOfSeq(window, wanted.seq);
+    expect(Math.abs(top - wanted.top)).toBeLessThanOrEqual(2);
+    return quiet;
+  });
 
 export type { Page };
+
+export const s2 = "01KDVDNA006WS0A7AS7VS2T4S2";
+
+// A second session with the same turns, opened in the workspace.
+export const secondSession = (ctx: Effect.Success<typeof setup>) =>
+  Effect.gen(function* () {
+    yield* ctx.script("pico/transcript/create", { id: s2, cwd: ctx.project });
+    yield* ctx.script("pico/transcript/write", {
+      session: s2,
+      entries: entriesOf(ctx.web, "Tide"),
+    });
+    yield* ctx.script("pico/workspaces/open", {
+      workspace: ctx.workspace,
+      session: s2,
+    });
+  });

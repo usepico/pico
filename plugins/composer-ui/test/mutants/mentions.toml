@@ -510,3 +510,10 @@ file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
 find = '''section.setAttribute("aria-label", group);'''
 replace = '''section.setAttribute("aria-label", "");'''
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "lists the rows with their group headings, takes Up, Down and Enter, and picks the row as a chip that the draft holds as its marker" }
+
+[[mutant]]
+id = 'composer-ui: the copy listener sits on the message, not on the document'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'doc.addEventListener("copy", listener);'
+replace = '(node as never as typeof doc).addEventListener("copy", listener);'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "gives the marker of each chip when the whole paragraph is selected from its edges" }

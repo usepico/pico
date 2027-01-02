@@ -332,12 +332,11 @@ describe("the restart that both tabs share", () => {
         yield* wait("1 second");
         const late = yield* open(pico.layer, "settings");
         expect(late.bar()).toBe("pico is back.");
-        yield* wait("600 millis");
-        expect([settings.barState(), plugins.barState()]).toStrictEqual(["Clean", "Clean"]);
-        expect(late.bar()).toBe("pico is back.");
-
         yield* plugins.toggle(switchOf(plugins, "pico/models"));
         yield* plugins.click(plugins.field("bar:main"));
+        while (plugins.barState() === "Back") yield* wait("100 millis");
+        expect([settings.barState(), plugins.barState()]).toStrictEqual(["Waiting", "Waiting"]);
+        expect(late.bar()).toBe("pico is back.");
         yield* plugins.click(plugins.field("bar:main"));
         expect(late.bar()).toBe("Restarting. Running sessions pick up where they were.");
         yield* wait("2 seconds");

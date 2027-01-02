@@ -1218,8 +1218,8 @@ catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes
 [[mutant]]
 id = "settings-ui: a poll that failed for another reason than offline tells what waits from an older list"
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
-find = 'switches !== null && model.waited > 0 && model.plugins._tag === "Listed"'
-replace = 'model.waited > 0 && model.plugins._tag === "Listed"'
+find = 'switches !== null &&'
+replace = 'true &&'
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "keeps saying that it restarts in a tab whose plugins were listed before the save, when its poll fails as pico shuts down, and says that pico is back once it is" }
 
 [[mutant]]
@@ -1246,15 +1246,15 @@ catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is s
 [[mutant]]
 id = "settings-ui: the first poll heard since a restart began is taken as fresh"
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
-find = 'switches !== null && model.waited > 0 && model.plugins._tag === "Listed"'
-replace = 'switches !== null && model.plugins._tag === "Listed"'
+find = 'model.waited > 0 &&'
+replace = 'true &&'
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "does not say that pico is back on the list of a poll that was asked before the change was saved in the other tab, and says it once pico is" }
 
 [[mutant]]
 id = "settings-ui: a restart that was over long ago is shown again to a page that opens"
 file = 'plugins/settings-ui/src/ui/model/stored.ts'
-find = 'return restart === "back" && Date.now() - at > backShownFor ? "none" : restart;'
-replace = 'return restart;'
+find = 'now() - at > backShownFor'
+replace = 'false'
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is not said again by a tab opened two minutes after the notice, which a tab closed while it was shown leaves behind" }
 
 [[mutant]]

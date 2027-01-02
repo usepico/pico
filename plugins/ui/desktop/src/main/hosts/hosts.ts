@@ -1,6 +1,6 @@
-import { type HostList, shown } from "./host-list.ts";
+import { type HostList, hostOfHome, shown, withHome } from "./host-list.ts";
 import { type Saved, writeHosts } from "./host-store.ts";
-import { type Opening, homeOfHost, type ShownHost } from "./opening.ts";
+import { homeOfHost, keyOfHome, type Opening, type ShownHost } from "./opening.ts";
 
 // The list of hosts in use, and where it is saved. Every change to it goes through here, and a change is saved
 // once the save before it has ended, the latest list last. A damaged file is never written.
@@ -9,6 +9,8 @@ export const openHosts = (
   file: string,
   defaultHome: string,
   shows: (host: ShownHost) => void,
+  // What pico/devices calls the host of a home.
+  nameOf: (home: string) => Promise<string>,
 ) => {
   let list = opening._tag === "Listed" ? opening.list : undefined;
   let failure: string | undefined;
@@ -41,7 +43,24 @@ export const openHosts = (
     shows({ key, home: homeOfHost(host, defaultHome) });
   };
 
+  // Adds a home of this computer to the list, unless it is there, and shows it. While the list is damaged the
+  // home is shown and nothing is written.
+  const joinHome = async (dir: string) => {
+    const home = { _tag: "Home", dir, isDefault: dir === defaultHome } as const;
+    const key = keyOfHome(home);
+    if (list === undefined) return shows({ key, home });
+    if (hostOfHome(list, dir) === undefined) {
+      const name = await nameOf(dir);
+      // The list may have changed while the name was asked for.
+      if (list !== undefined) list = withHome(list, { key, home: dir, name });
+    }
+    if (list !== undefined) list = shown(list, key);
+    void save();
+    shows({ key, home });
+  };
+
   return {
+    joinHome,
     // The host at a position of the list, counted from 1.
     switchToPosition: (position: number) => {
       const host = list?.hosts[position - 1];

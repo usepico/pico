@@ -68,6 +68,13 @@ export const fakeElectron = (
   // The user data folder of the app, when a test starts it again on the same one.
   userData = freshUserData(),
 ) => {
+  // What each app that asked for the lock of the user data folder said, and whether the lock is free.
+  const lockRequests: Array<unknown> = [];
+  const lock = { granted: true };
+  const secondListeners: Array<
+    (event: unknown, argv: Array<string>, cwd: string, data: unknown) => void
+  > = [];
+  const minimized = { is: false };
   const events: Array<string> = [];
   const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
   const opened: Array<string> = [];
@@ -141,7 +148,13 @@ export const fakeElectron = (
       commandLine: { hasSwitch: (name) => switches.includes(name) },
       setActivationPolicy: (policy) => void events.push(`policy ${policy}`),
       whenReady: () => Promise.resolve().then(() => void events.push("ready")),
-      on: () => {},
+      on: (event: string, listener: unknown) => {
+        if (event === "second-instance") secondListeners.push(listener as never);
+      },
+      requestSingleInstanceLock: (data) => {
+        lockRequests.push(data);
+        return lock.granted;
+      },
       getPath: () => userData,
       relaunch: (options) => void events.push(`relaunch ${options.args.join(" ")}`.trim()),
       quit: () => void events.push("quit"),
@@ -169,6 +182,12 @@ export const fakeElectron = (
         on: (event: string, listener: (event: { readonly preventDefault: () => void }) => void) =>
           void windowListeners.push([event, listener]),
         show: () => void events.push("show"),
+        focus: () => void events.push("focus window"),
+        isMinimized: () => minimized.is,
+        restore: () => {
+          minimized.is = false;
+          events.push("restore window");
+        },
         close: () => void closes.push("close"),
       } satisfies ReturnType<Parts["openWindow"]>;
       made.push(window);
@@ -241,6 +260,12 @@ export const fakeElectron = (
   return {
     parts,
     userData,
+    lockRequests,
+    lock,
+    minimized,
+    // Another app of the same user data folder was started, and told this one.
+    secondStart: (data: unknown) =>
+      secondListeners.forEach((listener) => listener({}, [], "/", data)),
     registered,
     load,
     // Asks the app's scheme for a path, as the window does.

@@ -5,11 +5,23 @@ const ownerVariable = "PICO_TEST_OWNER";
 
 export const ownedBy = (pid: number) => ({ [ownerVariable]: String(pid) });
 
+// An app that starts again has no parent but init, so a test of that sets this variable, and the app then lives as long as
+// the owner does.
+const survivesRestartVariable = "PICO_TEST_OWNER_SURVIVES_RESTART";
+
 const watcherSource = (gone: string) => `
 const owner = Number(process.env.${ownerVariable});
+const alive = () => {
+  try {
+    process.kill(owner, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 if (owner > 0 && process.platform !== "win32") {
   const timer = setInterval(() => {
-    if (process.ppid === owner) return;
+    if (process.env.${survivesRestartVariable} === undefined ? process.ppid === owner : alive()) return;
     clearInterval(timer);
     ${gone}
   }, 250);

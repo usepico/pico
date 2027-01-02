@@ -98,6 +98,9 @@ export interface HostWindow<V> {
     (event: "focus", listener: () => void): unknown;
   };
   readonly show: () => void;
+  readonly focus: () => void;
+  readonly isMinimized: () => boolean;
+  readonly restore: () => void;
   readonly close: () => void;
 }
 

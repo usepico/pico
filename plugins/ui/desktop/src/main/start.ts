@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type * as Electron from "electron";
 import { hostNameOf } from "@usepico/devices/host-name";
 import { homeFrom } from "@usepico/ui-page/home";
@@ -15,6 +16,7 @@ import { openHostViews } from "./hosts/host-views.ts";
 import { openHosts } from "./hosts/hosts.ts";
 import { readHosts } from "./hosts/host-store.ts";
 import { openingOf, picoInstalledIn } from "./hosts/opening.ts";
+import { decodeSecondStart, type SecondStart } from "./hosts/second-start.ts";
 import { desktopOf } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
@@ -26,7 +28,20 @@ export interface ElectronParts<W extends HostWindow<V>, V extends HomeView> exte
     readonly commandLine: { readonly hasSwitch: (name: string) => boolean };
     readonly setActivationPolicy: (policy: "accessory") => void;
     readonly whenReady: () => Promise<void>;
-    readonly on: (event: "window-all-closed", listener: () => void) => void;
+    readonly on: {
+      (event: "window-all-closed", listener: () => void): void;
+      (
+        event: "second-instance",
+        listener: (
+          event: unknown,
+          argv: Array<string>,
+          cwd: string,
+          additionalData: unknown,
+        ) => void,
+      ): void;
+    };
+    // Whether this app got the lock of its user data folder. A second app is refused and quits.
+    readonly requestSingleInstanceLock: (additionalData: SecondStart) => boolean;
     readonly getPath: (name: "userData") => string;
     readonly relaunch: (options: { readonly args: Array<string> }) => void;
     readonly quit: () => void;
@@ -62,14 +77,32 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
   const own = codeIn(dir);
   const preload = keptPreload(join(dir, preloadFile), join(app.getPath("userData"), "preload"));
   if (own === undefined) throw new Error(`the window code in ${dir} cannot be read`);
+  const home = homeFrom(argv, env, platform);
+  // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
+  const background = app.commandLine.hasSwitch("background");
+  // One app writes the list of hosts. A second start gives it the home it was started for and quits, and the
+  // first shows that home, coming to the front unless the second start asked for the background.
+  // With no HOME in the environment, --home is the only way to name a home, so a home is given exactly when it can
+  // be read from the arguments alone.
+  const given = homeFrom(argv, {}, platform);
+  const secondStart: SecondStart = {
+    home: given._tag === "Home" ? given.dir : null,
+    background,
+  };
+  if (!app.requestSingleInstanceLock(secondStart)) {
+    app.quit();
+    return Promise.resolve();
+  }
+  const handOver = Promise.withResolvers<(second: SecondStart) => Promise<void>>();
+  app.on("second-instance", (_event, _argv, _cwd, data) => {
+    const second = decodeSecondStart(data);
+    if (Option.isSome(second)) void handOver.promise.then((act) => act(second.value));
+  });
   // A standard, secure scheme gives the page an origin of its own, which OPFS and module workers
   // need; file:// pages have none.
   protocol.registerSchemesAsPrivileged([
     { scheme, privileges: { standard: true, secure: true, supportFetchAPI: true } },
   ]);
-  const home = homeFrom(argv, env, platform);
-  // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
-  const background = app.commandLine.hasSwitch("background");
   if (background && platform === "darwin") app.setActivationPolicy("accessory");
   app.on("window-all-closed", () => app.quit());
   // The page that did not load here is not tried again while its code stays what it was, or the app would
@@ -83,6 +116,7 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
   return app.whenReady().then(async () => {
     const file = join(app.getPath("userData"), "hosts.json");
     const userHome = env[platform === "win32" ? "USERPROFILE" : "HOME"] ?? homedir();
+    const nameOf = (dir: string) => Effect.runPromise(hostNameOf(dir, userHome));
     const opening = await openingOf({
       argv,
       env,
@@ -90,7 +124,7 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
       relaunched: argv.includes(relaunchedFlag),
       file: await readHosts(file),
       picoInstalled: picoInstalledIn,
-      nameOf: (dir) => Effect.runPromise(hostNameOf(dir, userHome)),
+      nameOf,
     });
     const window = openWindow({
       show: false,
@@ -143,7 +177,15 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
       file,
       standard._tag === "Home" ? standard.dir : "",
       (host) => void views.show(host, { focus: true }).catch(report),
+      nameOf,
     );
+    handOver.resolve(async ({ home: dir, background: quiet }) => {
+      if (dir !== null) await hosts.joinHome(dir);
+      if (quiet) return;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    });
     // Electron's default menu holds Close Window on Command+W, which would close the window past a dialog
     // or with pico/keys-ui off. Its close item moves to Shift+Command+W and still closes the window.
     const base = menu.current();

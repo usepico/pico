@@ -185,6 +185,7 @@ describe("a start that a plugin refuses", () => {
           "pico/pi-providers/authFile": auth,
         });
         yield* writeFile(`${root}/fact.txt`, "the answer is 42\n");
+        yield* writeFile(`${root}/second.txt`, "the second fact is 7\n");
         const replies: Array<Reply> = [[called("toolu_1", "read", { path: `${root}/fact.txt` })]];
         const provider = fakeAnthropic(replies);
         const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
@@ -200,7 +201,8 @@ describe("a start that a plugin refuses", () => {
         yield* waitFor("the second model request, which waits", () =>
           provider.requests.length === 2 ? true : undefined,
         );
-        replies[2] = [said("It is 42.")];
+        replies[2] = [called("toolu_2", "read", { path: `${root}/second.txt` })];
+        replies[3] = [said("It is 42 and 7.")];
 
         yield* written(home, { notes: reporting(true) });
         yield* client.call("pico/daemon/restart", {});
@@ -213,15 +215,18 @@ describe("a start that a plugin refuses", () => {
             ? true
             : undefined,
         );
-        const runEnds = () =>
+        const entriesOf = (kind: string) =>
           Effect.flatMap(clientOf(home), (after) =>
             after.call("pico/transcript/read", {
               session,
-              where: { _tag: "In", field: "kind", values: ["run-end"] },
+              where: { _tag: "In", field: "kind", values: [kind] },
             }),
           ).pipe(Effect.scoped);
+        const runEnds = () => entriesOf("run-end");
+        const count = (entries: unknown, kind: string) =>
+          json(entries).split(`"kind":"${kind}"`).length - 1;
         yield* Effect.sleep("5 seconds");
-        expect(json(yield* runEnds())).not.toContain("Done");
+        expect(count(yield* runEnds(), "run-end")).toBe(0);
         expect(provider.requests).toHaveLength(2);
         const sent = yield* Effect.scoped(
           Effect.flatMap(clientOf(home), (after) =>
@@ -240,7 +245,12 @@ describe("a start that a plugin refuses", () => {
           ends = json(yield* Effect.orElseSucceed(runEnds(), () => null));
         }
         expect(ends).toContain("Done");
-        expect(json(provider.bodies.at(-1))).toContain("the answer is 42");
+        expect(count(yield* runEnds(), "run-end")).toBe(1);
+        expect(count(yield* entriesOf("run-start"), "run-start")).toBe(1);
+        expect(provider.requests).toHaveLength(4);
+        const last = json(provider.bodies.at(-1));
+        expect(last).toContain("the answer is 42");
+        expect(last).toContain("the second fact is 7");
       }).pipe(Effect.scoped),
     240_000,
   );

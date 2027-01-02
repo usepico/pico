@@ -115,7 +115,9 @@ describe("the text of a rollback", () => {
     "names the version, what it rolled back to, each start with its problems or last lines, and where the record is",
     () =>
       Effect.gen(function* () {
-        expect(yield* rollbackMessage(rolledBack, "/h/state/rolled-back.json", "/h/logs/l.log")).toBe(
+        expect(
+          yield* rollbackMessage(rolledBack, "/h/state/rolled-back.json", "/h/logs/l.log"),
+        ).toBe(
           [
             "usepico: v2 did not start and was rolled back to v1. Its starts, oldest first:",
             "- Normal start 1 exited with code 79 before it was ready:",

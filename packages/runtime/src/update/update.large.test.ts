@@ -372,7 +372,9 @@ describe("usepico update --checkout", () => {
         expect((yield* run(["start"])).code).toBe(0);
         const updated = yield* update;
         expect(updated.code, updated.stderr).toBe(1);
-        expect(updated.stderr).toContain("usepico: v1 did not start and was rolled back to dev. Its starts, oldest first:");
+        expect(updated.stderr).toContain(
+          "usepico: v1 did not start and was rolled back to dev. Its starts, oldest first:",
+        );
         expect(updated.stderr).toContain("- Restricted start 3 ");
         expect(updated.stderr).toContain(`The record is ${home}/state/rolled-back.json.`);
         expect(updated.stderr).toContain(

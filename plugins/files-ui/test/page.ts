@@ -107,6 +107,13 @@ export const entry = (name: string, size = 0, kind: "file" | "directory" = "file
 export const sha256Of = (data: Uint8Array) =>
   new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
+interface CountInput {
+  readonly path: string;
+  readonly before: number;
+  readonly part: Known;
+  readonly since?: Known & { readonly offset: number };
+}
+
 interface Known {
   readonly hash: string;
   readonly length: number;
@@ -163,9 +170,32 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
           ),
         ),
       );
+    const counts: Array<CountInput> = [];
+    // What pico/files-ui/count answers over the bytes of the file, when it is not away.
+    const counted = (input: CountInput) =>
+      Effect.gen(function* () {
+        if (away) return yield* Effect.fail({ _tag: "Offline", reason: "not connected" } as const);
+        counts.push(input);
+        const data = bytes.get(input.path) ?? new Uint8Array();
+        const there = data.slice(input.before, input.before + input.part.length);
+        if (there.length !== input.part.length || sha256Of(there) !== input.part.hash)
+          return { changed: true };
+        const since = input.since;
+        const from =
+          since !== undefined &&
+          since.offset <= input.before &&
+          sha256Of(data.slice(since.offset, since.offset + since.length)) === since.hash
+            ? since.offset
+            : 0;
+        return {
+          from,
+          breaks: data.slice(from, input.before).filter((byte) => byte === 10).length,
+        };
+      });
     const daemon = Daemon.of({
-      call: ((_action: unknown, input: Held["input"] & { readonly known?: Known }) =>
+      call: ((action: { readonly name: string }, input: Held["input"] & { readonly known?: Known }) =>
         Effect.gen(function* () {
+          if (action.name.endsWith("/count")) return yield* counted(input as never);
           // The probe that tells whether pico is there: it fails at once, as a relative path does.
           if (input.path === "") {
             probes += 1;
@@ -206,6 +236,7 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
       daemon,
       kept,
       reads,
+      counts,
       attempts: () => attempts,
       probes: () => probes,
       held,

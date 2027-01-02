@@ -30,8 +30,7 @@ const keepsNothing: PlaceStoreShape = {
 
 // The places of each tab's contents over the device database, in the rows of pico, the shell's key prefix.
 // A tab keeps the places of at most placesPerTab contents, the one kept longest ago going first. A shell
-// that provides no store keeps nothing, which is what the phone needs while its pages get the same ids
-// at each start.
+// that provides no store keeps nothing.
 export const PlaceStore = Context.Reference<PlaceStoreShape>("pico/ui-page/PlaceStore", {
   defaultValue: () => keepsNothing,
 });

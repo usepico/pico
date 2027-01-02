@@ -2384,15 +2384,20 @@ catcher = { test = 'plugins/files-ui/src/ui/scroll/scrolled.test.ts', title = "g
 [[mutant]]
 id = "files-ui place: a shift of 1 px after the place was restored is the reader's"
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
-find = 'if (rest !== null && Math.abs(top - rest) <= 1) return;'
+find = '''if (rest !== null && Math.abs(top - rest) <= 1) {
+          if (moving) follow();
+          return;
+        }'''
 replace = ''
 catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the place that the reader scrolled to, and not the 1 px by which the browser shows a restored place" }
 
 [[mutant]]
 id = 'files-ui place: the block in view is not kept'
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
-find = 'keep(Math.round(top), blockIn(node));'
-replace = 'keep(Math.round(top));'
+find = '''keep(Math.round(top), blockIn(node));
+        follow();'''
+replace = '''keep(Math.round(top));
+        follow();'''
 catcher = { test = 'plugins/ui/desktop/src/tab-places-pictures.large.test.ts', harness = 'vitest-large', title = "is put back at the same text after each reload, as the pictures load" }
 
 [[mutant]]
@@ -2408,6 +2413,36 @@ file = 'plugins/files-ui/src/following/follow.ts'
 find = 'if (full) lastFull = yield* millis;'
 replace = 'lastFull = yield* millis;'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry that grows, however often another entry reports a change" }
+
+[[mutant]]
+id = 'files-ui place: the pixel at which a momentum scroll stops is not read'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'Effect.andThen(Effect.sync(() => (mine === latest ? stopped() : undefined)))'
+replace = 'Effect.andThen(Effect.void)'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the pixel at which a momentum scroll stops, which it reports one pixel at a time" }
+
+[[mutant]]
+id = 'files-ui place: a browser without scroll anchoring stops restoring once the place is reached'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'if (goal <= reach() && anchoring) armed = false;'
+replace = 'if (goal <= reach()) armed = false;'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "puts the place back after content above it changed, in a browser without scroll anchoring (false)" }
+
+[[mutant]]
+id = 'files-ui place: the end of a clamped scroll is kept by the timer of an earlier scroll'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'rest !== null && top !== rest && Math.abs(top - rest) <= 1'
+replace = 'top !== rest'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not take the end of content that got shorter for the place of its reader" }
+
+[[mutant]]
+id = 'files-ui place: a touch leaves the place to guard where it was'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''        wanted = Math.round(node.scrollTop);
+        rest = node.scrollTop;
+        block = blockIn(node);'''
+replace = '''        rest = node.scrollTop;'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps where the reader scrolls to in content that grew to end there, after a touch" }
 
 [[mutant]]
 id = "files-ui place: a view that keeps its own drops those of the others"
@@ -2445,6 +2480,35 @@ file = 'plugins/files-ui/src/bytes.ts'
 find = 'hash: kept.hash, viewer: h.props.viewer }'
 replace = 'hash: kept.hash, viewer: undefined }'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-pdf.large.test.ts', harness = 'vitest-large', title = "comes back at the page and the part of it that its reader left, or went to with a link, after another tab and another file, a move to a new Space, a reload, and a restart at another width" }
+
+[[mutant]]
+id = 'files-ui place: a restore leaves the follow of an earlier scroll, which keeps the 1 px snap as the reader'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''          moving = false;
+          latest += 1;
+        }
+        rest = node.scrollTop;'''
+replace = '''        }
+        rest = node.scrollTop;'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the restored place when the browser shows it 1 px higher soon after a scroll" }
+
+[[mutant]]
+id = 'files-ui place: a touch after a shrink lets the queued scroll event be kept as the reader'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''        rest = node.scrollTop;
+        block = blockIn(node);
+      };'''
+replace = '''        block = blockIn(node);
+      };'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the stored place when a touch comes after a shrink and before its scroll event" }
+
+[[mutant]]
+id = 'files-ui place: a touch leaves the restoring armed, so a resize puts the place back under the finger'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''      const onTouch = () => {
+        armed = false;'''
+replace = '''      const onTouch = () => {'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not put the place back once a finger is on the page" }
 
 [[mutant]]
 id = 'files-ui: a read leaves out the start of the part whatever it hashes to'

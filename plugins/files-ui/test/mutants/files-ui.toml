@@ -2443,7 +2443,7 @@ file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = '''      const onTouch = () => {
         armed = false;'''
 replace = '''      const onTouch = () => {'''
-catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "puts the place back after content above it changed, in a browser without scroll anchoring ($anchors)" }
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "puts the place back after content above it changed, in a browser without scroll anchoring (false)" }
 
 [[mutant]]
 id = "files-ui place: a view that keeps its own drops those of the others"

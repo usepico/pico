@@ -64,6 +64,25 @@ describe("the image view", () => {
       }),
   );
 
+  it.effect(
+    "gives the img a URL only after an image has loaded it, for a first picture and for the one that replaces it",
+    () =>
+      Effect.gen(function* () {
+        const { unloaded } = yield* browser;
+        const world = yield* disk;
+        yield* world.file("/w/dot.png", png);
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v1"));
+        const { element } = yield* show({ path: "/w/dot.png" }, world);
+        yield* settled(() => imgOf(element) !== null);
+        const first = imgOf(element)?.getAttribute("src");
+
+        yield* world.file("/w/dot.png", avif);
+        yield* world.state("/w/dot.png", image("/w/dot.png", avif.length, "v2"));
+        yield* settled(() => imgOf(element)?.getAttribute("src") !== first);
+        expect(unloaded).toStrictEqual([]);
+      }),
+  );
+
   it.effect("types a BMP and an ICO by their bytes whatever the name, and an SVG by its name", () =>
     Effect.gen(function* () {
       const { live } = yield* browser;

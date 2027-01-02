@@ -39,7 +39,11 @@ const jpegEnds = (data: Uint8Array) => {
   return false;
 };
 
-type Decoded = { readonly whole: boolean; readonly size?: Dimensions | undefined };
+type Decoded = {
+  readonly whole: boolean;
+  readonly size?: Dimensions | undefined;
+  readonly loaded?: HTMLImageElement | undefined;
+};
 
 const sized = (width: number, height: number): Dimensions | undefined =>
   width > 0 && height > 0 ? { width, height } : undefined;
@@ -54,20 +58,25 @@ const isCut = (data: Uint8Array) => {
 // Chromium draws part of a cut raster picture and fires load, and only createImageBitmap, which decodes
 // the whole picture (an animation's first frame), refuses it. It refuses an SVG as well, so an SVG is judged by the load and error of an image.
 // The size is the one the picture is shown at, after its EXIF turn.
-const drawable = async (blob: Blob, url: string) => {
-  if (blob.type === svgType)
-    return new Promise<Decoded>((resolve) => {
-      const probe = new Image();
-      probe.onload = () =>
-        resolve({ whole: true, size: sized(probe.naturalWidth, probe.naturalHeight) });
-      probe.onerror = () => resolve({ whole: false });
-      probe.src = url;
-    });
+// The image that loaded the URL is returned for the caller to hold. Chromium gives an img a src that a live image
+// has loaded as complete at once, where a src nobody holds leaves the img incomplete for a frame or more.
+const drawable = async (blob: Blob, url: string): Promise<Decoded> => {
+  const loaded = new Image();
   try {
+    if (blob.type === svgType) {
+      await new Promise<void>((resolve, reject) => {
+        loaded.onload = () => resolve();
+        loaded.onerror = () => reject(new Error("the image cannot be loaded"));
+        loaded.src = url;
+      });
+      return { whole: true, size: sized(loaded.naturalWidth, loaded.naturalHeight), loaded };
+    }
     const bitmap = await createImageBitmap(blob);
     const size = sized(bitmap.width, bitmap.height);
     bitmap.close();
-    return { whole: true, size };
+    loaded.src = url;
+    await loaded.decode();
+    return { whole: true, size, loaded };
   } catch {
     return { whole: false };
   }
@@ -90,6 +99,9 @@ export const keepDrawn = (path: string, url: string, dimensions: Dimensions | un
   drawn.set(url, { path, ...(dimensions === undefined ? {} : { dimensions }) });
 };
 
+// Until the URL is revoked, so that a garbage collection cannot drop the loaded picture before an img shows it.
+const loadedImages = new Map<string, HTMLImageElement>();
+
 // An object URL for the bytes of a picture, revoked when the scope ends, and whether the browser can draw all of it.
 export const objectUrl = (path: string, data: Uint8Array) =>
   Effect.gen(function* () {
@@ -100,10 +112,12 @@ export const objectUrl = (path: string, data: Uint8Array) =>
       (made) =>
         Effect.sync(() => {
           drawn.delete(made);
+          loadedImages.delete(made);
           URL.revokeObjectURL(made);
         }),
     );
     if (isCut(data)) return { url, whole: false };
-    const { whole, size } = yield* Effect.promise(() => drawable(blob, url));
+    const { whole, size, loaded } = yield* Effect.promise(() => drawable(blob, url));
+    if (loaded !== undefined) loadedImages.set(url, loaded);
     return { url, whole, size };
   });

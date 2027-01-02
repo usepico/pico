@@ -2441,3 +2441,12 @@ file = 'plugins/files-ui/src/bytes.ts'
 find = 'hash: kept.hash, viewer: h.props.viewer }'
 replace = 'hash: kept.hash, viewer: undefined }'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-pdf.large.test.ts', harness = 'vitest-large', title = "comes back at the page and the part of it that its reader left, or went to with a link, after another tab and another file, a move to a new Space, a reload, and a restart at another width" }
+
+[[mutant]]
+id = 'files-ui: a raster picture is given to the img before an image has loaded its URL'
+file = 'plugins/files-ui/src/ui/pictures/object-url.ts'
+find = '''
+    loaded.src = url;
+    await loaded.decode();'''
+replace = ''
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "gives the img a URL only after an image has loaded it, for a first picture and for the one that replaces it" }

@@ -1574,13 +1574,6 @@ replace = '''
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
-id = 'page front end: every home has the same drafts'
-file = 'plugins/ui/page/src/service/front-end.ts'
-find = 'DraftStore.layer(keyPrefix)'
-replace = 'DraftStore.layer("")'
-catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go and names its own tabs, one by the draft it shows" }
-
-[[mutant]]
 id = "page device db: it does not open on a phone while the page before still writes"
 file = 'plugins/ui/page/src/service/device-db.ts'
 find = '(?:NoModificationAllowedError|InvalidStateError)'

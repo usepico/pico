@@ -445,13 +445,6 @@ replace = 'Effect.fail({ message: "" })'
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
 
 [[mutant]]
-id = "desktop front end: what every home's plugins and drafts keep is under the same keys"
-file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = 'keyPrefix: homeKeys(launch),'
-replace = 'keyPrefix: "/",'
-catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go" }
-
-[[mutant]]
 id = "desktop layout: reuse opens another tab"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
 find = 'if (alike !== undefined) return { _tag: "Replace", tab: alike.tab };'

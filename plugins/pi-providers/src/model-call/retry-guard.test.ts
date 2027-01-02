@@ -400,6 +400,29 @@ describe("one provider call sends one model request", () => {
       }),
   );
 
+  it.effect(
+    "google-interactions: a 403 that pi-ai would wait out and resend is rejected with its text after one request",
+    () =>
+      Effect.gen(function* () {
+        const propagation = JSON.stringify({
+          error: {
+            code: 403,
+            message: "propagation of the new permission may take a few minutes",
+          },
+        });
+        const { result, sent } = yield* once(
+          { provider: "google-ai-ultra", model: "gemini-helium" },
+          [status(403, {}, propagation), status(403, {}, propagation)],
+        );
+        expect(sent).toBe(1);
+        expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Rejected", status: 403 } });
+        if (result._tag !== "Error") return;
+        expect(result.error.message).toContain(
+          "propagation of the new permission may take a few minutes",
+        );
+      }),
+  );
+
   it.effect.each(apis)("%s: a prompt over the context window is an overflow", ([, ref]) =>
     Effect.gen(function* () {
       const { result, sent } = yield* once(ref, [status(400, {}, tooLong)]);

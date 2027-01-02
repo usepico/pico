@@ -3149,8 +3149,8 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "gives th
 [[mutant]]
 id = 'conversation-ui: a pressed step button is held under the text'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'if (button !== null) return { off: offset(button) - step!.stood, slack: 0.5, reading: false };'
-replace = 'if (false) return { off: 0, slack: 0.5, reading: false };'
+find = 'if (current !== null && holding(performance.now())) {'
+replace = 'if (false) {'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "holds a pressed step button instead of the text, without adding the two corrections" }
 
 [[mutant]]
@@ -3779,10 +3779,11 @@ replace = ''''[data-testid="none"]','''
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
 
 [[mutant]]
-id = 'conversation-ui announcing: a turn that says what the turn before it did changes no node'
+id = 'conversation-ui announcing: a turn that says what the turn before it did is dropped'
 file = 'plugins/conversation-ui/src/ui/scroll/announcing.ts'
-find = '''region.replaceChildren(said);'''
-replace = '''region.textContent = text;'''
+find = '''Stream.map((line) => line.announcement ?? ""),'''
+replace = '''Stream.map((line) => line.announcement ?? ""),
+        Stream.changes,'''
 catcher = { test = 'plugins/conversation-ui/src/announcing.test.ts', title = "says every turn, also a second one that says what the turn before it did" }
 
 [[mutant]]

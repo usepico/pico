@@ -40,11 +40,15 @@ const cases: ReadonlyArray<Case> = [
 
 const nearIn = (frames: ReadonlyArray<Frame>) => (a: number, b: number, what: string) => {
   const at = Number(/frame (\d+)/u.exec(what)?.[1] ?? 0);
-  const around =
-    JSON.stringify(frames.slice(Math.max(0, at - 2), at + 2)) +
-    JSON.stringify((globalThis as unknown as { holdLog?: unknown }).holdLog ?? []);
+  const around = JSON.stringify(frames.slice(Math.max(0, at - 2), at + 2));
   expect(Math.abs(a - b), `${what} ${around}`).toBeLessThan(1.5);
 };
+
+// A box that the page had, or a failure of the test.
+const placed = <A>(found: Effect.Effect<A | null>) =>
+  Effect.flatMap(found, (box) =>
+    box === null ? Effect.die("the element was not on the page") : Effect.succeed(box),
+  );
 
 type Box = { readonly left: number; readonly right: number; readonly top: number };
 
@@ -163,8 +167,7 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
           // A person reaches the button first: the window scrolls it into view before the press.
           yield* promise(() => message.getByTestId("rewind-ui/edit").scrollIntoViewIfNeeded());
           yield* promise(() => page.waitForTimeout(300));
-          const stood = yield* position();
-          expect(stood).not.toBeNull();
+          const stood = yield* placed(position());
           const edit = yield* framesOf(
             window,
             index,
@@ -174,28 +177,27 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
               await editFieldOf(window).waitFor();
             }),
           );
-          stays(edit, stood!, "Edit");
+          stays(edit, stood, "Edit");
           const [mark] = edit.filter(({ marks }) => marks > 0);
           expect(mark, "the pager shows").toBeDefined();
 
           // Back to version 1 of the message, and forward to the edit again.
-          const previous = yield* arrowAt("rewind-ui/previous");
-          expect(previous).not.toBeNull();
+          const previous = yield* placed(arrowAt("rewind-ui/previous"));
           const back = yield* framesOf(
             window,
             index,
             "rewind-ui/previous",
             promise(() => page.getByTestId("rewind-ui/previous").click()),
           );
-          turns(back, stood!, previous!, "previous");
-          const next = yield* arrowAt("rewind-ui/next");
+          turns(back, stood, previous, "previous");
+          const next = yield* placed(arrowAt("rewind-ui/next"));
           const onward = yield* framesOf(
             window,
             index,
             "rewind-ui/next",
             promise(() => page.getByTestId("rewind-ui/next").click()),
           );
-          turns(onward, stood!, next!, "next");
+          turns(onward, stood, next, "next");
           yield* promise(() => editFieldOf(window).waitFor());
 
           // Discard.
@@ -205,13 +207,13 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
             null,
             promise(() => page.getByTestId("composer-ui/edit-discard").click()),
           );
-          stays(discard, stood!, "Discard");
+          stays(discard, stood, "Discard");
 
           // Edit once more, and leave it with Escape.
           yield* promise(() => message.hover());
           yield* promise(() => message.getByTestId("rewind-ui/edit").scrollIntoViewIfNeeded());
           yield* promise(() => page.waitForTimeout(300));
-          const again = yield* position();
+          const again = yield* placed(position());
           yield* promise(() => message.getByTestId("rewind-ui/edit").click());
           yield* promise(() => editFieldOf(window).waitFor());
           yield* promise(() => page.waitForTimeout(1200));
@@ -221,7 +223,7 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
             null,
             promise(() => page.keyboard.press("Escape")),
           );
-          stays(escape, again!, "Escape");
+          stays(escape, again, "Escape");
         }).pipe(Effect.scoped),
       400_000,
     );

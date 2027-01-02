@@ -18,6 +18,6 @@ A fence with `A[send (retry)] --> B[Done]`, which [mermaid-ui](../mermaid-ui/REA
 ## Watch out
 
 - It is off while pico/completion, pico/models, pico/settings or mermaid-ui is off, and then the system text is off too.
-- A model may answer unchanged a diagram it cannot fix without inventing a value, and it is kept. On month 13 or an unmade branch, claude-opus-5.5 and gpt-6.1-terra did so 9 of 9 times, gpt-5.3-codex 6.
+- A model may leave unchanged a diagram it cannot fix without inventing a value, and it is kept. A small model may still invent one.
 - A `#` in a `sequenceDiagram` drops text without an error, so no repair sees it.
 - Interrupting the session stores the reply as written and cancels the repair.

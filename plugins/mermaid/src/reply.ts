@@ -48,6 +48,8 @@ const codeOf = Schema.decodeUnknownOption(BlockData.code);
 
 const firstFence = (said: string) =>
   Effect.map(blocksOf(said), (blocks) => {
+    const diagram = diagramFences(blocks)[0];
+    if (diagram !== undefined) return diagram;
     const code = blocks.find((block) => block.type === blockTypes.code);
     return code === undefined ? undefined : Option.getOrUndefined(codeOf(code.data))?.text;
   });
@@ -111,9 +113,11 @@ const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
 const keptAsWritten = (failing: Failing, reason: string) =>
   Effect.logWarning(`pico/mermaid kept a diagram as written (${failing.where}): ${reason}`);
 
-const failingFences = (reply: Reply) =>
+const mentionsMermaid = (reply: Reply) =>
+  reply.content.some((content) => content.type === "text" && /mermaid/iu.test(content.text));
+
+const failingFences = (reply: Reply, failing: Array<Failing>) =>
   Effect.gen(function* () {
-    const failing: Array<Failing> = [];
     for (const [part, content] of reply.content.entries()) {
       if (content.type !== "text" || !/mermaid/iu.test(content.text)) continue;
       for (const [index, text] of diagramFences(yield* blocksOf(content.text)).entries()) {
@@ -121,7 +125,6 @@ const failingFences = (reply: Reply) =>
         if (failed !== undefined) failing.push({ part, index, text, ...failed });
       }
     }
-    return failing;
   });
 
 const applied = (reply: Reply, fixed: ReadonlyMap<Failing, string>) =>
@@ -145,14 +148,14 @@ const applied = (reply: Reply, fixed: ReadonlyMap<Failing, string>) =>
 // starts with the handler; a diagram that is not fixed in time keeps its text.
 export const repairReply = (reply: Reply) =>
   Effect.gen(function* () {
-    let failing: ReadonlyArray<Failing> = [];
+    if (!mentionsMermaid(reply) || !(yield* isRoot(reply.session))) return reply;
+    const failing: Array<Failing> = [];
     const fixed = new Map<Failing, string>();
     const settled = new Set<Failing>();
     const work = Effect.gen(function* () {
-      failing = yield* failingFences(reply);
+      yield* failingFences(reply, failing);
       if (failing.length === 0) return;
       yield* Effect.gen(function* () {
-        if (!(yield* isRoot(reply.session))) return;
         const model = yield* modelOf(reply.session);
         yield* Effect.forEach(
           failing,

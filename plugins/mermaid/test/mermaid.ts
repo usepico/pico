@@ -38,6 +38,7 @@ type Mounted = readonly [string, Parameters<typeof withKernel>[0][number][1]];
 export interface Options {
   readonly sessions?: typeof sessions | undefined;
   readonly completion?: typeof completion;
+  readonly markdown?: typeof markdownUi;
   readonly without?: ReadonlyArray<"completion" | "settings">;
   readonly model?: ModelRef;
   readonly dir?: string;
@@ -67,7 +68,7 @@ export const asMermaid = <A>(models: Models, script: Script<A>, options: Options
           ? []
           : [["sessions", options.sessions] as const]
         : [["sessions", sessions] as const]),
-      ["markdown-ui", parsing],
+      ["markdown-ui", options.markdown ?? parsing],
       ["mermaid-ui", standIn],
       ["mermaid", mermaid],
     ];

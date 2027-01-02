@@ -102,8 +102,8 @@ catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = "keeps the repl
 [[mutant]]
 id = 'mermaid: a child session reply is repaired'
 file = 'plugins/mermaid/src/reply.ts'
-find = 'if (!(yield* isRoot(reply.session))) return;'
-replace = ''
+find = 'if (!mentionsMermaid(reply) || !(yield* isRoot(reply.session))) return reply;'
+replace = 'if (!mentionsMermaid(reply)) return reply;'
 catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = "is stored byte for byte with no repair call" }
 
 [[mutant]]
@@ -294,3 +294,24 @@ file = 'plugins/mermaid/src/repair-prompt.ts'
 find = '''When the diagram cannot draw without a different one, answer it unchanged.'''
 replace = '''Answer with a diagram that draws.'''
 catcher = { test = 'plugins/mermaid/src/repair-prompt.test.ts', title = 'tells the model to answer unchanged a diagram that cannot draw without an invented value' }
+
+[[mutant]]
+id = 'mermaid: the answer is read by its first code block of any language'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (diagram !== undefined) return diagram;'''
+replace = '''if (diagram !== undefined && false) return diagram;'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is read by its first mermaid fence, in a list item, and not by a later top-level text block that draws' }
+
+[[mutant]]
+id = 'mermaid: a reply is parsed before the session is known to be a root'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (!mentionsMermaid(reply) || !(yield* isRoot(reply.session))) return reply;'''
+replace = '''if (!mentionsMermaid(reply) || ((yield* failingFences(reply, [])), !(yield* isRoot(reply.session)))) return reply;'''
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'is not parsed by pico/markdown-ui before it is stored' }
+
+[[mutant]]
+id = 'mermaid: the lines of an unequal middle are not matched to the source'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''const found = old.indexOf(now[at] ?? "", cursor);'''
+replace = '''const found = -1;'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in list item later paragraph with "\n", when line 1 changed and a later line removed, keeps every byte outside the changed lines and reads back as the new text' }

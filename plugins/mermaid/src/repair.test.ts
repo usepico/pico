@@ -240,6 +240,19 @@ describe("a root session's reply", () => {
   );
 });
 
+describe("an answer with a diagram fence and another code block", () => {
+  it.effect(
+    "is read by its first mermaid fence, in a list item, and not by a later top-level text block that draws",
+    () =>
+      Effect.gen(function* () {
+        const drawing = "```text\nflowchart TD\n  C --> D\n```";
+        const nested = `- ${fixed.replaceAll("\n", "\n  ")}`;
+        const { entries } = yield* repairing(original, [`${nested}\n\n${drawing}`]);
+        expect(storedReplies(entries)).toStrictEqual([repaired]);
+      }).pipe(Effect.scoped),
+  );
+});
+
 describe("an answer that leaves the diagram as it was asked", () => {
   it.effect(
     "stops asking for that fence, stores the reply as written and warns once, when the first answer is the original text",

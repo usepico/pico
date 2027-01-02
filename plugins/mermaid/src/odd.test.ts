@@ -12,6 +12,7 @@ import {
   completionsIn,
   fable,
   nextRequest,
+  parsing,
   R1,
   readAll,
   reply,
@@ -219,6 +220,47 @@ describe("a child session's reply", () => {
       );
       expect(storedReplies(seen.entries)).toStrictEqual([broken]);
       expect(seen.sent).toBe(2);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is not parsed by pico/markdown-ui before it is stored", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      let parsed = 0;
+      const counting: typeof parsing = {
+        ...parsing,
+        setup: () =>
+          Effect.map(parsing.setup(), (handlers) => ({
+            ...handlers,
+            parse: {
+              run: (...args: Parameters<typeof handlers.parse.run>) => {
+                parsed++;
+                return handlers.parse.run(...args);
+              },
+            },
+          })),
+      };
+      yield* asMermaid(
+        models,
+        Effect.gen(function* () {
+          yield* start();
+          const spawned = yield* Actions.call(SessionsApi.actions.spawn, {
+            prompt: "Say ok",
+            cwd: tmpdir(),
+            session: R1,
+          });
+          if (spawned._tag !== "Spawned") return yield* Effect.die(spawned._tag);
+          const requests = [yield* nextRequest(models), yield* nextRequest(models)];
+          const forChild = requests.find(({ input }) =>
+            JSON.stringify(input.messages).includes("Say ok"),
+          );
+          if (forChild === undefined) return yield* Effect.die("no request for the child");
+          yield* reply(forChild, text(broken));
+          yield* until(spawned.session, runEnds(1));
+        }),
+        { markdown: counting },
+      );
+      expect(parsed).toBe(0);
     }).pipe(Effect.scoped),
   );
 

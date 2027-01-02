@@ -29,7 +29,8 @@ const bare = (line: string) => line.replace(/^[\s>]*/u, "");
 const indentOf = (line: string) => /^\s*/u.exec(line)?.[0] ?? "";
 
 // The source line each line of `now` comes from: the lines both texts share at the start and at the end,
-// and, when the changed middles are equally long, the middle lines one for one.
+// and in the middle, one for one when the changed middles are equally long, else each line equal to an
+// old middle line, in order.
 const origins = (old: ReadonlyArray<string>, now: ReadonlyArray<string>) => {
   const most = Math.min(old.length, now.length);
   let head = 0;
@@ -37,14 +38,16 @@ const origins = (old: ReadonlyArray<string>, now: ReadonlyArray<string>) => {
   let tail = 0;
   while (tail < most - head && old.at(-1 - tail) === now.at(-1 - tail)) tail++;
   const sameMiddle = old.length - tail - head === now.length - tail - head;
-  return (at: number) =>
-    at < head
-      ? at
-      : at >= now.length - tail
-        ? at - now.length + old.length
-        : sameMiddle
-          ? at
-          : undefined;
+  let cursor = head;
+  return (at: number) => {
+    if (at < head) return at;
+    if (at >= now.length - tail) return at - now.length + old.length;
+    if (sameMiddle) return at;
+    const found = old.indexOf(now[at] ?? "", cursor);
+    if (found < 0 || found >= old.length - tail) return undefined;
+    cursor = found + 1;
+    return found;
+  };
 };
 
 // Replaces the diagram fence at `index` (in diagramFences order) of `source` with `after`, keeping every

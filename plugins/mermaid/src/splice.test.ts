@@ -91,6 +91,36 @@ const edits: ReadonlyArray<Edit> = [
     same: ({ length: count }) => all(count - 1, []).map((at) => [at, at] as const),
   },
   {
+    name: "line 1 changed and a line added after a later unchanged line",
+    change: (text) => [
+      text[0] ?? "",
+      (text[1] ?? "").replace("A[x]", 'A["x"]'),
+      ...text.slice(2, 4),
+      "X --> Y",
+      ...text.slice(4),
+    ],
+    same: () => [
+      [0, 0],
+      [2, 2],
+      [3, 3],
+      [4, 5],
+    ],
+  },
+  {
+    name: "line 1 changed and a later line removed",
+    change: (text) => [
+      text[0] ?? "",
+      (text[1] ?? "").replace("A[x]", 'A["x"]'),
+      ...text.slice(2, 3),
+      ...text.slice(4),
+    ],
+    same: () => [
+      [0, 0],
+      [2, 2],
+      [4, 3],
+    ],
+  },
+  {
     name: "every line changed",
     change: (text) => text.map((line) => `${line}!`),
     same: () => [],

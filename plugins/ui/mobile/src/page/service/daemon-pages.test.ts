@@ -12,7 +12,7 @@ const id = "aaaaaaaaaaaa";
 const windowCode = { "main.js": "main", "preload.cjs": "preload", "package.json": "{}" };
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
-// A pico home with the page id, whose phone has index.html and whose desktop has index.html, a font and the
+// A pico home with the page id, whose phone has index.html and a file of its own, and whose desktop has index.html, a font and the
 // window's code beside them, and a file outside the page that no path may reach, and the daemon of a start
 // that runs with page, which a client calls.
 const picoWith = (page: string) =>
@@ -21,6 +21,7 @@ const picoWith = (page: string) =>
     const { home, serverDir } = yield* picoHome;
     yield* fs.makeDirectory(`${home}/page/${id}/phone`, { recursive: true });
     yield* fs.writeFileString(`${home}/page/${id}/phone/index.html`, "<p>phone</p>");
+    yield* fs.writeFileString(`${home}/page/${id}/phone/phone.txt`, "phone bytes");
     yield* fs.writeFileString(`${home}/page/secret.txt`, "private");
     yield* fs.makeDirectory(`${home}/page/${id}/desktop`, { recursive: true });
     const listed = (path: string, text: string) => ({
@@ -39,7 +40,7 @@ const picoWith = (page: string) =>
         version: "v1",
         shells: {
           desktop: [listed("index.html", "<p>desktop</p>"), listed("font.woff2", "font")],
-          phone: [listed("index.html", "<p>phone</p>")],
+          phone: [listed("index.html", "<p>phone</p>"), listed("phone.txt", "phone bytes")],
         },
         code: {
           desktop: Object.entries(windowCode).map(([path, text]) => listed(path, text)),
@@ -72,7 +73,7 @@ describe("the page pico/daemon gives a client", () => {
         const page = yield* call("pico/daemon/page");
         expect(page).toMatchObject({
           _tag: "Success",
-          output: { id, files: [{ path: "index.html" }] },
+          output: { id, files: [{ path: "index.html" }, { path: "phone.txt" }] },
         });
         expect(yield* call("pico/daemon/page-file", { id, path: "index.html" })).toStrictEqual({
           _tag: "Success",
@@ -152,9 +153,15 @@ describe("the page pico/daemon gives a client", () => {
           for (const path of [...Object.keys(windowCode), "../page.json", "/etc/hosts"])
             expect(yield* call("pico/daemon/page-file", { id, path, shell })).toStrictEqual(noFile);
         expect(yield* call("pico/daemon/page-file", { id, path: "main.js" })).toStrictEqual(noFile);
-        expect(
-          yield* call("pico/daemon/page-file", { id, path: "font.woff2", shell: "phone" }),
-        ).toStrictEqual(noFile);
+        for (const { path, shell } of [
+          { path: "font.woff2", shell: "phone" },
+          { path: "phone.txt", shell: "desktop" },
+        ])
+          expect(yield* call("pico/daemon/page-file", { id, path, shell })).toStrictEqual(noFile);
+        expect(yield* call("pico/daemon/page-file", { id, path: "phone.txt" })).toStrictEqual({
+          _tag: "Success",
+          output: { _tag: "File", base64: Buffer.from("phone bytes").toString("base64") },
+        });
         expect(
           yield* call("pico/daemon/page-file", {
             id: "bbbbbbbbbbbb",
@@ -172,7 +179,11 @@ describe("the page pico/daemon gives a client", () => {
       Effect.gen(function* () {
         const call = yield* picoWith(id);
         for (const action of ["pico/daemon/page", "pico/daemon/page-file"]) {
-          const answer = yield* call(action, { id, path: "index.html", shell: "tablet" });
+          const input = action === "pico/daemon/page" ? {} : { id, path: "index.html" };
+          expect(yield* call(action, { ...input, shell: "phone" })).toMatchObject({
+            _tag: "Success",
+          });
+          const answer = yield* call(action, { ...input, shell: "tablet" });
           expect(answer).toMatchObject({ _tag: "Failure", code: "invalid" });
         }
       }).pipe(Effect.scoped),

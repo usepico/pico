@@ -62,7 +62,7 @@ Reflect.set(globalThis, "phoneSucceed", Effect.succeed);
 export default {
   page: \`\${here}/page.ts\`,
   worker: \`\${here}/../../desktop/src/worker.ts\`,
-  files: {},
+  files: { "phone-only.bin": new TextEncoder().encode("bytes of the phone") },
   html: async (content) => {
     if (content.plugins.some((plugin) => plugin.package === "@me/phone-quits")) process.exit(7);
     return \`phone \${JSON.stringify(content)}\`;

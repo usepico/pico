@@ -55,7 +55,7 @@ export const DaemonApi = Plugin.api("pico/daemon", {
     }),
     page: Action.define({
       description:
-        "Answers the page this start built, the one pico/daemon/plugins names: its id, and each file of the shell you name with the sha256 and size of its bytes. shell is \"phone\" when left out; \"desktop\" is what the desktop app shows. The desktop's list holds the page's own files and leaves out the window's own program (main.js, preload.cjs, package.json), which no client is given: a desktop app that reaches this pico runs its own. Fetch the files with pico/daemon/page-file and use a file only when both sha256 and size match. To tell which pico this is, call pico/devices/host, not pico/devices/offer. Like pico/daemon/plugins, a call waits until the start is ready, so a plugin's setup must not call it.",
+        'Answers the page this start built, the one pico/daemon/plugins names: its id, and each file of the shell you name with the sha256 and size of its bytes. shell is "phone" when left out; "desktop" is what the desktop app shows. The desktop\'s list leaves out the window\'s own program, which no client is given. Fetch the files with pico/daemon/page-file and use a file only when both sha256 and size match. Like pico/daemon/plugins, a call waits until the start is ready, so a plugin\'s setup must not call it.',
       input: Schema.Struct({ shell: Schema.optionalKey(Shell) }),
       output: ShellPage,
       timeout: startTimeout,

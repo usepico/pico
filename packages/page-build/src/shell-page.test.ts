@@ -38,19 +38,20 @@ describe.each(shellNames)("the %s files of a page", (shell) => {
         yield* fs.writeFileString(`${home}/page/secret.txt`, "private");
         yield* fs.writeFileString(`${home}/page/${id}/${shell}/../../secret.txt`, "private");
         const other = shell === "desktop" ? "phone" : "desktop";
-        // A file only the desktop has.
-        const desktopOnly = "made.bin";
+        const otherOnly = shell === "phone" ? "made.bin" : "phone-only.bin";
+        const ownOnly = shell === "phone" ? "phone-only.bin" : "made.bin";
         for (const path of [
           "../../secret.txt",
           "../page.json",
           `${home}/page/secret.txt`,
           "/etc/hosts",
           `${other}/index.html`,
-          ...(shell === "phone" ? [desktopOnly] : []),
+          otherOnly,
           "nope.js",
           "",
         ])
           expect(yield* shellFile(home, id, shell, path)).toStrictEqual({ _tag: "NoSuchFile" });
+        expect(yield* shellFile(home, id, shell, ownOnly)).toMatchObject({ _tag: "File" });
         for (const unknown of ["../..", "cccccccccccc", "../page/" + id, "", id.toUpperCase()])
           expect(yield* shellFile(home, unknown, shell, "index.html")).toStrictEqual({
             _tag: "NoSuchPage",

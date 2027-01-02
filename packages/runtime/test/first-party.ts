@@ -33,6 +33,7 @@ type Shown = Readonly<Record<string, readonly [name: string, status: string]>>;
 const offByDefault: Shown = {
   "hold-runs": ["pico/hold-runs", "off  off by default"],
   relay: ["pico/relay", "off  off by default"],
+  "restricted-ui": ["pico/restricted-ui", "off  off by default"],
 };
 
 const picoRow = (plugin: string, changed: Shown = {}) =>

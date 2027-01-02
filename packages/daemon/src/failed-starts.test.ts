@@ -3,7 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as FileSystem from "effect/FileSystem";
-import { restrictedReason, rollbackMessage } from "@usepico/daemon/failed-starts";
+import { failedStartsOf, rollbackMessage } from "@usepico/daemon/failed-starts";
+import { restrictedReason } from "@usepico/daemon/restricted";
 
 const home = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped()).pipe(
   Effect.provide(BunFileSystem.layer),
@@ -32,7 +33,7 @@ const reasonFor = (failures: ReadonlyArray<object> | string | undefined) =>
         typeof failures === "string" ? failures : encode({ failures }),
       );
     }
-    return yield* restrictedReason(dir);
+    return restrictedReason({ failures: yield* failedStartsOf(dir) });
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped);
 
 describe("the reason a restricted start gives", () => {

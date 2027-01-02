@@ -949,7 +949,7 @@ find = '''return status.problem
 '''
 replace = '''return status.problem || true
 '''
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without, and follow the next start without a reload while the page stays" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without or that only a restricted start turned off, and follow the next start without a reload while the page stays" }
 
 [[mutant]]
 id = "desktop plugins: a plugin a problem turned off is not shown"
@@ -958,7 +958,7 @@ find = '''return status.problem
 '''
 replace = '''return status.problem && name !== null
 '''
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without, and follow the next start without a reload while the page stays" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without or that only a restricted start turned off, and follow the next start without a reload while the page stays" }
 
 [[mutant]]
 id = "desktop plugins: a window runs its plugins on a pico that has another page"

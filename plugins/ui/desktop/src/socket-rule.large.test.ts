@@ -90,7 +90,7 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
         yield* putPage(home, page, []);
         addWorkerFile(page);
         const bare = startServer(home, serverDir, [
-          daemonOf(Effect.succeed({ page: page.id, plugins: [] })),
+          daemonOf(Effect.succeed({ page: page.id, plugins: [], restricted: null })),
         ]);
         const first = yield* bare;
         const other = Bun.serve({

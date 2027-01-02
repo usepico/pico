@@ -3,18 +3,16 @@ import * as Effect from "effect/Effect";
 import {
   exists,
   fixture,
-  off,
   on,
   plain,
   readFile,
   reportOf,
+  restrictedOff,
   tempHome,
   writeFile,
   writeToml,
 } from "../test/host.ts";
 import { manifest, plugin } from "../test/user-plugins.ts";
-
-const reason = "pico runs restricted";
 
 const presetPlugin = (home: string, defaultEnabled: boolean) =>
   Effect.gen(function* () {
@@ -40,7 +38,6 @@ describe("Host.layer restricted", () => {
         const toml = '[plugins."@acme/plugin-quiet"\nenabled = false\n';
         yield* writeToml(home, toml);
         const { plugins, warnings } = yield* reportOf(home, [plain], { preset }, undefined, {
-          reason,
           preset: ["@acme/plugin-quiet"],
         });
         expect(plugins.map((row) => [row.package, row.status])).toStrictEqual([
@@ -66,13 +63,13 @@ describe("Host.layer restricted", () => {
           [],
           { preset, boom: fixture("plugin-boom") },
           "exit 1",
-          { reason, preset: ["@acme/plugin-quiet"] },
+          { preset: ["@acme/plugin-quiet"] },
         );
         expect(report.plugins.map((row) => [row.package, row.status])).toStrictEqual([
-          ["@acme/plugin-boom", off(reason)],
+          ["@acme/plugin-boom", restrictedOff],
           ["@acme/plugin-quiet", on],
-          ["@me/clock", off(reason)],
-          ["user/plugins/torn", off(reason)],
+          ["@me/clock", restrictedOff],
+          ["user/plugins/torn", restrictedOff],
         ]);
         expect(yield* exists(`${home}/user/plugins/clock/imported`)).toBe(false);
       }).pipe(Effect.scoped),
@@ -87,7 +84,6 @@ describe("Host.layer restricted", () => {
         yield* plugin(home, "clock", { "package.json": manifest("@me/clock") });
         yield* writeToml(home, '[plugins."@acme/plugin-quiet"]\nenabled = false\n');
         const { switches } = yield* reportOf(home, [], { preset }, "exit 1", {
-          reason,
           preset: ["@acme/plugin-quiet"],
         });
         expect(switches.map((row) => [row.package, row.enabledAtStart])).toStrictEqual([
@@ -104,7 +100,6 @@ describe("Host.layer restricted", () => {
         const home = yield* tempHome;
         const preset = yield* presetPlugin(home, false);
         const { plugins, switches } = yield* reportOf(home, [plain], { preset }, undefined, {
-          reason,
           preset: ["@acme/plugin-quiet"],
         });
         expect(plugins.map((row) => [row.package, row.status])).toStrictEqual([

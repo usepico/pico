@@ -8,6 +8,7 @@
     "./exit-code": "./src/exit-code.ts",
     "./failed-starts": "./src/failed-starts.ts",
     "./plugin": "./src/restart.ts",
+    "./restricted": "./src/restricted.ts",
     "./restricted-preset": "./src/restricted-preset.ts",
     "./start-refused": "./src/start-refused.ts",
     "./plugins-off": "./src/plugins-off.ts",

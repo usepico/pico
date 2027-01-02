@@ -38,12 +38,16 @@ const on = (name: string) => ({
   name,
   status: { _tag: "On" } as const,
 });
-const off = (name: string, reason: string, problem: boolean) => ({
+const off = (name: string, reason: string, problem: boolean, restricted = false) => ({
   package: `@${name}`,
   name: null,
-  status: { _tag: "Off", reason, problem } as const,
+  status: { _tag: "Off", reason, problem, restricted } as const,
 });
-const started = (page: string, plugins: Started["plugins"]): Started => ({ page, plugins });
+const started = (page: string, plugins: Started["plugins"]): Started => ({
+  page,
+  plugins,
+  restricted: null,
+});
 
 // Leaves on disk what a start that became ready with started does.
 const ready = (home: string, { page, plugins }: Started) =>
@@ -63,7 +67,9 @@ const ready = (home: string, { page, plugins }: Started) =>
     );
     yield* writeFile(
       `${home}/page/current.json`,
-      yield* Effect.orDie(Schema.encodeEffect(Current)({ page, plugins, previous: null, pid: 1 })),
+      yield* Effect.orDie(
+        Schema.encodeEffect(Current)({ page, plugins, restricted: null, previous: null, pid: 1 }),
+      ),
     );
   });
 
@@ -164,6 +170,7 @@ const rows = [
   on("me/headless"),
   off("me/bad", "src/index.ts:2:10: no such name", true),
   off("me/quiet", "disabled in pico.toml", false),
+  off("me/held", "pico runs restricted", true, true),
 ];
 const seen = [
   "me/clock on",
@@ -173,7 +180,7 @@ const seen = [
 
 describe("the plugins of the window's page", () => {
   it.effect(
-    "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without, and follow the next start without a reload while the page stays",
+    "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without or that only a restricted start turned off, and follow the next start without a reload while the page stays",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;

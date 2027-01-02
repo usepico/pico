@@ -58,14 +58,15 @@ export const importBeside: ImportEntry = (entry) =>
   });
 
 // The plugins of a page that pico has on, with the module each has in that page, and those it has off for a
-// problem. A plugin pico has on that the page does not hold is left out, as is one it has off by choice.
+// problem. A plugin pico has on that the page does not hold is left out, as is one it has off by choice
+// or only because the start runs restricted.
 export const listedFrom =
   (content: PageContent, importEntry: ImportEntry) =>
   ({ plugins }: Started): ReadonlyArray<Listed> => {
     const modules = new Map(content.plugins.map((each) => [each.package, each]));
     return plugins.flatMap(({ package: pkg, name, status }): ReadonlyArray<Listed> => {
       if (status._tag === "Off")
-        return status.problem
+        return status.problem && !status.restricted
           ? [{ _tag: "Broken", plugin: name ?? pkg, problem: `${pkg}: ${status.reason}` }]
           : [];
       const held = modules.get(pkg);

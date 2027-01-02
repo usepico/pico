@@ -5,6 +5,8 @@ import type { PicoToml, Table } from "./pico-toml/pico-toml.ts";
 export interface Off {
   readonly reason: string;
   readonly problem: boolean;
+  // True when the plugin is off only because this start runs restricted.
+  readonly restricted: boolean;
 }
 
 export type Decision = { readonly _tag: "Start" } | ({ readonly _tag: "Off" } & Off);
@@ -19,9 +21,15 @@ export interface Plan {
   readonly warnings: ReadonlyArray<string>;
 }
 
-export const problem = (reason: string): Off => ({ reason, problem: true });
+export const problem = (reason: string): Off => ({ reason, problem: true, restricted: false });
 
-const chosen = (reason: string): Off => ({ reason, problem: false });
+const chosen = (reason: string): Off => ({ reason, problem: false, restricted: false });
+
+export const restrictedOff: Off = {
+  reason: "pico runs restricted",
+  problem: true,
+  restricted: true,
+};
 
 // What a table's enabled alone chooses. Only the settings page reaches a table with a bad enabled, and
 // there it counts as not on.

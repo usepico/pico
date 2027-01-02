@@ -116,124 +116,127 @@ export const RunStop = UiAtom.family(
 // typed between the two would be written over with the text before it.
 const inOneTask = Effect.provideService(Scheduler.PreventSchedulerYield, true);
 
-export const drafts = ChangeDraft.toLayer(
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const held = yield* Drafts;
-    const run = Effect.runSyncWith(yield* Effect.context<never>());
-    registry.set(lookup, { of: (session) => run(held.of(session)) });
-    const upload = yield* makeUpload;
-    const start = yield* makeStart;
-    const send = yield* makeSend(upload, start);
-    const scope = yield* Effect.scope;
-    yield* Effect.forkScoped(startListed(start));
+export const changeDraft = Effect.gen(function* () {
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const held = yield* Drafts;
+  const run = Effect.runSyncWith(yield* Effect.context<never>());
+  registry.set(lookup, { of: (session) => run(held.of(session)) });
+  const upload = yield* makeUpload;
+  const start = yield* makeStart;
+  const send = yield* makeSend(upload, start);
+  const scope = yield* Effect.scope;
+  yield* Effect.forkScoped(startListed(start));
 
-    // Each draft by the id a tab asks for it with, which is not its own id while a tab still has the id the
-    // draft had before it moved.
-    const show = (changed: ReadonlyArray<readonly [SessionId, Draft]>) =>
-      registry.update(shown, (before) => {
-        const next = new Map(before);
-        for (const [key, draft] of changed)
-          if (isEmpty(draft)) next.delete(key);
-          else next.set(key, draft);
-        return next;
-      });
-    const follow = (all: ReadonlyArray<Draft>) =>
-      Effect.forEach(
-        new Set([...registry.get(shown).keys(), ...all.map(({ session }) => session)]),
-        (key) => Effect.map(held.of(key), (draft) => [key, draft] as const),
-      ).pipe(Effect.map(show), inOneTask);
-    yield* held.all.pipe(Stream.runForEach(follow), Effect.forkScoped);
+  // Each draft by the id a tab asks for it with, which is not its own id while a tab still has the id the
+  // draft had before it moved.
+  const show = (changed: ReadonlyArray<readonly [SessionId, Draft]>) =>
+    registry.update(shown, (before) => {
+      const next = new Map(before);
+      for (const [key, draft] of changed)
+        if (isEmpty(draft)) next.delete(key);
+        else next.set(key, draft);
+      return next;
+    });
+  const follow = (all: ReadonlyArray<Draft>) =>
+    Effect.forEach(
+      new Set([...registry.get(shown).keys(), ...all.map(({ session }) => session)]),
+      (key) => Effect.map(held.of(key), (draft) => [key, draft] as const),
+    ).pipe(Effect.map(show), inOneTask);
+  yield* held.all.pipe(Stream.runForEach(follow), Effect.forkScoped);
 
-    const take = <A>(session: SessionId, f: (draft: Draft) => readonly [A, Draft]) =>
-      Effect.gen(function* () {
-        const [taken, next] = f(yield* held.of(session));
-        const draft = yield* held.update(session, () => next);
-        show([
-          [session, draft],
-          [draft.session, draft],
-        ]);
-        return taken;
-      }).pipe(inOneTask);
-    const update = (session: SessionId, f: (draft: Draft) => Draft) =>
-      take(session, (draft) => [undefined, f(draft)]);
+  const take = <A>(session: SessionId, f: (draft: Draft) => readonly [A, Draft]) =>
+    Effect.gen(function* () {
+      const [taken, next] = f(yield* held.of(session));
+      const draft = yield* held.update(session, () => next);
+      show([
+        [session, draft],
+        [draft.session, draft],
+      ]);
+      return taken;
+    }).pipe(inOneTask);
+  const update = (session: SessionId, f: (draft: Draft) => Draft) =>
+    take(session, (draft) => [undefined, f(draft)]);
 
-    const refuse = (
-      given: SessionId,
-      f: (before: ReadonlyArray<string>) => ReadonlyArray<string>,
-    ) =>
-      Effect.flatMap(held.of(given), ({ session }) =>
-        Effect.sync(() =>
-          registry.update(refusals, (all) => new Map(all).set(session, f(all.get(session) ?? []))),
-        ),
-      );
+  const refuse = (given: SessionId, f: (before: ReadonlyArray<string>) => ReadonlyArray<string>) =>
+    Effect.flatMap(held.of(given), ({ session }) =>
+      Effect.sync(() =>
+        registry.update(refusals, (all) => new Map(all).set(session, f(all.get(session) ?? []))),
+      ),
+    );
 
-    const add = (session: SessionId, image: DraftImage) =>
-      upload(session, image).pipe(
-        Effect.asVoid,
-        Effect.catchTags({
-          Offline: () => Effect.void,
-          Failed: ({ message }) =>
-            Effect.gen(function* () {
-              const attached = yield* take(session, (draft) => [
-                draft.images.some(({ id }) => id === image.id),
-                withoutImage(draft, image.id),
-              ]);
-              if (attached)
-                yield* refuse(session, (before) => [...before, notAttached(image.name, message)]);
-            }),
+  const add = (session: SessionId, image: DraftImage) =>
+    upload(session, image).pipe(
+      Effect.asVoid,
+      Effect.catchTags({
+        Offline: () => Effect.void,
+        Failed: ({ message }) =>
+          Effect.gen(function* () {
+            const attached = yield* take(session, (draft) => [
+              draft.images.some(({ id }) => id === image.id),
+              withoutImage(draft, image.id),
+            ]);
+            if (attached)
+              yield* refuse(session, (before) => [...before, notAttached(image.name, message)]);
+          }),
+      }),
+    );
+
+  // A retry sends the same id, so pico/loop/send records a message the daemon got before the
+  // failure once.
+  const deliver = (session: SessionId, message: DraftMessage) =>
+    send(session, message).pipe(
+      Effect.matchEffect({
+        onSuccess: () => update(session, (draft) => withoutMessage(draft, message.id)),
+        onFailure: (failed) =>
+          Effect.gen(function* () {
+            const kept = yield* take(session, (draft) => fail(draft, message.id, failed));
+            if (kept) return;
+            yield* refuse(session, (before) => [...before, failed.reason]);
+            // A message that leaves while it is Sending is one pico has, and Drafts gives a reader only
+            // the newest drafts, so each gets the time to see it Failed first.
+            yield* Effect.sleep("1 second");
+            yield* update(session, (draft) => withoutMessage(draft, message.id));
+          }),
+      }),
+      Effect.forkDetach({ startImmediately: true }),
+    );
+
+  return ({
+    session,
+    change,
+  }: {
+    readonly session: SessionId;
+    readonly change: typeof Change.Type;
+  }) =>
+    Change.match(change, {
+      Typed: ({ text }) => update(session, (draft) => ({ ...draft, text })),
+      Attached: ({ files }) =>
+        Effect.gen(function* () {
+          yield* refuse(session, () => files.filter((file) => !isImage(file)).map(notAnImage));
+          const images = yield* held.attach(session, files.filter(isImage)).pipe(
+            Effect.tap(() => Effect.map(held.of(session), (draft) => show([[session, draft]]))),
+            inOneTask,
+          );
+          // pico keeps the images of an id that never becomes a session for ever.
+          const { start } = yield* held.of(session);
+          for (const image of start === null ? images : [])
+            yield* Effect.forkIn(add(session, image), scope, { startImmediately: true });
         }),
-      );
-
-    // A retry sends the same id, so pico/loop/send records a message the daemon got before the
-    // failure once.
-    const deliver = (session: SessionId, message: DraftMessage) =>
-      send(session, message).pipe(
-        Effect.matchEffect({
-          onSuccess: () => update(session, (draft) => withoutMessage(draft, message.id)),
-          onFailure: (failed) =>
-            Effect.gen(function* () {
-              const kept = yield* take(session, (draft) => fail(draft, message.id, failed));
-              if (kept) return;
-              yield* refuse(session, (before) => [...before, failed.reason]);
-              // A message that leaves while it is Sending is one pico has, and Drafts gives a reader only
-              // the newest drafts, so each gets the time to see it Failed first.
-              yield* Effect.sleep("1 second");
-              yield* update(session, (draft) => withoutMessage(draft, message.id));
-            }),
+      Removed: ({ id }) => update(session, (draft) => withoutImage(draft, id)),
+      Submitted: () =>
+        Effect.gen(function* () {
+          yield* refuse(session, () => []);
+          const id = InputId.make(yield* newUlid);
+          const message = yield* take(session, (draft) => submit(draft, id));
+          if (message !== undefined) yield* deliver(session, message);
         }),
-        Effect.forkDetach({ startImmediately: true }),
-      );
+      Retried: ({ id }) =>
+        Effect.gen(function* () {
+          const message = yield* take(session, (draft) => retry(draft, id));
+          if (message !== undefined) yield* deliver(session, message);
+        }),
+      Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),
+    });
+});
 
-    return ({ session, change }) =>
-      Change.match(change, {
-        Typed: ({ text }) => update(session, (draft) => ({ ...draft, text })),
-        Attached: ({ files }) =>
-          Effect.gen(function* () {
-            yield* refuse(session, () => files.filter((file) => !isImage(file)).map(notAnImage));
-            const images = yield* held.attach(session, files.filter(isImage)).pipe(
-              Effect.tap(() => Effect.map(held.of(session), (draft) => show([[session, draft]]))),
-              inOneTask,
-            );
-            // pico keeps the images of an id that never becomes a session for ever.
-            const { start } = yield* held.of(session);
-            for (const image of start === null ? images : [])
-              yield* Effect.forkIn(add(session, image), scope, { startImmediately: true });
-          }),
-        Removed: ({ id }) => update(session, (draft) => withoutImage(draft, id)),
-        Submitted: () =>
-          Effect.gen(function* () {
-            yield* refuse(session, () => []);
-            const id = InputId.make(yield* newUlid);
-            const message = yield* take(session, (draft) => submit(draft, id));
-            if (message !== undefined) yield* deliver(session, message);
-          }),
-        Retried: ({ id }) =>
-          Effect.gen(function* () {
-            const message = yield* take(session, (draft) => retry(draft, id));
-            if (message !== undefined) yield* deliver(session, message);
-          }),
-        Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),
-      });
-  }),
-).pipe(Layer.provideMerge(AtomRegistry.layer));
+export const drafts = ChangeDraft.toLayer(changeDraft).pipe(Layer.provideMerge(AtomRegistry.layer));

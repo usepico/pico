@@ -4,7 +4,7 @@ import * as Result from "effect/Result";
 import type { PagePlugin } from "@usepico/page-build";
 import type { OwnPlugin } from "../own-plugins.ts";
 import type { PicoToml } from "../pico-toml/pico-toml.ts";
-import { type Off, problem, switchedOff } from "../plan.ts";
+import { type Off, problem, restrictedOff, switchedOff } from "../plan.ts";
 import { typeProblems } from "./type-check.ts";
 import { type UserFolder, type UserPlugin, userPluginsDir } from "./user-folders.ts";
 
@@ -101,8 +101,5 @@ export const withPageFailures = (
   });
 };
 
-export const unchecked = (
-  folders: ReadonlyArray<UserFolder>,
-  reason: string,
-): ReadonlyArray<CheckedPlugin> =>
-  folders.map(({ package: pkg }) => ({ package: pkg, plugin: Result.fail(problem(reason)) }));
+export const unchecked = (folders: ReadonlyArray<UserFolder>): ReadonlyArray<CheckedPlugin> =>
+  folders.map(({ package: pkg }) => ({ package: pkg, plugin: Result.fail(restrictedOff) }));

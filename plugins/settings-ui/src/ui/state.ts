@@ -13,6 +13,7 @@ export const Rows = SettingsApi.actions.list.output;
 const SecretRows = SettingsApi.actions.secrets.output;
 export const Switches = DaemonApi.actions.switches.output;
 export const Statuses = DaemonApi.actions.plugins.output.fields.plugins;
+export const RestrictedStart = DaemonApi.actions.plugins.output.fields.restricted;
 
 // What both pages are told and ask. Each page adds its own.
 const shared = {
@@ -21,6 +22,7 @@ const shared = {
   Polled: {
     connected: Schema.Boolean,
     statuses: Schema.NullOr(Statuses),
+    restricted: RestrictedStart,
     switches: Schema.NullOr(Switches),
     failed: Schema.NullOr(Schema.String),
   },
@@ -119,7 +121,7 @@ const PluginsState = UiSchema.TaggedEnum({
   Loading: {},
   Failed: { text: Schema.String },
   Unreadable: { message: Schema.String },
-  Listed: { switches: Schema.Array(Switch), statuses: Statuses },
+  Listed: { switches: Schema.Array(Switch), statuses: Statuses, restricted: RestrictedStart },
 });
 
 // What both pages know. Each needs the settings and the plugins pico lists, to say how many changes wait

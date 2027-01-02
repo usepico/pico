@@ -20,6 +20,7 @@ const one = (
   requires,
   enabled: true,
   enabledAtStart: true,
+  own: true,
   description: null,
   ...rest,
 });

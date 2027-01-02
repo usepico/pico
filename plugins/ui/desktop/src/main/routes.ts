@@ -120,7 +120,11 @@ export const respond = async (request: Request, home: Home): Promise<Response> =
     case currentRoute: {
       const open = await openPage(home);
       return open._tag === "Page"
-        ? Response.json({ page: open.current.page, plugins: open.current.plugins })
+        ? Response.json({
+            page: open.current.page,
+            plugins: open.current.plugins,
+            restricted: open.current.restricted,
+          })
         : Response.json(open.waiting, { status: 404 });
     }
     case "/":

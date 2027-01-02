@@ -49,7 +49,7 @@ id = 'runtime: logs go to stdout beside the report'
 file = 'packages/runtime/src/main.ts'
 find = ', Effect.provideService(Logger.LogToStderr, true)'
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay and pico/hold-runs, which are off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, pico/hold-runs and pico/restricted-ui, which are off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'runtime: a failure is reported twice on stderr'

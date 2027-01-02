@@ -1,3 +1,4 @@
+import { failuresText } from "@usepico/daemon/restricted";
 import { undo } from "./bar-view.ts";
 import { icon } from "@usepico/ui/client";
 import { type H, PluginsMessage, type PluginsModel } from "./state.ts";
@@ -37,7 +38,7 @@ const lockedText = (one: Switch) =>
       : "Off in pico.toml";
 
 const sectionOf = (one: Switch, locked: ReadonlySet<string>) =>
-  locked.has(one.package) ? "needed" : one.package.startsWith("@usepico/") ? "pico" : "yours";
+  locked.has(one.package) ? "needed" : one.own ? "pico" : "yours";
 
 const sections = [
   ["yours", "Yours"],
@@ -54,19 +55,29 @@ export const pluginsPane = (
   const find = model.find;
   const all = shown.switches;
   const statuses = plugins._tag === "Listed" ? plugins.statuses : [];
+  const restricted = plugins._tag === "Listed" ? plugins.restricted : null;
   const running = runningOf(all, model.chosen);
+  const runningInPicoToml = runningOf(all, {});
   const listed = all.filter((one) =>
     matches(find, `${titleOf(one)} ${one.description ?? ""} ${one.package}`),
   );
   const row = (one: Switch) => {
     const chosen = isChosenOn(one, model.chosen);
     const locked = shown.locked.has(one.package);
-    const idle = chosen && !running.has(one.package);
     const status = statuses.find((each) => each.package === one.package)?.status;
+    // A restricted start runs what pico.toml turns off, and what needs it, so what pico.toml alone would stop
+    // is not idle while it runs.
+    const keptRunning =
+      restricted !== null && status?._tag === "On" && !runningInPicoToml.has(one.package);
+    const idle = chosen && !running.has(one.package) && !keptRunning;
     const stops = chosen ? [] : stopsWith(all, model.chosen, running, one);
     const unsaved =
       model.chosen[one.package] !== undefined && model.chosen[one.package] !== one.enabled;
-    const failed = chosen && status?._tag === "Off" && status.problem ? status.reason : null;
+    const offForRestricted = status?._tag === "Off" && status.restricted;
+    const failed =
+      chosen && status?._tag === "Off" && status.problem && !status.restricted
+        ? status.reason
+        : null;
     // A start that left the plugin off because one it needs was off says nothing true once that one is
     // chosen on again.
     const blockedAtStart = offAtStartBelow(all, one);
@@ -81,15 +92,17 @@ export const pluginsPane = (
     const why =
       stops.length > 0
         ? stopsText(stops)
-        : idle
-          ? causeText(offBelow(all, model.chosen, one))
-          : crashed !== null
-            ? `Off: ${crashed}`
-            : unloaded !== undefined
-              ? `Its UI did not load: ${unloaded}`
-              : outdated || (!unsaved && !locked && one.enabled !== one.enabledAtStart)
-                ? "Applies after a restart."
-                : "";
+        : offForRestricted && !unsaved
+          ? "Off while pico runs restricted."
+          : idle
+            ? causeText(offBelow(all, model.chosen, one))
+            : crashed !== null
+              ? `Off: ${crashed}`
+              : unloaded !== undefined
+                ? `Its UI did not load: ${unloaded}`
+                : outdated || (!unsaved && !locked && one.enabled !== one.enabledAtStart)
+                  ? "Applies after a restart."
+                  : "";
     const redLine = crashed !== null || unloaded !== undefined;
     const hintId = `${model.id}:plugin:${one.package}:hint`;
     const whyId = `${model.id}:plugin:${one.package}:why`;
@@ -102,7 +115,11 @@ export const pluginsPane = (
     return h.div
       .key(one.package)
       .attr("data-testid", "settings-ui/plugin")
-      .class(styles.plug, (idle || crashed !== null) && styles.dark, unsaved && styles.changed)
+      .class(
+        styles.plug,
+        (idle || crashed !== null || (offForRestricted && chosen)) && styles.dark,
+        unsaved && styles.changed,
+      )
       .children(
         h.div.children(
           h.h3.children(titleOf(one)),
@@ -118,7 +135,10 @@ export const pluginsPane = (
         locked
           ? h.span.class(styles.lock).children(icon(h, "lock", styles.icon), lockedText(one))
           : h.input
-              .class(styles.switch, (idle || crashed !== null) && styles.idle)
+              .class(
+                styles.switch,
+                (idle || crashed !== null || (offForRestricted && chosen)) && styles.idle,
+              )
               .attrs({
                 type: "checkbox",
                 role: "switch",
@@ -134,6 +154,21 @@ export const pluginsPane = (
       );
   };
   return h.div.class(styles.pane).children(
+    restricted !== null &&
+      h.section
+        .class(styles.restricted)
+        .attr("data-testid", "settings-ui/restricted")
+        .children(
+          h.p.children(
+            "pico runs restricted: its normal start failed. Only the plugins needed to fix the problem are on, and pico.toml is not read.",
+          ),
+          restricted.failures.length === 0
+            ? h.p.children("pico-launcher left no record of why.")
+            : h.pre
+                .class(styles.failures)
+                .attrs({ tabindex: "0", "aria-label": "Why the normal start failed" })
+                .children(failuresText(restricted.failures).join("\n")),
+        ),
     findBox(h, PluginsMessage, find, "Find a plugin"),
     plugins._tag === "Loading" && h.p.class(styles.muted).children("Loading the plugins…"),
     plugins._tag === "Failed" &&

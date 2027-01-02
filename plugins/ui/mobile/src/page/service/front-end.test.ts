@@ -42,6 +42,7 @@ const plugins = [
       Effect.succeed({
         page: "aaaaaaaaaaaa",
         plugins: [{ package: "@acme/todo", name: "acme/todo", status: { _tag: "On" as const } }],
+        restricted: null,
       }),
       Effect.never,
       Effect.void,

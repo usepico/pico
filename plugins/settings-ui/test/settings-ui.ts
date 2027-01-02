@@ -1,6 +1,7 @@
 // Shows pico/settings-ui's Settings or Plugins Feature from its ./ui module in a happy-dom element, over a Daemon double
 // that stands for a pico with settings and plugins the test declares, saves it answers as the test says, and
 // a connection that starts again.
+import type { DaemonApi } from "@usepico/daemon/api";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
@@ -91,6 +92,7 @@ export interface Plugin {
   readonly requires: ReadonlyArray<string> | null;
   readonly enabled: boolean;
   readonly enabledAtStart: boolean;
+  readonly own: boolean;
   readonly description: string | null;
 }
 
@@ -106,6 +108,7 @@ export const plugin = (
   requires,
   enabled: true,
   enabledAtStart: true,
+  own: name.startsWith("pico/"),
   description: `Does what ${name} does.`,
   ...rest,
 });
@@ -115,6 +118,13 @@ type Problem = {
   readonly path: ReadonlyArray<string | number>;
   readonly message: string;
 };
+
+const off = (
+  status: { _tag: "Off"; reason: string; problem: boolean; restricted?: boolean } | undefined,
+) =>
+  status === undefined
+    ? ({ _tag: "On" } as const)
+    : { ...status, restricted: status.restricted ?? false };
 
 export const picoDouble = (
   settings: ReadonlyArray<Setting> = [],
@@ -131,7 +141,11 @@ export const picoDouble = (
     slowSwitches: null as Duration.Input | null,
     settings: [...settings],
     plugins: [...plugins],
-    statuses: new Map<string, { _tag: "Off"; reason: string; problem: boolean }>(),
+    statuses: new Map<
+      string,
+      { _tag: "Off"; reason: string; problem: boolean; restricted?: boolean }
+    >(),
+    restricted: null as (typeof DaemonApi.actions.plugins.output.Type)["restricted"],
     saves: new Array<{ set: Record<string, Schema.Json>; reset: ReadonlyArray<string> }>(),
     switchCalls: new Array<Record<string, boolean>>(),
     restarts: 0,
@@ -205,8 +219,9 @@ export const picoDouble = (
                 plugins: state.plugins.map((one) => ({
                   package: one.package,
                   name: one.name,
-                  status: state.statuses.get(one.package) ?? { _tag: "On" },
+                  status: off(state.statuses.get(one.package)),
                 })),
+                restricted: state.restricted,
               });
             case "pico/daemon/switches": {
               const answer =

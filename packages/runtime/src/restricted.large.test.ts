@@ -59,6 +59,7 @@ const entryPoints = [
   "shell",
   "guide",
   "hold-runs",
+  "restricted-ui",
   "profiles",
   ...agreed,
 ].map((name) => `@usepico/${name}`);

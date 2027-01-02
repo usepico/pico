@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import type { PicoToml } from "./pico-toml/pico-toml.ts";
-import { type Off, problem, switchedOff } from "./plan.ts";
+import { type Off, restrictedOff, switchedOff } from "./plan.ts";
 
 const decodeManifest = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -73,9 +73,8 @@ export const ownPlugins = (
 export const restrictedPlugins = (
   packages: Effect.Success<ReturnType<typeof ownPackages>>,
   preset: ReadonlySet<string>,
-  reason: string,
 ): ReadonlyArray<OwnPlugin> =>
   packages.map((plugin) => ({
     ...plugin,
-    off: preset.has(plugin.package) ? undefined : problem(reason),
+    off: preset.has(plugin.package) ? undefined : restrictedOff,
   }));

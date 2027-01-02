@@ -16,6 +16,7 @@ export const restrictedPreset = [
   "@usepico/models-ui",
   "@usepico/pi-providers",
   "@usepico/profiles",
+  "@usepico/restricted-ui",
   "@usepico/rewind",
   "@usepico/rewind-ui",
   "@usepico/server",

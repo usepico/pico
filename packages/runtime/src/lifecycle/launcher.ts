@@ -5,7 +5,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { FailedStart } from "@usepico/daemon/failed-starts";
+import { FailedStart } from "@usepico/page-build/page";
 import { ExitCode, failWith, launcherVariable, type Target } from "./target.ts";
 
 const Pid = Schema.Int;

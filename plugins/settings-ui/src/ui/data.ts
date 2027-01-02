@@ -29,6 +29,7 @@ const polled = (link: Link) =>
       return SharedMessage.Polled({
         connected: !offline,
         statuses: null,
+        restricted: null,
         switches: null,
         failed: offline ? null : textOf(started.failure),
       });
@@ -37,6 +38,7 @@ const polled = (link: Link) =>
     return SharedMessage.Polled({
       connected: Result.isSuccess(switches) || switches.failure._tag !== "Offline",
       statuses: started.success.plugins,
+      restricted: started.success.restricted,
       switches: Result.isSuccess(switches) ? switches.success : null,
       failed: Result.isFailure(switches) ? textOf(switches.failure) : null,
     });

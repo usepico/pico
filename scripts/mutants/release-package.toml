@@ -1193,14 +1193,14 @@ replace = 'shard: [1, 2, 3]'
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > runs every slow test and every fast test on a merge group, each command a second time when it fails" }
 
 [[mutant]]
-id = "merge queue: the fast tests run once"
+id = "merge queue: the fast tests pass no commands to run-twice"
 file = '.github/workflows/merge-queue.yml'
 find = 'commands: bun run test:all'
 replace = 'run: bun run test:all'
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > runs every slow test and every fast test on a merge group, each command a second time when it fails" }
 
 [[mutant]]
-id = "merge queue: the slow tests run once"
+id = "merge queue: the slow tests run only the files a commit changed"
 file = '.github/workflows/merge-queue.yml'
 find = '          commands: bun run test:large --shard=${{ matrix.shard }}/4'
 replace = '          commands: bun run test:large --shard=${{ matrix.shard }}/4 --changed HEAD^1'
@@ -1250,7 +1250,7 @@ jobs:
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > keeps a merge group run on the runner budget, and lets it open no issue and cancel no other run" }
 
 [[mutant]]
-id = "merge queue: a seventh heavy job"
+id = "merge queue: the mutants job counts as a heavy job"
 file = '.github/workflows/merge-queue.yml'
 find = '''
   mutants:
@@ -1263,3 +1263,65 @@ replace = '''
     timeout-minutes: 2
 '''
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > keeps a merge group run on the runner budget, and lets it open no issue and cancel no other run" }
+
+[[mutant]]
+id = "merge queue: the checks checkout takes main"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+'''
+replace = '''
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > lets no job or step of a merge group run ignore its failure, and tests the commit of the group" }
+
+[[mutant]]
+id = "merge queue: the slow test shards ignore a failure"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+    name: queue slow tests ${{ matrix.shard }}/4
+'''
+replace = '''
+    name: queue slow tests ${{ matrix.shard }}/4
+    continue-on-error: true
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > lets no job or step of a merge group run ignore its failure, and tests the commit of the group" }
+
+[[mutant]]
+id = "merge queue: the slow test step ignores a failure"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+          webkit: true
+      - uses: ./.github/actions/run-twice
+'''
+replace = '''
+          webkit: true
+      - continue-on-error: true
+        uses: ./.github/actions/run-twice
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > lets no job or step of a merge group run ignore its failure, and tests the commit of the group" }
+
+[[mutant]]
+id = "merge queue: the fast test step ignores a failure"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+          rust: true
+      - uses: ./.github/actions/run-twice
+'''
+replace = '''
+          rust: true
+      - continue-on-error: true
+        uses: ./.github/actions/run-twice
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > lets no job or step of a merge group run ignore its failure, and tests the commit of the group" }

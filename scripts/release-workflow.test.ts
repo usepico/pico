@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 interface Step {
   readonly if?: string;
+  readonly "continue-on-error"?: unknown;
   readonly uses?: string;
   readonly run?: string;
   readonly with?: Record<string, unknown>;
@@ -23,6 +24,7 @@ interface Job {
   };
   readonly needs?: string | ReadonlyArray<string>;
   readonly if?: string;
+  readonly "continue-on-error"?: unknown;
   readonly permissions?: Record<string, string>;
   readonly steps: ReadonlyArray<Step>;
 }
@@ -227,6 +229,21 @@ describe("release workflow", () => {
     ]);
     for (const job of Object.values(mergeQueue.jobs))
       for (const step of job.steps) expect(step.if).toBeUndefined();
+  });
+
+  it("lets no job or step of a merge group run ignore its failure, and tests the commit of the group", () => {
+    for (const job of Object.values(mergeQueue.jobs)) {
+      expect(job["continue-on-error"]).toBeUndefined();
+      for (const step of job.steps) expect(step["continue-on-error"]).toBeUndefined();
+    }
+    const checkouts = Object.values(mergeQueue.jobs).flatMap((job) =>
+      job.steps.filter((step) => step.uses?.startsWith("actions/checkout@")),
+    );
+    expect(checkouts.length).toBeGreaterThan(0);
+    for (const checkout of checkouts) {
+      expect(checkout.with?.["ref"]).toBeUndefined();
+      expect(checkout.with?.["repository"]).toBeUndefined();
+    }
   });
 
   it("runs every slow test and every fast test on a merge group, each command a second time when it fails", () => {

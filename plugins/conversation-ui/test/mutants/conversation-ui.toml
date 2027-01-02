@@ -3737,20 +3737,6 @@ replace = '''void rest;'''
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
 
 [[mutant]]
-id = 'conversation-ui hold: a pressed control that the page draws again is not found'
-file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''find: finder(button),'''
-replace = '''find: () => null,'''
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
-
-[[mutant]]
-id = 'conversation-ui hold: the browser scroll anchoring acts while the text is held'
-file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''scroller.style.overflowAnchor = "none";'''
-replace = '''void scroller;'''
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation scrolled to its middle" }
-
-[[mutant]]
 id = 'conversation-ui motion: Discard, Send and Escape in the edit leave the row to move'
 file = 'plugins/conversation-ui/src/ui/motion.ts'
 find = '''target.closest("[data-slot]")?.closest("li") ?? target.closest("button[aria-expanded]")'''
@@ -3799,3 +3785,10 @@ file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = '''if (bottom > view.bottom) return bottom - view.bottom;'''
 replace = '''if (bottom > view.bottom) return 0;'''
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "brings the caret of an edit into view by the least scroll when the end of a long message is below the view" }
+
+[[mutant]]
+id = 'conversation-ui hold: a pressed control that the page draws again is held by its row no more'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''const inRow = current.row();'''
+replace = '''const inRow = null;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }

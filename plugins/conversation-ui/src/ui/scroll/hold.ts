@@ -37,15 +37,13 @@ const firstBelow = (boxes: HTMLCollection, line: number) => {
   return boxes.item(low);
 };
 
-// How to find the element again, by what the page names it with: the heir key of a control, or the first seq of a row.
-const finderIn = (scroller: HTMLElement) => (button: Element) => () => {
-  const heir = button.closest<HTMLElement>("[data-heir]")?.dataset["heir"];
-  if (heir !== undefined) return scroller.querySelector(`[data-heir="${CSS.escape(heir)}"]`);
-  const first = button.getAttribute("data-seqs")?.split(" ")[0];
+// How to find a row again when the list draws it again: by the first seq it lists.
+const rowFinderIn = (scroller: HTMLElement) => (row: Element) => () => {
+  const first = row.getAttribute("data-seqs")?.split(" ")[0];
   if (first === undefined) return null;
   const rows = scroller.querySelectorAll(`[data-seqs~="${first}"]`);
   return (
-    Array.from(rows).find((row) => row.getAttribute("data-type")?.endsWith("/user")) ??
+    Array.from(rows).find((each) => each.getAttribute("data-type")?.endsWith("/user")) ??
     rows[0] ??
     null
   );
@@ -72,11 +70,10 @@ const holdsText = (element: Element) =>
 // Holds the pressed step button, else the placed row, else (only without browser scroll anchoring) the text
 // in the middle of the view; corrections come from the live layout, so a repeated one moves nothing.
 const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
-  const finder = finderIn(scroller);
+  const finder = rowFinderIn(scroller);
   const anchorless = !CSS.supports("overflow-anchor", "auto");
   let step: {
-    button: Element;
-    readonly find: () => Element | null;
+    readonly button: Element;
     readonly stood: number;
     // The last time the page drew again while the control was held.
     seen: number;
@@ -153,26 +150,16 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     return { off: off + extra, slack: 0.5, reading: false };
   };
 
-  // The pressed control, or the one that took its place when the page drew it again: a pager does when the
-  // edit it stood in goes away, and a row when the list makes its rows again.
   // A press holds until the page has been quiet for a second, and five seconds at most: the draw that follows a
   // press may come in several tasks, and a slow one may start late.
   const holding = (now: number) =>
     step !== null && now - step.seen <= stepHeldFor && now - step.at <= stepHeldAtMost;
 
-  const pressed = (current: NonNullable<typeof step>) => {
-    if (current.button.isConnected) return current.button;
-    const again = current.find();
-    if (again !== null) current.button = again;
-    return again;
-  };
-
   const heldBase = () => {
     const current = step;
     if (current !== null && holding(performance.now())) {
-      const button = pressed(current);
-      if (button !== null)
-        return { off: offset(button) - current.stood, slack: 0.5, reading: false };
+      if (current.button.isConnected)
+        return { off: offset(current.button) - current.stood, slack: 0.5, reading: false };
       const inRow = current.row();
       if (inRow !== null)
         return { off: offset(inRow) - current.rowStood, slack: 0.5, reading: false };
@@ -212,17 +199,12 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
 
   // For as long as something is held, the text is put back at the start of every frame, before anything is painted,
   // whichever task changed the layout.
-  // The browser's own scroll anchoring is off meanwhile: it acts after the layout that the corrections here read.
   const watch = () => {
     if (looping !== 0) return;
-    scroller.style.overflowAnchor = "none";
     const tick = () => {
       looping = 0;
       const now = performance.now();
-      if (!holding(now) && now > caretUntil) {
-        scroller.style.overflowAnchor = "";
-        return;
-      }
+      if (!holding(now) && now > caretUntil) return;
       correct();
       looping = requestAnimationFrame(tick);
     };
@@ -300,7 +282,6 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
           ? null
           : {
               button,
-              find: finder(button),
               stood: offset(button),
               seen: performance.now(),
               row: finder(button.closest("li") ?? button),
@@ -330,7 +311,6 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
       stopIdle?.();
       cancelAnimationFrame(frame);
       cancelAnimationFrame(looping);
-      scroller.style.overflowAnchor = "";
       shiftTo(0);
     },
   };

@@ -153,7 +153,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => keysButton(window).click());
         yield* promise(() => keysList(window).waitFor());
         yield* press(window, "Escape");
-        expect(yield* shownIn(window)).toBeDefined();
+        expect(yield* shownIn(window, panelWith(window, "release"))).toBeDefined();
       }).pipe(Effect.scoped),
     240_000,
   );

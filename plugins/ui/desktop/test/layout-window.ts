@@ -106,25 +106,34 @@ export const spaces = ({ page }: Window) =>
 export const showsPanels = (window: Window, expected: ReadonlyArray<ReadonlyArray<string>>) =>
   settled(panels(window), (shown) => Equal.equals(shown, expected));
 
-// Every Space, shown or not: its title, whether it is shown, and each Panel's size and tabs.
+// Every Space, shown or not, in the order of the strip: its title, whether it is shown, and each Panel's size
+// and tabs. A Space's dock is the one that carries its id.
 export const layoutOf = ({ page }: Window) =>
   promise(() =>
     page.evaluate(
       (panelGroups) =>
-        [...document.querySelectorAll<HTMLElement>(".pico-space-dock")].map((dock) => ({
-          title: document.querySelector(
-            `.pico-space[data-space="${dock.dataset["space"]}"] [data-testid="ui-desktop/space-title"]`,
-          )?.textContent,
-          shown: !dock.hidden,
-          panels: [...dock.querySelectorAll<HTMLElement>(panelGroups)].map((group) => ({
-            width: group.parentElement?.style.width,
-            height: group.parentElement?.style.height,
-            tabs: [...group.querySelectorAll(".dv-tab")].map(
-              (tab) =>
-                `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
-            ),
-          })),
-        })),
+        [
+          ...document.querySelectorAll<HTMLElement>('[data-testid="ui-desktop/space-title"]'),
+        ].flatMap((title) => {
+          const id = title.closest<HTMLElement>(".pico-space")?.dataset["space"];
+          const dock = document.querySelector<HTMLElement>(`.pico-space-dock[data-space="${id}"]`);
+          return dock === null
+            ? []
+            : [
+                {
+                  title: title.textContent,
+                  shown: !dock.hidden,
+                  panels: [...dock.querySelectorAll<HTMLElement>(panelGroups)].map((group) => ({
+                    width: group.parentElement?.style.width,
+                    height: group.parentElement?.style.height,
+                    tabs: [...group.querySelectorAll(".dv-tab")].map(
+                      (tab) =>
+                        `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
+                    ),
+                  })),
+                },
+              ];
+        }),
       panelGroup,
     ),
   );

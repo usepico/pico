@@ -366,14 +366,14 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first
 
 [[mutant]]
 id = 'files-ui: a cut file is not said to be cut'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/file-text.ts'
 find = "loaded !== null && loaded.full && file.size > textLimit"
 replace = "false"
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first 1 MiB of a larger file and says so" }
 
 [[mutant]]
 id = 'files-ui: the cut of a file may end inside a character'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/tail/text-parts.ts'
 find = 'if (need > back + 1) end -= back + 1;'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first 1 MiB of a larger file and says so" }
@@ -387,7 +387,7 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is aw
 
 [[mutant]]
 id = 'files-ui: pico being away is not said'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/file-text.ts'
 find = '''
 problem.offline
               ? note(h, "status", "Available when connected to pico")
@@ -400,14 +400,14 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is aw
 
 [[mutant]]
 id = 'files-ui: a read that failed is not said'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/file-text.ts'
 find = 'The file could not be read: '
 replace = ''
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is away and asks again each second, and says why a read failed" }
 
 [[mutant]]
 id = 'files-ui: the page does not scroll to the lines it is opened at'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/file-text.ts'
 find = '''
 .evolve({ aimed: () => key })
               .run(HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }));'''
@@ -416,7 +416,7 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "marks the lines
 
 [[mutant]]
 id = 'files-ui: the page does not scroll to lines it is moved to'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/file-text.ts'
 find = '''
 Aimed: ($) =>
         $.model.loaded === null'''
@@ -1013,7 +1013,7 @@ catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "leaves the 
 
 [[mutant]]
 id = "files-ui: a view that says a file is cut is told it again"
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/file-text.ts'
 find = "truncated && options?.foot !== false"
 replace = "truncated"
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }
@@ -1398,7 +1398,7 @@ catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says nothing 
 
 [[mutant]]
 id = 'files-ui: the text view shows the text of another path'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/file-text.ts'
 find = 'const loaded = model.loaded?.path === file.path ? model.loaded : null;'
 replace = 'const loaded = model.loaded;'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "never shows the text of one path under the name of another" }
@@ -1558,7 +1558,7 @@ catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "clear
 
 [[mutant]]
 id = "files-ui: the text of exactly 1 MiB loses an incomplete last character"
-file = "plugins/files-ui/src/viewer.ts"
+file = "plugins/files-ui/src/ui/file-text.ts"
 find = "(loaded?.whole ?? \"\")"
 replace = "(loaded?.clipped ?? \"\")"
 catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "shows an incomplete character at the end of a file of exactly 1 MiB" }
@@ -1572,7 +1572,7 @@ catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "asks 
 
 [[mutant]]
 id = "files-ui: a file that grows past 1 MiB with the same first 1 MiB is not said to be cut"
-file = "plugins/files-ui/src/viewer.ts"
+file = "plugins/files-ui/src/ui/file-text.ts"
 find = "loaded !== null && loaded.full && file.size > textLimit"
 replace = "loaded !== null && loaded.full && file.size > textLimit && false"
 catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "says a file is cut when it grows past 1 MiB from exactly 1 MiB with the same start" }
@@ -2297,7 +2297,7 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 
 [[mutant]]
 id = 'files-ui text: a line always wins over the kept place'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/tail/text-parts.ts'
 find = '(arrivals ?? 0) > 0 || placed === null'
 replace = 'true'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
@@ -2521,18 +2521,18 @@ catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "rejects a known
 
 [[mutant]]
 id = 'files-ui: counting goes on after its caller went away'
-file = 'plugins/files-ui/src/count.ts'
+file = 'plugins/files-ui/src/counting/count.ts'
 find = '''    signal.throwIfAborted();
     const bytes'''
 replace = '''    const bytes'''
-catcher = { test = 'plugins/files-ui/src/count.test.ts', title = "stops counting once its caller went away" }
+catcher = { test = 'plugins/files-ui/src/counting/count.test.ts', title = "stops counting once its caller went away" }
 
 [[mutant]]
 id = 'files-ui: a count is taken for bytes of another file'
-file = 'plugins/files-ui/src/count.ts'
+file = 'plugins/files-ui/src/counting/count.ts'
 find = 'if (!(await holds(handle, before, part))) return { changed: true };'
 replace = ''
-catcher = { test = 'plugins/files-ui/src/count.test.ts', title = "says changed when the bytes at the place are others, shorter or gone" }
+catcher = { test = 'plugins/files-ui/src/counting/count.test.ts', title = "says changed when the bytes at the place are others, shorter or gone" }
 
 [[mutant]]
 id = 'files-ui: a part of a file that became shorter is still asked for where it was'

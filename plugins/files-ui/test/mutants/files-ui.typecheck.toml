@@ -7,7 +7,7 @@ select = [
 
 [[mutant]]
 id = 'files-ui types: FileViewer.text drops the Feature its view renders'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/ui/file-text.ts'
 find = '''const text = <R = never>(
   view: ViewOf<TextShown, R>,'''
 replace = '''const text = (

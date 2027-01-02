@@ -18,7 +18,7 @@ const BlockSchema = Schema.Struct({
 
 // The bytes a line count was asked for: the part as it first was, which the count names to pico by its
 // hash, and the count of the line breaks before it when that is known.
-export const Anchor = Schema.Struct({
+const Anchor = Schema.Struct({
   offset: Schema.Int,
   hash: ContentHash,
   length: Schema.Int,

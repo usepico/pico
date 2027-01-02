@@ -6,9 +6,8 @@ import { writeFile } from "node:fs/promises";
 import { property, withRerunHint } from "@usepico/kernel/testing";
 import { Actions } from "@usepico/kernel-api";
 import { FilesUiApi } from "@usepico/files-ui/api";
-import { withFilesUi } from "../test/files-ui.ts";
-import { breaksIn } from "./count.ts";
-import { openFile } from "./disk.ts";
+import { breaksIn, openFile } from "@usepico/files-ui/testing";
+import { withFilesUi } from "../../test/files-ui.ts";
 
 const { count } = FilesUiApi.actions;
 

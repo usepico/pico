@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import { ActionFailed, Paths, Plugin } from "@usepico/kernel-api";
 import { UiApi } from "@usepico/ui/api";
 import { FilesUiApi } from "./actions.ts";
-import { countBreaks } from "./count.ts";
+import { countBreaks } from "./counting/count.ts";
 import { listFolder } from "./list.ts";
 import { readBytes } from "./read.ts";
 import { watchPath } from "./watch.ts";

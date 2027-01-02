@@ -1,17 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import { property, withRerunHint } from "@usepico/kernel/testing";
-import { ContentHash, textLimit } from "../../schemas.ts";
-import { blockLines, blocksOf, extended, startIn, trimmed } from "./lines.ts";
+import { ContentHash, textLimit } from "@usepico/files-ui/api";
 import {
   type Arrival,
   arrive,
+  blockLines,
+  blocksOf,
   counted,
+  extended,
   firstNumber,
   type Part,
   partLimit,
+  startIn,
+  trimmed,
   windowOf,
-} from "./part.ts";
+} from "@usepico/files-ui/testing";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);

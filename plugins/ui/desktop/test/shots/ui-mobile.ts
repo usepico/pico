@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import { openerOf } from "../session-tree.ts";
 import { runEntries, type PluginShots } from "./define.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T8M1";
@@ -33,7 +32,9 @@ export const uiMobile: PluginShots = {
       name: "page",
       act: async (page) => {
         await page.getByRole("button", { name: "Back", exact: true }).click();
-        await openerOf(page.locator("body"), session).click();
+        await page
+          .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`)
+          .click();
         // The time under a reply is when pico stored it, which differs in every run. The copy button stays.
         await page.addStyleTag({
           content: '[data-testid="conversation-ui/footer-time"] { visibility: hidden }',

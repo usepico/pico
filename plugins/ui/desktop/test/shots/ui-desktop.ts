@@ -1,7 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { asking, failing, saying } from "../pico.ts";
-import { openerOf } from "../session-tree.ts";
 import { runEntries, type PluginShots, type Scene } from "./define.ts";
 
 const id = (n: number) => `01KDVDNA006WS0A7AS7VS1T6D${n}`;
@@ -68,8 +67,13 @@ export const uiDesktop: PluginShots = {
       act: async (page) => {
         await page.getByRole("button", { name: /^Chat/u }).click();
         const tree = page.getByRole("navigation", { name: "Sessions" });
-        await openerOf(tree, left).click();
-        await openerOf(tree, right).click({ modifiers: ["ControlOrMeta"] });
+        const opener = (session: string) =>
+          tree
+            .getByTestId("workspaces-ui/session-row")
+            .filter({ has: page.locator(`[data-session="${session}"]`) })
+            .getByTestId("workspaces-ui/session-opener");
+        await opener(left).click();
+        await opener(right).click({ modifiers: ["ControlOrMeta"] });
         // The dock draws a tab's content in an overlay outside its Panel, so a Panel is found by its tab's title.
         const panelWith = (title: string) =>
           page

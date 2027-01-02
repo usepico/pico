@@ -48,7 +48,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* script("pico/loop/delete", { session: old });
 
         // The create of the new id is held, so the text is typed before the move ends.
-        yield* typeMessage(window, "second");
         yield* pico.hold("pico/loop/create");
         yield* pico.hold("pico/workspaces/open");
         yield* promise(async () => {
@@ -57,12 +56,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
               field: document.querySelector('[data-testid="composer-ui/field"]'),
             });
           });
-          await newPage(window).field.press("Enter");
+          await newPage(window).unsent.getByRole("button", { name: "Retry", exact: true }).click();
           await window.page.keyboard.type("one two");
           for (let count = 0; count < 4; count++) await window.page.keyboard.press("ArrowLeft");
         });
         yield* pico.release;
-        yield* promise(() => started(window).getByText(replyTo("second")).waitFor());
+        yield* promise(() => started(window).getByText(replyTo("first")).waitFor());
         const field = started(window).getByTestId("composer-ui/field");
         const same = yield* promise(() =>
           window.page.evaluate(

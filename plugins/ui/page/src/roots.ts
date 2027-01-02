@@ -128,6 +128,7 @@ interface Shown {
     | {
         key: string;
         readonly mounts: string | undefined;
+        readonly content: { current: string };
         readonly scope: Scope.Closeable;
         readonly update: (plan: Plan) => void;
       }
@@ -163,19 +164,25 @@ export const makeTabRoots = Effect.gen(function* () {
       if (entry.root?.key === plan.key) return;
       if (following && plan._tag === "Show" && entry.root?.mounts === plan.mounts) {
         entry.root.key = plan.key;
+        entry.root.content.current = identityOf(entry.tab);
         return entry.root.update(plan);
       }
       yield* unmount(entry);
       const scope = yield* Scope.fork(outer, "sequential");
       const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;
       if (!held) return yield* Scope.close(scope, Exit.void);
-      const place = places.of(id, identityOf(entry.tab));
+      const content = { current: identityOf(entry.tab) };
+      const place: Context.Service.Shape<typeof TabPlace> = {
+        last: Effect.suspend(() => places.of(id, content.current).last),
+        keep: (kept) => Effect.suspend(() => places.of(id, content.current).keep(kept)),
+      };
       const update = yield* mounted(plan, entry.element, id, arrivals, place).pipe(
         Scope.provide(scope),
       );
       entry.root = {
         key: plan.key,
         mounts: plan._tag === "Show" ? plan.mounts : undefined,
+        content,
         scope,
         update,
       };

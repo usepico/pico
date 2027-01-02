@@ -29,6 +29,8 @@ import {
 } from "@usepico/ui-page/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
 import { deviceDbAt } from "@usepico/ui-page/testing";
+import { PlaceStore } from "./service/places/place-store.ts";
+import { TabPlace } from "@usepico/ui/client";
 
 const sha = (digit: string) => digit.repeat(64);
 
@@ -99,7 +101,11 @@ class Note extends Feature.Service<Note>()("acme/note/page", {
   props: Schema.Struct({ name: Schema.String }),
 }) {}
 
-// Says its name above a field that holds what was typed.
+const placeOfNote: { current: Context.Service.Shape<typeof TabPlace> | undefined } = {
+  current: undefined,
+};
+
+// Says its name above a field that holds what was typed, and hands out the TabPlace its root gets.
 const noteFrom = () =>
   pluginFrom("acme/note", {
     features: Note.toLayer(
@@ -111,6 +117,16 @@ const noteFrom = () =>
       }).make({
         init: () => ({}),
         update: ($) => $.model,
+        subscriptions: () => [
+          Subscription.make("place", "once", () =>
+            Stream.unwrap(
+              Effect.map(Effect.service(TabPlace), (place) => {
+                placeOfNote.current = place;
+                return Stream.empty;
+              }),
+            ),
+          ),
+        ],
         view: (h) => h.div.children(h.p(h.props.name), h.input.attr("aria-label", "Draft")),
       }),
     ),
@@ -393,6 +409,45 @@ describe("the content of a tab", () => {
         yield* roots.show("t1", { feature: "acme/note/page", props: { name: "d" } });
         yield* settled(() => says() === "d");
         expect(field() === second).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own",
+    () =>
+      Effect.gen(function* () {
+        const kept: Array<string> = [];
+        const store: Context.Service.Shape<typeof PlaceStore> = {
+          of: (tab, content) => ({
+            last: Effect.succeed(`read ${tab} ${content}`),
+            keep: () => Effect.sync(() => void kept.push(content)),
+          }),
+          keepOnly: () => Effect.void,
+          written: Effect.void,
+        };
+        const note = yield* noteFrom();
+        const roots = yield* makeTabRoots.pipe(Effect.provideService(PlaceStore, store));
+        document.body.append(roots.elementOf("t1"));
+        const placeNow = () => placeOfNote.current;
+        const at = (name: string) => ({ feature: "acme/note/page", props: { name } });
+        yield* roots.show("t1", at("a"));
+        yield* roots.showPlugins([note]);
+        yield* settled(() => placeNow() !== undefined);
+        const first = placeNow();
+        yield* first?.keep(null);
+
+        placeOfNote.current = undefined;
+        yield* roots.follow("t1", at("c"));
+        const lastAfter = yield* first?.last ?? Effect.succeed(null);
+        yield* first?.keep(null);
+
+        yield* roots.show("t1", at("d"));
+        yield* settled(() => placeNow() !== undefined);
+        yield* first?.keep(null);
+        const [before, after, replaced] = [kept[0], kept[1], kept[2]];
+        expect(after).not.toBe(before);
+        expect(replaced).toBe(after);
+        expect(lastAfter).toBe(`read t1 ${after}`);
       }).pipe(Effect.scoped),
   );
 

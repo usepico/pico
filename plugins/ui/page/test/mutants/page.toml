@@ -3738,3 +3738,17 @@ find = '''          row.press?.();
           menu.hidePopover();'''
 replace = '''          row.press?.();'''
 catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }
+
+[[mutant]]
+id = "page roots: a followed root keeps its place under the old content"
+file = 'plugins/ui/page/src/roots.ts'
+find = 'entry.root.content.current = identityOf(entry.tab);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own" }
+
+[[mutant]]
+id = "page roots: a root that show replaced keeps its place under the content the tab shows"
+file = 'plugins/ui/page/src/roots.ts'
+find = 'const content = { current: identityOf(entry.tab) };'
+replace = 'const content = entry;'
+catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own" }

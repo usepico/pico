@@ -359,6 +359,8 @@ describe("the app's own page", () => {
     expect((await stateOf(electron)).endpoints).toStrictEqual([]);
     await electron.socket("ws://127.0.0.1:5001/", "null");
     await electron.socket("ws://127.0.0.1:6000/", "app://pico");
+    // The endpoint is read from the file a moment after the socket is judged.
+    await new Promise((done) => setTimeout(done, 100));
     expect((await stateOf(electron)).endpoints).toStrictEqual([]);
     await electron.socket("ws://127.0.0.1:5001/", "app://pico");
     await vi.waitFor(async () => {

@@ -12,6 +12,8 @@ import { openFile } from "./disk.ts";
 
 const { count } = FilesUiApi.actions;
 
+const aborter = () => new AbortController();
+
 const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 const held = (bytes: Uint8Array) => ({ hash: sha256(bytes) as never, length: bytes.length });
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -127,7 +129,7 @@ describe("count", () => {
         const size = 20 * 1024 * 1024;
         yield* Effect.promise(() => writeFile(path, new Uint8Array(size).fill(10)));
         const { handle } = yield* Effect.promise(() => openFile(path));
-        const controller = new AbortController();
+        const controller = aborter();
         const reads = { n: 0 };
         const read = handle.read.bind(handle);
         (handle as { read: unknown }).read = (...args: Array<unknown>) => {

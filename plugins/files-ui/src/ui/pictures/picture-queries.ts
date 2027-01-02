@@ -103,7 +103,7 @@ const pixelsOf = (
               hash,
               ...(size === undefined ? {} : { dimensions: size }),
             });
-            screen = { hash, data };
+            screen = { hash, data, offset: 0, reading: "bytes" };
             const old = held;
             held = scope;
             adopted = true;

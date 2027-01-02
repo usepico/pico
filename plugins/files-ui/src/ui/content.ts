@@ -12,7 +12,7 @@ import { WatchShown } from "@usepico/ui/client";
 import { ContentHash } from "../schemas.ts";
 import { Content, ContentEvent } from "../viewer-kit.ts";
 import styles from "./files.module.css";
-import { readCases, reading } from "./kept/reading.ts";
+import { counting, readCases, reading, Reading } from "./kept/reading.ts";
 import { Link, queries } from "./queries.ts";
 
 const Message = UiSchema.TaggedEnum({
@@ -20,12 +20,21 @@ const Message = UiSchema.TaggedEnum({
   Slow: {},
   Linked: { connected: Schema.Boolean },
   Shown: { shown: Schema.Boolean },
+  Pressed: { id: Schema.String },
+  Counted: { offset: Schema.Int, hash: ContentHash, from: Schema.Int, breaks: Schema.Int },
 });
 
 // What the reads have told about the content on screen.
 const Model = Schema.Struct({
   // The bytes the view was given last, which is what pico is asked to confirm and to add to.
-  screen: Schema.NullOr(Schema.Struct({ hash: ContentHash, data: Schema.Uint8Array })),
+  screen: Schema.NullOr(
+    Schema.Struct({
+      hash: ContentHash,
+      data: Schema.Uint8Array,
+      offset: Schema.Int,
+      reading: Reading,
+    }),
+  ),
   confirmed: Schema.Boolean,
   slow: Schema.Boolean,
   problem: Schema.NullOr(Schema.Struct({ offline: Schema.Boolean, message: Schema.String })),
@@ -81,12 +90,15 @@ export const ContentView = Html.component({
         $.evolve({ confirmed: () => false, slow: () => false, problem: () => null }).emit(
           ContentEvent.Reading(),
         ),
-      Got: ($, { data, hash, kept }) =>
+      Got: ($, { data, hash, kept, offset, joined, reading }) =>
         $.evolve({
-          screen: () => ({ hash, data }),
+          screen: () => ({ hash, data, offset, reading }),
           confirmed: () => !kept,
           problem: () => null,
-        }).emit(ContentEvent.Got({ file: $.props.file, data, hash })),
+        }).emit(ContentEvent.Got({ file: $.props.file, data, hash, offset, joined, reading })),
+      Counted: ($, counted) =>
+        $.evolve({ confirmed: (confirmed) => confirmed }).emit(ContentEvent.Counted(counted)),
+      Pressed: ($, { id }) => $.evolve({ confirmed: (confirmed) => confirmed }).emit(ContentEvent.Pressed({ id })),
       Checked: ($) => $.evolve({ confirmed: () => true, problem: () => null }),
       Slow: ($) => $.evolve({ slow: () => true }),
       Offline: ($) =>
@@ -109,8 +121,25 @@ export const ContentView = Html.component({
     subscriptions: ({ props, model }) => [
       Subscription.make(
         "content",
-        [props.file.path, props.file.version, props.reading, model.again],
-        () => reading(props.file.path, props.reading, model.screen),
+        [
+          props.file.path,
+          props.file.version,
+          props.reading,
+          model.again,
+          props.window?.offset ?? 0,
+          props.window?.length ?? 0,
+        ],
+        () => reading(props.file.path, props.reading, model.screen, props.window),
+      ),
+      Subscription.make(
+        "count",
+        [props.file.path, JSON.stringify(props.count ?? null)],
+        () =>
+          props.count === undefined
+            ? Stream.empty
+            : Stream.map(counting(props.file.path, props.count), (counted) =>
+                Message.Counted(counted),
+              ),
       ),
       Subscription.make(
         "slow",
@@ -119,15 +148,41 @@ export const ContentView = Html.component({
       ),
     ],
     view: (h, model) => {
-      const line = model.screen === null ? null : (unconfirmedLine(model) ?? h.props.note ?? null);
+      const unconfirmed = model.screen === null ? null : unconfirmedLine(model);
+      const tools = h.props.tools ?? [];
       const shown = WatchShown().pipe(Mount.map((shown) => Message.Shown({ shown })));
-      return line === null
+      const foot = h.props.over === true ? `${styles.foot} ${styles.over}` : styles.foot;
+      if (tools.length === 0) {
+        const line = model.screen === null ? null : (unconfirmed ?? h.props.note ?? null);
+        return line === null
+          ? h.span.onMount(shown)
+          : h.p.class(foot).attr("role", "status").onMount(shown).children(line);
+      }
+      // The sizes in the note change as a file grows, so only the line that says the part is not
+      // confirmed is announced.
+      return model.screen === null
         ? h.span.onMount(shown)
         : h.p
-            .class(h.props.over === true ? `${styles.foot} ${styles.over}` : styles.foot)
-            .attr("role", "status")
+            .class(foot)
             .onMount(shown)
-            .children(line);
+            .children(
+              h.span.children(
+                h.props.note ?? "",
+                unconfirmed !== null && h.span.attr("role", "status").children(` ${unconfirmed}`),
+              ),
+              h.span
+                .class(styles.tools)
+                .children(
+                  tools.map(({ id, label, name }) =>
+                    h.button
+                      .key(id)
+                      .class(styles.tool)
+                      .attrs({ type: "button", "aria-label": name })
+                      .on("click", Message.Pressed({ id }))
+                      .children(label),
+                  ),
+                ),
+            );
     },
   })
   .pipe(Component.provide(queries));

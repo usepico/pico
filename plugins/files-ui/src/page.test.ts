@@ -251,9 +251,7 @@ describe("FilePage", () => {
       const { element } = yield* show({ path: "/w/big.txt" }, world);
       yield* settled(() => lines(element).length === 2);
       expect(world.reads).toStrictEqual([{ path: "/w/big.txt", length: 1024 * 1024 }]);
-      expect(element.querySelector('[role="status"]')?.textContent).toBe(
-        "Showing the first 1 MiB of 1 MiB.",
-      );
+      expect(element.textContent).toContain("Showing the first 1 MiB of 1 MiB.");
       expect(lines(element)[1]).toBe("x".repeat(1024 * 1024 - 1));
     }),
   );

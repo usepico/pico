@@ -1,8 +1,9 @@
-import type { FileHandle } from "node:fs/promises";
 import { ActionFailed } from "@usepico/kernel-api";
 import { openFile, reasonOf } from "./disk.ts";
 import { relativeReason, resolvePath } from "./paths.ts";
 import type { CountAnswer, HeldBytes } from "./schemas.ts";
+
+type FileHandle = Awaited<ReturnType<typeof openFile>>["handle"];
 
 const piece = 4 * 1024 * 1024;
 

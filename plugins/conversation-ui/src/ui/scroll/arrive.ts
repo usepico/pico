@@ -6,9 +6,16 @@ import { Arrivals, arrivingAttribute, Drafts, headOf } from "@usepico/ui/client"
 import { Place, rowTypes } from "../../api.ts";
 import { holdingAttribute, throughAttribute } from "../../places.ts";
 import { after } from "./after.ts";
-import { type Align, markedFor, outcomeOf, scrollsWith, waitsFor } from "./arrival.ts";
+import { type Aim, markedFor, outcomeOf, scrollsWith, waitsFor } from "./arrival.ts";
 import type { Hold } from "./hold.ts";
+import { earlierRow, keeping, listingRow } from "./kept.ts";
 import { glide, latestAttribute } from "./latest.ts";
+
+interface Wanted {
+  readonly seq: number;
+  readonly aim: Aim;
+  readonly kept: boolean;
+}
 
 // The row of the message itself, the user's or the assistant's, and else the first row that lists the
 // seq, as a rows handler may have left no row of those types.
@@ -31,16 +38,22 @@ const rowOf = (scroller: HTMLElement, seq: number) => {
 // not show yet is waited for, for ten seconds at most, and not once the rows were made from entries that
 // hold its seq and none lists it. While a place waits, the scroller says so with an attribute, as the end it
 // shows is not one the person came to see.
+//
+// The place this tab kept is taken the same way when the view mounts and when its element is attached again,
+// with the row at the offset it stood at, and nothing is kept until the person scrolls. A kept row that is
+// gone is replaced by the nearest earlier row that is left, or by the end. A jump that comes wins over it.
 export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
   Effect.gen(function* () {
     const arrivals = yield* Arrivals;
     const drafts = yield* Drafts;
-    let wanted: { readonly seq: number; readonly align: Align } | null = null;
+    let wanted: Wanted | null = null;
+    let restoring = false;
     let held: HTMLElement | null = null;
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
     const toEnd = glide(scroller);
+    const keep = yield* keeping(scroller, () => restoring || wanted !== null, toEnd.gliding);
 
     const unmark = () => {
       stopMarking?.();
@@ -59,9 +72,9 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       if (wanted !== null) scroller.setAttribute(arrivingAttribute, "");
       else scroller.removeAttribute(arrivingAttribute);
     };
-    const placeRow = (row: HTMLElement | null, align?: Align) => {
+    const placeRow = (row: HTMLElement | null, aim?: Aim) => {
       held = row;
-      hold.place(row, align);
+      hold.place(row, aim);
       const first = row?.dataset["seqs"]?.split(" ")[0];
       if (first === undefined) scroller.removeAttribute(holdingAttribute);
       else scroller.setAttribute(holdingAttribute, first);
@@ -73,38 +86,58 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const letGo = () => {
       placeRow(null);
       wanted = null;
+      restoring = false;
       stopWaiting?.();
       stopWaiting = null;
       arriving();
     };
 
-    const look = () => {
+    const land = (row: HTMLElement, aim: Aim, jump: boolean) => {
+      stopWaiting?.();
+      stopWaiting = null;
+      wanted = null;
+      placeRow(row, aim);
+      arriving();
+      if (jump) {
+        mark(row);
+        keep.soon();
+      }
+    };
+    const look = (expired = false) => {
       if (wanted !== null) {
-        const row = rowOf(scroller, wanted.seq);
+        const { seq, aim, kept } = wanted;
+        const row = kept ? listingRow(scroller, seq) : rowOf(scroller, seq);
         const through = scroller
           .querySelector(`[${throughAttribute}]`)
           ?.getAttribute(throughAttribute);
         const outcome = outcomeOf({
           found: row !== null,
           through: through ? Number(through) : null,
-          seq: wanted.seq,
+          seq,
         });
-        if (outcome === "land" && row !== null) {
-          stopWaiting?.();
-          stopWaiting = null;
-          const { align } = wanted;
-          wanted = null;
-          placeRow(row, align);
-          arriving();
-          mark(row);
-        } else if (outcome === "drop") release();
+        const gone = outcome === "drop" || (expired && outcome === "wait");
+        const nearest = gone && kept ? earlierRow(scroller, seq) : null;
+        if (outcome === "land" && row !== null) land(row, aim, !kept);
+        else if (nearest !== null) land(nearest, { offset: 0 }, false);
+        else if (gone) release();
       } else if (held !== null) {
         if (held.isConnected) hold.correct();
         else placeRow(null);
       }
     };
+    const want = (next: Wanted) => {
+      release();
+      restoring = next.kept;
+      const mine = after(waitsFor, () => {
+        if (stopWaiting === mine) look(true);
+      });
+      stopWaiting = mine;
+      wanted = next;
+      arriving();
+      look();
+    };
 
-    const rows = new MutationObserver(look);
+    const rows = new MutationObserver(() => look());
     rows.observe(scroller, {
       childList: true,
       subtree: true,
@@ -157,6 +190,14 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       const here = target === document.body || inSection(target);
       if (here && scrollsWith(event.key, target)) scrolledByPerson();
     };
+    const attached = (event: AnimationEvent) => {
+      if (event.target !== scroller) return;
+      const at = keep.last();
+      if (held !== null) hold.correct();
+      else if (wanted === null && !at.atEnd)
+        want({ seq: at.message, aim: { offset: at.offset }, kept: true });
+    };
+    scroller.addEventListener("animationstart", attached);
     scroller.addEventListener("wheel", scrolledByPerson, { passive: true });
     scroller.addEventListener("touchmove", scrolledByPerson, { passive: true });
     scroller.addEventListener("pointerdown", pressed);
@@ -180,6 +221,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         rows.disconnect();
+        scroller.removeEventListener("animationstart", attached);
         scroller.removeEventListener("wheel", scrolledByPerson);
         scroller.removeEventListener("touchmove", scrolledByPerson);
         scroller.removeEventListener("pointerdown", pressed);
@@ -192,20 +234,15 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       }),
     );
 
+    const first = keep.last();
+    if (!first.atEnd) want({ seq: first.message, aim: { offset: first.offset }, kept: true });
+
     yield* Stream.runForEach(arrivals, (at) =>
       Effect.sync(() => {
         const place = Schema.decodeUnknownOption(Place)(at);
         if (place._tag === "None") return;
         lastPressHere = false;
-        release();
-        const { seq, align } = place.value;
-        const mine = after(waitsFor, () => {
-          if (stopWaiting === mine) release();
-        });
-        stopWaiting = mine;
-        wanted = { seq, align };
-        arriving();
-        look();
+        want({ seq: place.value.seq, aim: place.value.align, kept: false });
       }),
     );
     return yield* Effect.never;

@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import { after } from "./after.ts";
-import { type Align, scrollToShow } from "./arrival.ts";
+import { type Aim, scrollToShow } from "./arrival.ts";
 
 const stepHeldFor = 1000;
 const scrollIdle = 150;
@@ -17,7 +17,7 @@ interface Mark {
 
 export interface Hold {
   readonly step: (button: Element | null) => void;
-  readonly place: (row: HTMLElement | null, align?: Align) => void;
+  readonly place: (row: HTMLElement | null, aim?: Aim) => void;
   readonly correct: () => void;
 }
 
@@ -42,7 +42,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   const anchorless = !CSS.supports("overflow-anchor", "auto");
   let step: { readonly button: Element; readonly stood: number; readonly at: number } | null = null;
   let row: HTMLElement | null = null;
-  let rowAlign: Align;
+  let rowAim: Aim;
   let marks: Array<Mark> = [];
   let column: HTMLElement | null = null;
   let columnHeight = 0;
@@ -86,10 +86,12 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   };
 
   const held = () => {
+    // A view that is not shown has no layout to correct against.
+    if (scroller.getBoundingClientRect().height === 0) return null;
     if (step !== null && step.button.isConnected && performance.now() - step.at <= stepHeldFor)
       return { off: offset(step.button) - step.stood, slack: 0.5, reading: false };
     if (row !== null && row.isConnected)
-      return { off: scrollToShow(boxOf(row), boxOf(scroller), rowAlign), slack: 1, reading: false };
+      return { off: scrollToShow(boxOf(row), boxOf(scroller), rowAim), slack: 1, reading: false };
     if (!anchorless || atEnd()) return null;
     const mark = marks.findLast(({ element }) => element.isConnected);
     return mark === undefined
@@ -157,9 +159,9 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     step: (button) => {
       step = button === null ? null : { button, stood: offset(button), at: performance.now() };
     },
-    place: (next, align) => {
+    place: (next, aim) => {
       row = next;
-      rowAlign = align;
+      rowAim = aim;
       if (next === null) return;
       step = null;
       correct();

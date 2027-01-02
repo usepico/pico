@@ -40,12 +40,12 @@ const readingIndex = ({ count, held, atEnd, topOf, viewTop }: Reading): number |
 
 // The rows of the conversation by their data-seqs, whatever elements a RowList replacement draws, and
 // not the rows inside another row, such as an opened steps row.
-const rowsOf = (scroller: HTMLElement) =>
+export const rowsOf = (scroller: HTMLElement) =>
   Array.from(scroller.querySelectorAll<HTMLElement>("[data-seqs]")).filter(
     (row) => row.parentElement?.closest("[data-seqs]") == null,
   );
 
-const seqOf = (row: HTMLElement): Seq | null => {
+export const seqOf = (row: HTMLElement): Seq | null => {
   const first = row.dataset["seqs"]?.split(" ")[0] ?? "";
   return first === "" ? null : (Number(first) as Seq);
 };

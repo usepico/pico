@@ -24,16 +24,22 @@ export interface Box {
 
 export type Align = "start" | undefined;
 
+// Where a row is put in the view: by an Align, or with its top that many px above the view's top.
+export type Aim = Align | { readonly offset: number };
+
 const startBelowTop = 8;
 
 // How far to scroll so that a row stands in the middle of the view, or at its top when it is taller than the
-// view, so that its start shows; with align "start", 8 px below the top of the view whatever its height.
-export const scrollToShow = (row: Box, view: Box, align?: Align): number =>
-  align === "start"
-    ? row.top - (view.top + startBelowTop)
-    : row.height >= view.height
-      ? row.top - view.top
-      : row.top + row.height / 2 - (view.top + view.height / 2);
+// view, so that its start shows; with align "start", 8 px below the top of the view whatever its height; with
+// an offset, that far above the top of the view.
+export const scrollToShow = (row: Box, view: Box, aim?: Aim): number =>
+  typeof aim === "object"
+    ? row.top - (view.top - aim.offset)
+    : aim === "start"
+      ? row.top - (view.top + startBelowTop)
+      : row.height >= view.height
+        ? row.top - view.top
+        : row.top + row.height / 2 - (view.top + view.height / 2);
 
 const scrollingKeys = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 

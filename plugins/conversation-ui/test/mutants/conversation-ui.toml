@@ -3621,8 +3621,8 @@ catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "draw
 [[mutant]]
 id = 'conversation-ui: a place in an older version finds no row'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'lines.reveal(session, Seq.make(place.value.seq)).pipe(Effect.timeoutOption(waitsFor)),'
-replace = 'Effect.void,'
+find = 'lines.reveal(session, Seq.make(place.value.seq)).pipe('
+replace = 'Effect.succeed(false).pipe('
 catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "turns to the version that holds the seq it is asked to show, when the conversation left it out" }
 
 [[mutant]]
@@ -3689,15 +3689,43 @@ replace = '  type: Schema.String,'
 catcher = { test = 'plugins/conversation-ui/src/row.test.ts', title = "has a type named like an action, and a key, the seqs it stands for and data" }
 
 [[mutant]]
-id = 'conversation-ui: the tap on Edit gives the field at the bottom no focus'
-file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
-find = 'bottom.focus({ preventScroll: true });'
-replace = 'void bottom;'
-catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "gives the focus to the field that is there in the tap on Edit, and moves it to the edit field in the change that draws it" }
-
-[[mutant]]
 id = 'conversation-ui: the announcement of a turn is not shown'
 file = 'plugins/conversation-ui/src/ui/scroll/announcing.ts'
 find = 'Stream.map((line) => line.announcement ?? ""),'
 replace = 'Stream.map(() => ""),'
 catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "changes the text of the announcement in a node that stays when an arrow turns" }
+
+[[mutant]]
+id = 'conversation-ui arrive: rows of the version the window turned away from are judged for a place'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'turning !== null && row === null'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/arrival-versions.test.ts', title = "turns a tab that shows the conversation, lands on the row and marks it" }
+
+[[mutant]]
+id = 'conversation-ui arrive: a scroll of the person leaves the jump to turn the window later'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'revealing.interruptUnsafe();'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/arrival-versions.test.ts', title = "stays cancelled once the person scrolls while it waits" }
+
+[[mutant]]
+id = 'conversation-ui turning: the text of a message slides in although the control does not turn it'
+file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
+find = 'if (text != null && taken.withText) entering.push(text);'
+replace = 'if (text != null && taken.ghosts.length > 0) entering.push(text);'
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "keeps the text of the message where it is, at full opacity, in every frame of an Edit" }
+
+[[mutant]]
+id = 'conversation-ui turning: a copy of a row slides as a list item'
+file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
+find = 'cssText = `display:block;list-style:none;position:absolute;'
+replace = 'cssText = `position:absolute;'
+catcher = { test = 'plugins/conversation-ui/src/turning.test.ts', title = "leaves the text of the message where it is when the control does not turn the text, and draws the copies as blocks, not list items" }
+
+[[mutant]]
+id = 'conversation-ui rows: the rows under the row of a slot show until the rows are made again'
+file = 'plugins/conversation-ui/src/ui/row-list.module.css'
+find = '  display: none;'
+replace = '  display: block;'
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "never shows a row under the edit, in any frame of Edit, of the arrow away from it and of the arrow back" }

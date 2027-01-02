@@ -137,8 +137,6 @@ export const MessageEditor = Mount.make(
         });
       };
 
-      // Whether a press of the pointer is what focuses the field: the press puts the caret where it lands.
-      let pressed = false;
       let popup: ReturnType<typeof makePopup> | undefined;
       const view = yield* Effect.acquireRelease(
         Effect.sync(
@@ -168,14 +166,8 @@ export const MessageEditor = Mount.make(
                     else emit("entered", { held: event.repeat });
                     return true;
                   },
-                  touchstart: (_editor, event) => {
-                    pressed = true;
-                    return pointing.touchstart(event);
-                  },
-                  mousedown: (editor, event) => {
-                    pressed = true;
-                    return pointing.mousedown(editor, event);
-                  },
+                  touchstart: (_editor, event) => pointing.touchstart(event),
+                  mousedown: (editor, event) => pointing.mousedown(editor, event),
                   paste: (editor, event) => {
                     if (event.defaultPrevented) return true;
                     if (editor.composing) return false;
@@ -193,16 +185,11 @@ export const MessageEditor = Mount.make(
                     return true;
                   },
                   drop: () => true,
-                  // ProseMirror moves the browser's caret to its own selection 20 ms after a focus. A focus that
-                  // no press made is not left to that, or a key typed in those 20 ms lands in front of the text.
-                  focus: (editor) => {
-                    if (!pressed) editor.focus();
-                    pressed = false;
+                  focus: () => {
                     popup?.refresh();
                     return false;
                   },
                   blur: () => {
-                    pressed = false;
                     popup?.refresh();
                     return false;
                   },

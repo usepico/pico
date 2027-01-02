@@ -80,7 +80,14 @@ find = '''
     Layer.merge(SendButton.toLayer(SendButtonView), AttachButton.toLayer(AttachButtonView)),
     Layer.mergeAll(
       Composer.toLayer(ComposerView).pipe(
-        Layer.provide([drafts, line, panels, row, popups, stopping]),
+        Layer.provide([
+          drafts,
+          readingLines.pipe(Layer.provide(AtomRegistry.layer)),
+          panels,
+          row,
+          popups,
+          stopping,
+        ]),
       ),
       MessageText.toLayer(MessageTextView),
     ),
@@ -468,7 +475,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/composer.test.ts', title 
 [[mutant]]
 id = 'composer-ui: what another plugin changes in a draft does not show'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'yield* held.all.pipe(Stream.runForEach(follow), Effect.forkScoped);'
+find = 'yield* held.listen((all) => run(follow(all)));'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows what another plugin changes in it, and goes once that plugin empties it' }
 
@@ -1953,3 +1960,10 @@ file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
 find = '.attrs({ type: "button", disabled: waiting ? "" : undefined })'
 replace = '.attrs({ type: "button" })'
 catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "keeps Retry of a failed message off while another one that takes the conversation back is on its way" }
+
+[[mutant]]
+id = 'composer-ui: the edit of a message does not take the focus as it is drawn'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (args.focus) view.focus();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "puts ten letters typed with no delay after Edit, and after the arrow to an edit, at the end of the text of the edit and nowhere else (idle renderer)" }

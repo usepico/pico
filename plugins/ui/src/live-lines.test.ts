@@ -5,9 +5,10 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as TestClock from "effect/testing/TestClock";
 import { type Entry, Seq, SessionId } from "@usepico/transcript/api";
-import { Entries, Lines, View } from "@usepico/ui/client";
+import { Entries, lineAtom, Lines, View } from "@usepico/ui/client";
 import { LinesLive, memoryDrafts } from "@usepico/ui/testing";
 
 const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
@@ -183,5 +184,24 @@ describe("the lines of a window", () => {
         expect(shown._tag).toBe("Some");
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sets the line of an attached registry in the task of a turn, and not only once the line stream has caught up",
+    () =>
+      Effect.gen(function* () {
+        const { layer } = yield* driven(log);
+        return yield* Effect.gen(function* () {
+          const lines = yield* Lines;
+          const registry = AtomRegistry.make();
+          yield* lines.attach(registry);
+          yield* Stream.runHead(lines.of(session));
+          expect(registry.get(lineAtom(session))?.live).toBe(true);
+          yield* lines.turn(session, View.Version({ input: Seq.make(7) }));
+          const shown = registry.get(lineAtom(session));
+          expect(shown?.live).toBe(false);
+          expect(shown?.entries.some(({ seq }) => seq === 7)).toBe(true);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped),
   );
 });

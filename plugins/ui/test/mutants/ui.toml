@@ -936,8 +936,8 @@ catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "answers the ent
 [[mutant]]
 id = 'ui lines: an entry of an older version does not turn the window to it'
 file = 'plugins/ui/src/live/lines.ts'
-find = 'if (view !== null) yield* turn(session, view);'
-replace = ''
+find = 'if (view === null) return false;'
+replace = 'return false;'
 catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "turns to the version that holds the seq it is asked to show, when the conversation left it out" }
 
 [[mutant]]
@@ -981,3 +981,10 @@ file = 'plugins/ui/src/live/lines.ts'
 find = 'Stream.filter(() => held.get(session)?.some((e) => e.seq === seq) === true),'
 replace = 'Stream.filter(() => true),'
 catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "turns to a version once the entries that hold the seq arrive" }
+
+[[mutant]]
+id = 'ui lines: a turn leaves the line of the attached registries to the line stream'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'return Effect.andThen(SubscriptionRef.set(window, now), refresh(session));'
+replace = 'return SubscriptionRef.set(window, now);'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "sets the line of an attached registry in the task of a turn, and not only once the line stream has caught up" }

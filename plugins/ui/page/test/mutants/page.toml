@@ -1326,10 +1326,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 [[mutant]]
 id = "page drafts: a slow reader misses the newest state of the drafts"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = '''
-PubSub.publish(shown, draftsThat(false))'''
-replace = '''
-Effect.sync(() => PubSub.publishUnsafe(shown, draftsThat(false)))'''
+find = 'return PubSub.publish(shown, drafts);'
+replace = 'return Effect.sync(() => PubSub.publishUnsafe(shown, drafts));'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "are given as they are now to a reader that was slow, not each as they were" }
 
 [[mutant]]

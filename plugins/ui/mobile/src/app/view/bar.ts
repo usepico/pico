@@ -1,33 +1,31 @@
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
-import * as UiSchema from "effect/ui/UiSchema";
 import { markView } from "@usepico/host-mark";
+import { CountsState, CountsView } from "../api.ts";
+import { badgeText, lookOf, needs as needsText, waitingOf } from "./say.ts";
+import { type H, Message, sheetOf } from "./sheet.ts";
 import {
   AskPairing,
-  type HostRow,
+  HostRow,
   HostsState,
   OpenHostsScreen,
+  OpenSession,
   SetSheet,
   SwitchHost,
 } from "../../page/api.ts";
 
-const Message = UiSchema.TaggedEnum({
-  PressedHost: { hostId: Schema.String },
-  PressedSheet: {},
-  PressedClose: {},
-  PressedManage: {},
-  PressedAdd: {},
-  OpenedScreen: { add: Schema.Boolean },
-  Grabbed: { y: Schema.Finite },
-  Dragged: { y: Schema.Finite },
-  Released: {},
-  Succeeded: {},
-});
+// How long the rows of the sheet stand still after a finger left them, for the click that follows.
+const CLICK_WITHIN = "300 millis";
 
-type H = Html.H<typeof Message.Type>;
+export const Release = Command.make(
+  "pico/ui-mobile/ReleaseRows",
+  { args: { touch: Schema.Finite } },
+  ({ touch }) => Effect.sleep(CLICK_WITHIN).pipe(Effect.as(Message.Untouched({ touch }))),
+);
 
 // How far down the sheet is dragged before letting go closes it.
 const CLOSE_AT = 60;
@@ -50,37 +48,22 @@ const chevrons = (h: H) =>
     .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
     .children(h.path.attrs({ d: "M8 10l4-4 4 4M8 14l4 4 4-4" }));
 
-const check = (h: H) =>
-  h.svg
-    .class("pico-check")
-    .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
-    .children(h.path.attrs({ d: "M5 12.5l4.5 4.5L19 7.5" }));
-
-const plus = (h: H) =>
-  h.svg
-    .class("pico-foot-icon")
-    .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
-    .children(h.path.attrs({ d: "M12 5v14M5 12h14" }));
-
-const sliders = (h: H) =>
-  h.svg
-    .class("pico-foot-icon")
-    .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
-    .children(
-      h.path.attrs({ d: "M4 7h8M16 7h4M4 17h4M12 17h8" }),
-      h.circle.attrs({ cx: "14", cy: "7", r: "2" }),
-      h.circle.attrs({ cx: "10", cy: "17", r: "2" }),
-    );
-
 const barOf = (
   h: H,
   hosts: ReadonlyArray<HostRow>,
   current: string | null,
   away: boolean,
   inert: boolean,
+  counts: CountsView,
 ) => {
   const { now, shown, hidden } = placing(hosts, current);
   if (now === undefined) return undefined;
+  const look = (host: HostRow) => lookOf(host, counts.lines[host.hostId], counts.now, counts.clock);
+  const nowLook = look(now);
+  const hiddenWaiting = hidden.reduce(
+    (sum, host) => sum + waitingOf(counts.lines[host.hostId]).length,
+    0,
+  );
   return h.nav
     .key("bar")
     .class(away ? "pico-hbar pico-away" : "pico-hbar")
@@ -92,22 +75,42 @@ const barOf = (
         .attr("type", "button")
         .class("pico-hcurrent")
         .attr("aria-haspopup", "dialog")
-        .attr("aria-label", `Host: ${now.name}`)
+        .attr("aria-label", `Host: ${now.name}. ${nowLook.short}`)
         .on("click", Message.PressedSheet())
         .children(
-          markView(h, now.hostId, "28px").attr("data-host", now.hostId),
-          h.span.class("pico-hname").children(now.name),
+          markView(h, now.hostId, "28px", nowLook.mark).attr("data-host", now.hostId),
+          h.span
+            .class("pico-hwho")
+            .children(
+              h.span.class("pico-hname").children(now.name),
+              h.span
+                .class(nowLook.hot ? "pico-hsay pico-hot" : "pico-hsay")
+                .children(nowLook.short),
+            ),
           chevrons(h),
         ),
-      ...shown.map((host) =>
-        h.button
+      ...shown.map((host) => {
+        const hostLook = look(host);
+        const [oldest] = waitingOf(counts.lines[host.hostId]);
+        const count = waitingOf(counts.lines[host.hostId]).length;
+        return h.button
           .key(`host-${host.hostId}`)
           .attr("type", "button")
           .class("pico-hicon")
-          .attr("aria-label", host.name)
-          .on("click", Message.PressedHost({ hostId: host.hostId }))
-          .children(markView(h, host.hostId, "22px").attr("data-host", host.hostId)),
-      ),
+          .attr("aria-label", `${host.name}. ${hostLook.short}`)
+          .on(
+            "click",
+            oldest === undefined
+              ? Message.PressedHost({ hostId: host.hostId })
+              : Message.PressedWaiting({ hostId: host.hostId, session: oldest.session }),
+          )
+          .children(
+            markView(h, host.hostId, "22px", hostLook.mark).attr("data-host", host.hostId),
+            count === 0
+              ? undefined
+              : h.span.class("pico-badge").attr("aria-hidden", "true").children(badgeText(count)),
+          );
+      }),
       hidden.length === 0
         ? undefined
         : h.button
@@ -115,84 +118,22 @@ const barOf = (
             .attr("type", "button")
             .class("pico-hmore")
             .attr("aria-haspopup", "dialog")
-            .attr("aria-label", `${hidden.length} more hosts`)
+            .attr(
+              "aria-label",
+              `${hidden.length} more hosts${hiddenWaiting === 0 ? "" : `. ${needsText(hiddenWaiting)}`}`,
+            )
             .on("click", Message.PressedSheet())
-            .children(`+${hidden.length}`),
+            .children(
+              `+${hidden.length}`,
+              hiddenWaiting === 0
+                ? undefined
+                : h.span
+                    .class("pico-badge")
+                    .attr("aria-hidden", "true")
+                    .children(badgeText(hiddenWaiting)),
+            ),
     );
 };
-
-const sheetOf = (
-  h: H,
-  hosts: ReadonlyArray<HostRow>,
-  current: string | null,
-  open: boolean,
-  pulled: number,
-  grabbing: boolean,
-) =>
-  h.div
-    .key("sheet")
-    .class(open ? "pico-sheet-layer pico-open" : "pico-sheet-layer")
-    .attr("inert", open ? undefined : "")
-    .children(
-      h.div.key("backdrop").class("pico-backdrop").on("click", Message.PressedClose()),
-      h.div
-        .key("panel")
-        .class("pico-sheet")
-        .attr("role", "dialog")
-        .attr("aria-modal", "true")
-        .attr("tabindex", "-1")
-        .attr("aria-labelledby", h.id("sheet-title"))
-        .attr(
-          "style",
-          open
-            ? `transform:translateY(${pulled}px);${grabbing ? "transition:none" : ""}`
-            : undefined,
-        )
-        .children(
-          h.div
-            .key("grab")
-            .class("pico-grab")
-            .on("pointerdown", ({ y }) => Message.Grabbed({ y }), { capturePointer: true })
-            .on("pointermove", ({ y }) => Message.Dragged({ y }))
-            .on("pointerup", () => Message.Released())
-            .on("pointercancel", () => Message.Released())
-            .children(
-              h.span.class("pico-handle").attr("aria-hidden", "true"),
-              h.h2.attr("id", h.id("sheet-title")).children("Hosts"),
-            ),
-          h.ul.class("pico-sheet-hosts").children(
-            ...hosts.map((host) =>
-              h.li.key(host.hostId).children(
-                h.button
-                  .attr("type", "button")
-                  .class(host.hostId === current ? "pico-row pico-row-now" : "pico-row")
-                  .attr("aria-current", host.hostId === current ? "true" : undefined)
-                  .on("click", Message.PressedHost({ hostId: host.hostId }))
-                  .children(
-                    markView(h, host.hostId, "26px"),
-                    h.span.class("pico-hname").children(host.name),
-                    host.hostId === current ? check(h) : undefined,
-                  ),
-              ),
-            ),
-          ),
-          h.div
-            .key("foot")
-            .class("pico-sheet-foot")
-            .children(
-              h.button
-                .attr("type", "button")
-                .class("pico-button pico-filled")
-                .on("click", Message.PressedAdd())
-                .children(plus(h), "Add a host"),
-              h.button
-                .attr("type", "button")
-                .class("pico-button pico-filled")
-                .on("click", Message.PressedManage())
-                .children(sliders(h), "Manage"),
-            ),
-        ),
-    );
 
 // The bar over the bottom of a host's session list, and the sheet of hosts that rises over it. The page covers the screen
 // and shows the host's page through. The app passes the touches outside the bar to the host's page, and takes every touch
@@ -204,16 +145,36 @@ export const BarPage = Html.component({
     // Where the finger that pulls the sheet down started, and how far it has gone.
     from: Schema.NullOr(Schema.Finite),
     pulled: Schema.Finite,
+    // The counts and the hosts the sheet draws from the moment a finger lands on its rows until the tap is over, so that a row
+    // that moves under the finger does not take a tap meant for another.
+    held: Schema.NullOr(
+      Schema.Struct({
+        counts: CountsView,
+        hosts: Schema.Array(HostRow),
+        current: Schema.NullOr(Schema.String),
+      }),
+    ),
+    // Which finger holds them: a release ends the hold of its own touch only, not of one that landed since.
+    touch: Schema.Finite,
   }),
   message: Message,
-  queries: { hosts: { query: HostsState, args: () => ({}) } },
+  queries: {
+    hosts: { query: HostsState, args: () => ({}) },
+    counts: { query: CountsState, args: () => ({}) },
+  },
 }).make({
-  init: () => ({ from: null, pulled: 0 }),
+  init: () => ({ from: null, pulled: 0, held: null, touch: 0 }),
   update: {
     PressedHost: ($, { hostId }) =>
-      $.evolve({ from: null, pulled: 0 }).run(SwitchHost.make({ hostId }).pipe(Command.asNoop)),
+      $.evolve({ from: null, pulled: 0, held: null }).run(
+        SwitchHost.make({ hostId }).pipe(Command.asNoop),
+      ),
+    PressedWaiting: ($, { hostId, session }) =>
+      $.evolve({ from: null, pulled: 0, held: null }).run(
+        OpenSession.make({ hostId, session }).pipe(Command.asNoop),
+      ),
     PressedSheet: ($) =>
-      $.run(
+      $.evolve({ held: null }).run(
         SetSheet.make({ open: true }).pipe(
           Command.match({
             onSuccess: () => Message.Succeeded(),
@@ -222,7 +183,7 @@ export const BarPage = Html.component({
         ),
       ),
     PressedClose: ($) =>
-      $.evolve({ from: null, pulled: 0 }).run(
+      $.evolve({ from: null, pulled: 0, held: null }).run(
         SetSheet.make({ open: false }).pipe(
           Command.match({
             onSuccess: () => Message.Succeeded(),
@@ -250,13 +211,27 @@ export const BarPage = Html.component({
       ),
     OpenedScreen: ($, { add }) =>
       add ? $.run(AskPairing.make({ scan: false }).pipe(Command.asNoop)) : $.model,
+    Touched: ($) => {
+      const counts = Option.getOrNull(AsyncResult.value($.queries.counts));
+      const hosts = Option.getOrUndefined(AsyncResult.value($.queries.hosts));
+      return $.evolve({
+        held:
+          $.model.held ??
+          (counts === null || hosts?._tag !== "Ready"
+            ? null
+            : { counts, hosts: hosts.hosts, current: hosts.current }),
+        touch: $.model.touch + 1,
+      });
+    },
+    Lifted: ($) => $.run(Release.make({ touch: $.model.touch })),
+    Untouched: ($, { touch }) => ($.model.touch === touch ? $.evolve({ held: null }) : $.model),
     Grabbed: ($, { y }) => $.evolve({ from: y, pulled: 0 }),
     Dragged: ($, { y }) =>
       $.model.from === null ? $.model : $.evolve({ pulled: Math.max(0, y - $.model.from) }),
     Released: ($) => {
       if ($.model.from === null) return $.model;
       return $.model.pulled > CLOSE_AT
-        ? $.evolve({ from: null, pulled: 0 }).run(
+        ? $.evolve({ from: null, pulled: 0, held: null }).run(
             SetSheet.make({ open: false }).pipe(
               Command.match({
                 onSuccess: () => Message.Succeeded(),
@@ -277,11 +252,33 @@ export const BarPage = Html.component({
       view.hosts.length === 0
     )
       return h.div;
+    const counts: CountsView = Option.getOrElse(AsyncResult.value(h.queries.counts), () => ({
+      now: 0,
+      clock: { locale: "en-US", hour12: false, timeZone: "UTC" },
+      lines: {},
+    }));
+    const held = view.sheet ? model.held : null;
     return h.div
       .class("pico-switch")
       .children(
-        barOf(h, view.hosts, view.current, view.bar === "away", view.sheet || view.bar === "away"),
-        sheetOf(h, view.hosts, view.current, view.sheet, model.pulled, model.from !== null),
+        barOf(
+          h,
+          view.hosts,
+          view.current,
+          view.bar === "away",
+          view.sheet || view.bar === "away",
+          counts,
+        ),
+        sheetOf(
+          h,
+          held?.hosts ?? view.hosts,
+          held === null ? view.current : held.current,
+          view.sheet,
+          model.pulled,
+          model.from !== null,
+          held?.counts ?? counts,
+          model.touch,
+        ),
       );
   },
 });

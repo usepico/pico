@@ -4,7 +4,6 @@ import { dirname, join, normalize } from "node:path";
 import { parse } from "@babel/parser";
 import { type Node, traverseFast } from "@babel/types";
 
-const exemptFile = "scripts/test-locators-exempt.txt";
 const largeFile = /\.large\.test\.tsx?$/u;
 const helperDir = /(?:^|\/)test\//u;
 const sourceFile = /\.tsx?$/u;
@@ -23,18 +22,6 @@ const positionalSelector =
   /:(?:nth-child|nth-last-child|first-child|last-child|nth-of-type|nth-last-of-type|first-of-type|last-of-type|nth-match)\b|(?:^|>>\s*)nth=|^\s*(?:xpath=|\.\.|\/\/)/u;
 
 const useTestId = `use a test id instead: page.getByTestId("workspaces-ui/session-row"), where the plugin that draws the element sets data-testid="<plugin dir>/<what it is>". To pick one of several, filter by its content, .filter({ hasText: "..." }), or by an id it already has, .and(page.locator('[data-session="..."]')). To check an order, read the whole list, allInnerTexts(), and compare it (AGENTS.md, Tests).`;
-
-const exemptPaths = (root: string): ReadonlySet<string> => {
-  const path = join(root, exemptFile);
-  return new Set(
-    existsSync(path)
-      ? readFileSync(path, "utf8")
-          .split("\n")
-          .map((line) => line.trim())
-          .filter((line) => line !== "" && !line.startsWith("#"))
-      : [],
-  );
-};
 
 const parsed = (text: string) =>
   parse(text, { sourceType: "module", plugins: ["typescript", "jsx"], errorRecovery: true });
@@ -122,12 +109,8 @@ const picksIn = (path: string, ast: ReturnType<typeof parsed>): ReadonlyArray<st
 export const checkTestLocators = (
   root: string,
   files: ReadonlyArray<string>,
-): ReadonlyArray<string> => {
-  const exempt = exemptPaths(root);
-  return [...coveredFiles(root, files)].flatMap(([path, ast]) =>
-    exempt.has(path) ? [] : picksIn(path, ast),
-  );
-};
+): ReadonlyArray<string> =>
+  [...coveredFiles(root, files)].flatMap(([path, ast]) => picksIn(path, ast));
 
 if (import.meta.main) {
   const root = join(import.meta.dirname, "..");

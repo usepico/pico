@@ -11,7 +11,12 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
   Effect.gen(function* () {
     const installed = yield* Queue.unbounded<boolean>();
     const leaving = yield* Queue.unbounded<void>();
-    const hostNames = yield* Queue.unbounded<{ readonly name: string; readonly hostId: string }>();
+    const hostNames = yield* Queue.unbounded<{
+      readonly name: string;
+      readonly hostId: string;
+      readonly othersNeedYou?: number;
+    }>();
+    const opened = yield* Queue.unbounded<string>();
     // What the app answers atRoot with: whether it has a bar, and what the page said last.
     const bar = { has: true as boolean | "pending", root: [] as Array<boolean> };
     // What pageStatus answers, over the app that shows its own page and has no page from before.
@@ -33,6 +38,7 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
         }),
       leaving: Stream.fromQueue(leaving),
       host: Stream.fromQueue(hostNames),
+      openSession: Stream.fromQueue(opened),
       pages: {
         status: Effect.sync(() => ({
           shown: null,
@@ -62,8 +68,13 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
       status,
       bar,
       // The app tells the page what the user calls this host.
-      named: (self: { readonly name: string; readonly hostId: string }) =>
-        Queue.offer(hostNames, self),
+      named: (self: {
+        readonly name: string;
+        readonly hostId: string;
+        readonly othersNeedYou?: number;
+      }) => Queue.offer(hostNames, self),
+      // The app asks the page to open a session of its host.
+      open: (session: string) => Queue.offer(opened, session),
       // The app is about to put the page out of sight: it writes what it keeps, and then asks for the app's own page.
       leave: Queue.offer(leaving, undefined),
       // Ends when the page called showInstalledPage, and answers its pressed mark: true when the page asks for the app's own page, false when it only answers an event of leaving.

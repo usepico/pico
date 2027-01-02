@@ -12,7 +12,7 @@ A host is a pico the phone knows, paired or not. The app's own page adds, shows 
 
 Each host has its own web view, bridge, data store, page folder and `Shell` plugin, made for that host.
 
-- The app's own page gets the list. A host's page gets its own pairing, the name the user gave its host and its own id, never another host's id, name or number.
+- The app's own page gets the list. A host's page gets its own pairing, the name the user gave its host and its own id, never another host's id or name. It hears one number of the others: how many sessions wait on them ([the bar](the-bar.md#counts)).
 - Each web view's one message handler passes only calls of that page's own plugin, `Shell` for a host and `Hosts` for the app's own page. It matches by plugin name and in the main frame, so no page loads another plugin by its class name.
 - At most 3 host web views are alive. A fourth host gets its web view only after the one shown least lately has finished or failed writing its drafts and its stack, and is gone. The app waits at most 5 seconds for that write and the page at most 3, and then goes on without it. A host never has two web views at once.
 - Until then, an empty page with that host's icon and name stands in its place. It also stands in for a host whose own web view is giving way.
@@ -21,7 +21,7 @@ Each host has its own web view, bridge, data store, page folder and `Shell` plug
 ## Pair a host
 
 - Only the app's own page pairs. A `usepico://` link only fills in its form, because any web page can open one. No host's page hears it.
-- The token a pairing gives is kept only in the keychain. The host's page receives it to connect.
+- The token a pairing gives is kept in the keychain. The app's own page reads all of them while the app is in front, and keeps them in memory, to connect for counts. A host's page receives only its own.
 - After pico has unpaired the phone, the host stays in the list with its id and name. Pairing again keeps the name and place.
 - What the app stores for a home or a paired pico is under that pico's keys in the device database.
 

@@ -1,25 +1,35 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import { localRelay, picoBehind } from "@usepico/ui-page/testing/relay";
-import { AskPairing, Pair, RemoveHost, SavePairing, ScanCode } from "@usepico/ui-mobile/api";
+import {
+  AskPairing,
+  OpenSession,
+  Pair,
+  RemoveHost,
+  SavePairing,
+  ScanCode,
+} from "@usepico/ui-mobile/api";
 import { Hosts, type AppShell, neverAsked } from "@usepico/ui-mobile/hosts";
 import { Saved } from "@usepico/ui-mobile/which-pico";
 
 // The app's own page over a phone whose app keeps what it is given, and fails when it is told to.
 const appShell = Effect.gen(function* () {
   const links = yield* Queue.unbounded<string>();
-  const changed = yield* Queue.unbounded<void>();
+  const changed = yield* PubSub.unbounded<void>();
   const kept = {
     delivered: [] as Array<ReadonlyArray<string>>,
     undeliverable: false,
     added: [] as Array<string>,
+    opened: [] as Array<readonly [string, string]>,
     broken: undefined as string | undefined,
     unremovable: undefined as string | undefined,
   };
@@ -33,7 +43,16 @@ const appShell = Effect.gen(function* () {
       sheet: false,
       form: false,
     }),
-    changes: Stream.fromQueue(changed),
+    changes: Stream.fromPubSub(changed),
+    pairings: Effect.succeed({
+      front: false,
+      clock: { locale: "en-US", hour12: false, timeZone: "UTC" },
+      pairings: [],
+    }),
+    unpair: () => Effect.void,
+    online: Stream.empty,
+    tell: () => Effect.void,
+    openSession: (hostId, session) => Effect.sync(() => void kept.opened.push([hostId, session])),
     add: (pairing) =>
       Effect.suspend(() => {
         if (kept.broken !== undefined) return Effect.fail(kept.broken);
@@ -68,7 +87,7 @@ const appShell = Effect.gen(function* () {
     shell,
     kept,
     open: (link: string) => Queue.offer(links, link),
-    change: Queue.offer(changed, undefined),
+    change: PubSub.publish(changed, undefined),
   };
 });
 
@@ -83,6 +102,17 @@ const served = (shell: AppShell) =>
   });
 
 describe("the app's own page over the phone", () => {
+  it.effect(
+    "asks the app to switch to a host and open the session of it that the user tapped",
+    () =>
+      Effect.gen(function* () {
+        const { shell, kept } = yield* appShell;
+        const { context, run } = yield* served(shell);
+        yield* run(Context.get(context, OpenSession)({ hostId: "host-a", session: "01S1" }));
+        expect(kept.opened).toStrictEqual([["host-a", "01S1"]]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "pairs with the pico and gives the app the pairing as the host's own page will read it, with the token this phone got and the pico's name",
     () =>
@@ -192,5 +222,47 @@ describe("the app's own page over the phone", () => {
         yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
         expect(kept.delivered).toStrictEqual([["a"]]);
       }).pipe(Effect.scoped),
+  );
+  it.effect("reads the list again when it changes during the first read", () =>
+    Effect.gen(function* () {
+      const { shell, kept, change } = yield* appShell;
+      const reading = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const row = (hostId: string) => ({
+        hostId,
+        name: hostId,
+        hostName: hostId,
+        paired: true,
+        relays: [],
+      });
+      let hosts = [row("a")];
+      let reads = 0;
+      const slow: AppShell = {
+        ...shell,
+        state: Effect.gen(function* () {
+          const taken = hosts;
+          if (reads++ === 0) {
+            yield* Deferred.succeed(reading, undefined);
+            yield* Deferred.await(release);
+          }
+          return {
+            _tag: "Ready",
+            current: null,
+            hosts: taken,
+            pending: null,
+            bar: "none",
+            sheet: false,
+            form: false,
+          } as const;
+        }),
+      };
+      yield* served(slow);
+      yield* Deferred.await(reading);
+      hosts = [row("a"), row("b")];
+      yield* change;
+      yield* Deferred.succeed(release, undefined);
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+      expect(kept.delivered.at(-1)).toStrictEqual(["a", "b"]);
+    }).pipe(Effect.scoped),
   );
 });

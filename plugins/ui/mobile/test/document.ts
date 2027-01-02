@@ -6,6 +6,9 @@ export const phoneDocument = () => {
   document.body.innerHTML =
     '<header id="bar"></header><div id="status"></div><main id="getting"></main><main id="pages"></main><main id="hosts"></main><div id="pair"></div><div id="switcher"></div>' +
     '<script type="application/json" id="content">{"id":"aaaaaaaaaaaa","plugins":[]}</script>';
+  // A page that opens slides in over 400 ms, and happy-dom rejects the second animation's finished promise when the end of the
+  // first cancels it, after the test. With Reduce Motion a page opens without a slide.
+  window.matchMedia = () => ({ matches: true }) as MediaQueryList;
   const registered: Array<string> = [];
   Object.defineProperty(globalThis, "CSS", {
     configurable: true,

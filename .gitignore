@@ -3,3 +3,4 @@ node_modules/
 repos/
 dist/
 target/
+.vitest/

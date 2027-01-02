@@ -202,6 +202,8 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
           .getByTestId("composer-ui/edit-form")
           .locator('button[aria-label^="Remove"]');
         yield* promise(() => remove.waitFor());
+        // The editor slides in for 330 ms; the button is measured where it stays.
+        yield* Effect.sleep("800 millis");
         // The target is what answers a touch around the button: 20 px each way from its centre.
         const hits = yield* promise(() =>
           remove.evaluate((button) => {

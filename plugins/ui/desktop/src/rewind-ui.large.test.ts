@@ -280,10 +280,10 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
         yield* promise(() => page.getByTestId("rewind-ui/next").click());
         yield* settled(
           shape(conversation),
-          (rows) => rows.some((row) => row.includes("sleep 120") && !row.startsWith("user")),
+          (rows) =>
+            rows.some((row) => row.startsWith("steps:")) && rows.at(-1) === "run-end: Interrupted",
           "30 seconds",
         );
-        console.log("ITEM 16 STEPS", (yield* shape(conversation)).join(" | "));
       }).pipe(Effect.scoped),
     300_000,
   );

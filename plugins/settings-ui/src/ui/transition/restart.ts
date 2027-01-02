@@ -53,16 +53,11 @@ export const restartOf = (model: Base): Restarted =>
 // What the restart record says once `next` follows `model`: a restart that was refused, or that pico never left
 // for, has failed, which the other tabs have to hear. One that a tab gave up waiting for while pico was away
 // leaves them to their own poll. Pico being back stays in the record until a tab ends the notice, so that a page
-// that loads while it is shown shows it too; a tab that ends it leaves a restart asked since.
-export const restartAfter = (model: Base, next: Base): Restarted => {
-  if (model.restart === "restarting" && next.restart === "none" && next.outcome._tag === "Refused")
-    return "failed";
-  if (model.restart === "back" && next.restart === "none") {
-    const { restart } = restartRecord.load();
-    return restart === "back" ? "none" : restart;
-  }
-  return restartOf(next);
-};
+// that loads while it is shown shows it too.
+export const restartAfter = (model: Base, next: Base): Restarted =>
+  model.restart === "restarting" && next.restart === "none" && next.outcome._tag === "Refused"
+    ? "failed"
+    : restartOf(next);
 
 const notRestarted = "pico did not restart. Press Restart pico to try again.";
 
@@ -74,7 +69,7 @@ export const restartKept = <M extends Base>(model: M): M => {
     return model.restart === "restarting"
       ? { ...model, restart: "none", sawDown: false, waited: 0, outcome: refused(notRestarted) }
       : model;
-  const began = (restart === "asked" || restart === "gone") && model.restart !== "restarting";
+  const began = (restart === "asked" || restart === "gone") && model.restart === "none";
   const seenGone = model.restart === "restarting" && restart === "gone" && !model.sawDown;
   if (!began && !seenGone) return model;
   return {

@@ -61,7 +61,7 @@ describe("the desktop app's main process with window code in the page", () => {
   };
 
   // Starts the app on the home, lets `meanwhile` change the home, and then has the window ask for its page.
-  const opened = async (home: string, failed?: string, meanwhile?: () => void) => {
+  const opened = async (home: string, failed?: string, meanwhile?: () => void, asks = 1) => {
     const electron = fakeElectron([]);
     await start(electron.parts, {
       argv: [],
@@ -71,6 +71,7 @@ describe("the desktop app's main process with window code in the page", () => {
       platform: "linux",
     });
     meanwhile?.();
+    for (let ask = 1; ask < asks; ask++) await electron.fetch("/index.html");
     const response = await electron.fetch("/index.html");
     return { status: response?.status, text: await response?.text(), events: electron.events };
   };
@@ -98,7 +99,7 @@ describe("the desktop app's main process with window code in the page", () => {
     ]) {
       const home = homeWith(id, changed.main, changed.preload);
       try {
-        expect(await opened(home)).toStrictEqual({
+        expect(await opened(home, undefined, undefined, 2)).toStrictEqual({
           status: 204,
           text: "",
           events: ["ready", "relaunch", "quit"],

@@ -3498,3 +3498,10 @@ file = 'plugins/ui/desktop/src/main/load.ts'
 find = '    writeSync(2, line);'
 replace = '    process.stderr.write(line);'
 catcher = { test = 'plugins/ui/desktop/src/main/loader.large.test.ts', harness = 'vitest-large', title = "runs the copy, and ends well, when the page's window code does not load and nothing reads stderr" }
+
+[[mutant]]
+id = 'desktop main: each ask for the page while the app starts again starts it once more'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '        if (!relaunching) {'
+replace = '        if (true) {'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }

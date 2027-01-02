@@ -40,7 +40,7 @@ export const desktopOf = (dir: string, id: string) => `${dir}/page/${id}/desktop
 const pageOf = async (dir: string, id: string) =>
   Schema.decodeOption(Page)(await readFile(`${dir}/page/${id}/page.json`, "utf8"));
 
-export type Open =
+type Open =
   | {
       readonly _tag: "Page";
       readonly current: typeof Current.Type;

@@ -206,28 +206,28 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "lets 
 
 [[mutant]]
 id = "page roots: props are shown undecoded"
-file = 'plugins/ui/page/src/roots.ts'
+file = 'plugins/ui/page/src/plan-root.ts'
 find = 'return Schema.decodeUnknownEffect(found.value.component.props)(tab.props).pipe('
 replace = 'return Effect.succeed(tab.props).pipe('
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "is the Feature with its props, the Feature named in place of one whose props its schema rejects, or that no plugin provides it" }
 
 [[mutant]]
 id = "page roots: a root keeps its key when a plugin changes"
-file = 'plugins/ui/page/src/roots.ts'
+file = 'plugins/ui/page/src/plan-root.ts'
 find = 'const mounts = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature}`;'
 replace = 'const mounts = `${tab.feature}`;'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps its key while the plugins whose Features it has keep their code, and changes it when any of them changes, comes or goes" }
 
 [[mutant]]
 id = "page roots: a root has only the context of the plugin whose Feature it shows"
-file = 'plugins/ui/page/src/roots.ts'
+file = 'plugins/ui/page/src/plan-root.ts'
 find = 'new Map(chosen.map(([name, { implementation }]) => [`feature/${name}`, implementation])),'
 replace = 'new Map(chosen.filter(([name]) => name === tab.feature).map(([name, { implementation }]) => [`feature/${name}`, implementation])),'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "shows a Feature that shows another plugin's Feature, as every loaded plugin's Features are in each root" }
 
 [[mutant]]
 id = "page roots: a plugin whose Feature the window does not choose remounts every tab"
-file = 'plugins/ui/page/src/roots.ts'
+file = 'plugins/ui/page/src/plan-root.ts'
 find = 'const mounts = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature}`;'
 replace = 'const mounts = `${loadedByName(plugins).map((plugin) => `${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature}`;'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps its element and state while a plugin that provides no Feature, only a Feature outside its name, or a replacement that does not apply comes or goes, and shows afresh when a Feature the window chooses changes" }
@@ -322,7 +322,7 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 
 [[mutant]]
 id = "page roots: a root holds only the first plugin's layer"
-file = 'plugins/ui/page/src/roots.ts'
+file = 'plugins/ui/page/src/plan-root.ts'
 find = 'Effect.forEach(providers, ({ hold }) => hold),'
 replace = 'Effect.forEach(providers.slice(0, 1), ({ hold }) => hold),'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "holds the layer of every plugin whose Feature it has while it shows a Feature" }
@@ -2675,11 +2675,11 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 id = 'page new tab: a request reaches the streams of every id'
 file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
 find = '''
-      const listeners = listening.get(id);
-      listeners?.forEach'''
+      deliver: (id, ticket) => {
+        const listeners = listening.get(id);'''
 replace = '''
-      const listeners = new Set([...listening.values()].flatMap((all) => [...all]));
-      listeners?.forEach'''
+      deliver: (id, ticket) => {
+        const listeners = new Set([...listening.values()].flatMap((all) => [...all]));'''
 catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "gives a request to the streams of its id only, and says whether one got it" }
 
 [[mutant]]
@@ -2692,7 +2692,7 @@ catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', titl
 [[mutant]]
 id = 'page new tab: a request with no listener is kept for the next stream'
 file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
-find = 'return listeners !== undefined && listeners.size > 0;'
+find = 'if (!vacant.has(id)) return false;'
 replace = 'return true;'
 catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "gives a request to the streams of its id only, and says whether one got it" }
 
@@ -2706,7 +2706,7 @@ catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', titl
 [[mutant]]
 id = 'page roots: a component hears no new-tab requests'
 file = 'plugins/ui/page/src/roots.ts'
-find = 'Context.add(NewTabRequests, Context.get(window, NewTabRequests)),'
+find = 'Context.add(NewTabRequests, requests.listen),'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/new-tab-picker.large.test.ts', harness = 'vitest-large', title = "gets one request for the Panel asked, from the + and from Open… in an empty Panel, opens a tab in that Panel and not the one in use, shows a tab that is open already in any Space, and opens in the Panel in use when its Panel is gone" }
 
@@ -2727,50 +2727,24 @@ catcher = { test = 'plugins/ui/page/src/service/shell-openers.test.ts', title = 
 [[mutant]]
 id = 'page new tab: only the first stream of an id gets a request'
 file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
-find = 'listeners?.forEach((listener) => listener(request));'
-replace = '[...(listeners ?? [])].slice(0, 1).forEach((listener) => listener(request));'
+find = 'for (const each of roots) each.deliver(id, ticket);'
+replace = 'for (const each of [...roots].slice(0, 1)) each.deliver(id, ticket);'
 catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "gives a request to the streams of its id only, and says whether one got it" }
 
 [[mutant]]
 id = 'page new tab: a busy stream loses the requests that come while it works'
 file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
-find = 'Queue.unbounded<NewTabRequest>()'
-replace = 'Queue.dropping<NewTabRequest>(1)'
+find = 'Queue.unbounded<Ticket>()'
+replace = 'Queue.dropping<Ticket>(1)'
 catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "keeps every request for a stream that is busy, in the order sent" }
 
 [[mutant]]
 id = 'page new tab: a request nobody listened for is replayed to a later listener'
 file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
-find = '''
-  const listening = new Map<string, Set<(request: NewTabRequest) => void>>();
-  return {
-    send: (id: string, request: NewTabRequest) => {
-      const listeners = listening.get(id);
-      listeners?.forEach((listener) => listener(request));
-      return listeners !== undefined && listeners.size > 0;
-    },
-    listen: (id: string): Stream.Stream<NewTabRequest> =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          const queue = yield* Queue.unbounded<NewTabRequest>();
-'''
+find = 'if (!vacant.has(id)) return false;'
 replace = '''
-  const missed = new Map<string, NewTabRequest>();
-  const listening = new Map<string, Set<(request: NewTabRequest) => void>>();
-  return {
-    send: (id: string, request: NewTabRequest) => {
-      const listeners = listening.get(id);
-      if (listeners === undefined) missed.set(id, request);
-      listeners?.forEach((listener) => listener(request));
-      return listeners !== undefined && listeners.size > 0;
-    },
-    listen: (id: string): Stream.Stream<NewTabRequest> =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          const queue = yield* Queue.unbounded<NewTabRequest>();
-          const old = missed.get(id);
-          if (old !== undefined) Queue.offerUnsafe(queue, old);
-'''
+park(id, ticket);
+      return false;'''
 catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "no longer counts a stream that ended, and does not replay a request to a later one" }
 
 [[mutant]]
@@ -3537,15 +3511,15 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', ti
 [[mutant]]
 id = "page roots: a tab that follows its draft is built again"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'if (following && plan._tag === "Show" && entry.root?.mounts === plan.mounts) {'
-replace = 'if (false) {'
+find = 'change === "follow" &&'
+replace = 'false &&'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "builds its root again for other props with show, and keeps its root for them with follow, also through a later showPlugins" }
 
 [[mutant]]
 id = "page roots: a tab that follows its draft keeps a root that shows a problem"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'entry.root?.mounts === plan.mounts'
-replace = 'entry.root !== undefined'
+find = '(root.mounts === plan.mounts || (entry.settling && root.feature === plan.feature))'
+replace = 'true'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "shows the props a tab follows to when its root is not mounted yet, or shows why it cannot" }
 
 [[mutant]]
@@ -3576,8 +3550,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 
 [[mutant]]
 id = "page roots: a tab that another session replaces keeps the root of the first"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'show: (id: string, tab: Tab) => showTab(id, tab, false),'
-replace = 'show: (id: string, tab: Tab) => showTab(id, tab, true),'
+find = 'show: (id: string, tab: Tab) => showTab(id, tab, "tab"),'
+replace = 'show: (id: string, tab: Tab) => showTab(id, tab, "follow"),'
 catcher = { test = 'plugins/ui/desktop/src/unread-marks.large.test.ts', harness = 'vitest-large', title = "clears the news of an older session clicked after a newer one, when it replaces the newer one in the same tab" }
 
 [[mutant]]
@@ -3753,7 +3727,7 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 [[mutant]]
 id = 'page roots: a root keeps its place under no content'
 file = 'plugins/ui/page/src/roots.ts'
-find = 'const content = { current: identityOf(entry.tab) };'
+find = 'const content = { current: identityOf(tab) };'
 replace = 'const content = { current: "" };'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps a place for each file that a tab shows, and for a tab moved to a new Space" }
 
@@ -3777,7 +3751,7 @@ catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vites
 [[mutant]]
 id = "page roots: a followed root keeps its place under the old content"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'entry.root.content.current = identityOf(entry.tab);'
+find = 'root.content.current = identityOf(entry.tab);'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own" }
 
@@ -3801,3 +3775,128 @@ file = 'plugins/ui/page/src/service/front-end.ts'
 find = 'DraftStore.layer(keyPrefix)'
 replace = 'DraftStore.layer("")'
 catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "keeps the drafts and the sessions of each key prefix apart on one device database, as a phone with several picos does" }
+
+[[mutant]]
+id = "page roots: a root with a dialog open is taken out when a plugin joins"
+file = 'plugins/ui/page/src/roots.ts'
+find = '''            if (holdsDialog(entry)) return "waiting";'''
+replace = ''''''
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "stays while a plugin that replaces a Feature joins, and shows the replacement once the dialog has closed" }
+
+[[mutant]]
+id = "page roots: a root with a dialog open waits also when a plugin it holds leaves"
+file = 'plugins/ui/page/src/roots.ts'
+find = '''        [...root.providers].every((each) => plan.providers.has(each)) &&'''
+replace = '''        true &&'''
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "is taken out at once when a plugin it holds changes its code" }
+
+[[mutant]]
+id = "page roots: a root is taken out while a request it was given is not shown yet"
+file = 'plugins/ui/page/src/roots.ts'
+find = '''            if (root.requests.busy()) return "again";'''
+replace = ''''''
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "shows a request it was given just before a list that adds a plugin, and is taken out once that dialog has closed" }
+
+[[mutant]]
+id = "page roots: a root that goes hands no request on"
+file = 'plugins/ui/page/src/roots.ts'
+find = '''      root.requests.retire();'''
+replace = ''''''
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "gives a request that comes while it is swapped to the new root's listener, once" }
+
+[[mutant]]
+id = "page roots: a dialog taken out of the document leaves its root waiting"
+file = 'plugins/ui/page/src/roots.ts'
+find = '''        childList: true,
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "is taken out once its dialog is removed from the document" }
+
+[[mutant]]
+id = "page new tab: a request parked for a root that went never reaches the next one"
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = '                  if (each === id) {'
+replace = '                  if (each === "") {'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "keeps a request for an id whose root was retired for the next root's stream, and runs its fallback once if none comes" }
+
+[[mutant]]
+id = "page new tab: a parked request that no stream takes is dropped"
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'if (parked.delete(ticket)) ticket.fallback();'
+replace = 'parked.delete(ticket);'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "keeps a request for an id whose root was retired for the next root's stream, and runs its fallback once if none comes" }
+
+[[mutant]]
+id = "page new tab: a root is idle while a request is in the hands of its stream"
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = '''[...set].some((each) => !each.waiting || Queue.sizeUnsafe(each.queue) > 0),'''
+replace = '''[...set].some((each) => Queue.sizeUnsafe(each.queue) > 0),'''
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "is busy from a request given to a stream until the stream comes back for the next one" }
+
+[[mutant]]
+id = "page roots: a root is taken out before the browser has shown the request it was given"
+file = 'plugins/ui/page/src/roots.ts'
+find = '''        yield* nextTask;
+        const root = entry.root;'''
+replace = '''        const root = entry.root;'''
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "shows a request it was given just before a list that adds a plugin, and is taken out once that dialog has closed" }
+
+[[mutant]]
+id = "page roots: a second plugin that replaces a Feature takes out the root that its first one left out"
+file = 'plugins/ui/page/src/plan-root.ts'
+find = 'providers: new Set(loaded),'
+replace = 'providers: new Set(providers.map(({ plugin, id }) => `${plugin} ${id}`)),'
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "stays while a second plugin that replaces the same Feature joins" }
+
+[[mutant]]
+id = "page roots: a root with a dialog open waits also for another tab"
+file = 'plugins/ui/page/src/roots.ts'
+find = 'change === "plugins" &&'
+replace = 'change !== "follow" &&'
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "is replaced at once when its tab shows another Feature" }
+
+[[mutant]]
+id = "page roots: a followed root that waits for its dialog is built again"
+file = 'plugins/ui/page/src/roots.ts'
+find = '(root.mounts === plan.mounts || (entry.settling && root.feature === plan.feature))'
+replace = 'root.mounts === plan.mounts'
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "takes the new props of a followed tab while it waits for its dialog to close" }
+
+[[mutant]]
+id = "page new tab: a retired root drops the requests it had not read"
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'if (ticket.roots === 0) park(id, ticket);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "parks a request nobody else holds when its root is taken out before it read it" }
+
+[[mutant]]
+id = "page new tab: a retired root parks a request that another root holds too"
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'if (ticket.roots === 0) park(id, ticket);'
+replace = 'park(id, ticket);'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "gives the next root the requests a retired root had not read, and none that another root holds" }
+
+[[mutant]]
+id = "page new tab: a parked request waits less than a second"
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = '''        Effect.sleep(parkedFor),
+        Effect.sync(() => {
+          if (parked.delete'''
+replace = '''        Effect.sleep("500 millis"),
+        Effect.sync(() => {
+          if (parked.delete'''
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "waits a full second for each parked request, whatever retired before it" }
+
+[[mutant]]
+id = "page new tab: an earlier retirement ends the wait of a later one"
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'if (each === token) vacant.delete(id);'
+replace = 'vacant.delete(id);'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "waits a full second for each parked request, whatever retired before it" }
+
+[[mutant]]
+id = "page roots: showing the same tab again takes out a root that waits for its dialog"
+file = 'plugins/ui/page/src/roots.ts'
+find = 'same && change === "tab" ? "plugins" : change'
+replace = 'change'
+catcher = { test = 'plugins/ui/page/src/roots-dialog.test.ts', title = "stays when the same tab is shown again after a list that adds a plugin" }

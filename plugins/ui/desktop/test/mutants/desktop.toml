@@ -1574,15 +1574,6 @@ replace = 'panel: tabs(spaces.filter(({ id }) => id === current)),'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "puts a tab asked for from an open tab beside that tab's Panel, which a request with no tab to start from does not" }
 
 [[mutant]]
-id = "desktop bar: the end of the top bar is drawn again for a list with the same Features"
-file = 'plugins/ui/desktop/src/page/layout/bar.ts'
-find = '''        if (features.length === ids.size && features.every((feature) => ids.has(idOf(feature))))
-          return;
-'''
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "shows each Feature a loaded plugin lists in its bar, with no props, and takes it away when the plugin leaves" }
-
-[[mutant]]
 id = "desktop open: a request does not start from the tab it names"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
 find = 'return from === undefined ? null : (open.find((tab) => tab.identity === from)?.id ?? null);'
@@ -2702,16 +2693,16 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop new tab: the menu never shows when nobody listens'
 file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
-find = 'if (named === null || !send(named, request)) menu();'
-replace = 'if (named !== null) send(named, request);'
+find = 'if (named === null || !send(named, request, menu)) menu();'
+replace = 'if (named !== null) send(named, request, menu);'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "shows the menu while the hook names nothing, or an id that no component listens for" }
 
 [[mutant]]
 id = 'desktop new tab: the menu shows although a component took the request'
 file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
-find = 'if (named === null || !send(named, request)) menu();'
+find = 'if (named === null || !send(named, request, menu)) menu();'
 replace = '''
-if (named !== null) send(named, request);
+if (named !== null) send(named, request, menu);
       menu();'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the request once to the listener, with no menu and no tab" }
 
@@ -3642,3 +3633,10 @@ file = 'plugins/ui/desktop/src/main/start.ts'
 find = '''            if (!view.isDestroyed()) view.close({ waitForBeforeUnload: true });'''
 replace = '''            view.once("destroyed", () => {}), view.close({ waitForBeforeUnload: true });'''
 catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "stays open while a beforeunload handler cancels, asks again at each close, and closes once the handler lets go" }
+
+[[mutant]]
+id = "desktop bar: the end of the top bar takes out every element for a changed bar"
+file = 'plugins/ui/desktop/src/page/layout/bar.ts'
+find = '''          if (each.parentNode !== end || each.nextElementSibling !== next)'''
+replace = '''          if (true)'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "takes no element out of the bar that stays, when another joins or leaves" }

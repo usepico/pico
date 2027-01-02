@@ -7,7 +7,7 @@ import { panelId } from "../open.ts";
 import { groupIdOf, type Space } from "../space.ts";
 
 export const makeNewTab = (
-  send: (id: string, request: NewTabRequest) => boolean,
+  send: (id: string, request: NewTabRequest, fallback: () => void) => boolean,
   tabsOf: (panel: PanelId) => ReadonlyArray<ShownTab>,
 ) => {
   let named: string | null = null;
@@ -23,7 +23,7 @@ export const makeNewTab = (
     ask: (space: Space, group: DockviewGroupPanel, menu: () => void) => {
       const panel = panelId(space.id, groupIdOf(group));
       const request = { panel, tabs: tabsOf(panel) };
-      if (named === null || !send(named, request)) menu();
+      if (named === null || !send(named, request, menu)) menu();
     },
   };
 };

@@ -9,6 +9,7 @@ import { Layout } from "@usepico/ui/client";
 import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
 import {
   Greeting,
+  Letter,
   deviceStore,
   entriesIn,
   hello,
@@ -550,5 +551,43 @@ describe("the end of the top bar", () => {
         yield* Queue.offer(lists, plugins);
         yield* settled(() => inBar() === "");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("takes no element out of the bar that stays, when another joins or leaves", () =>
+    Effect.gen(function* () {
+      const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+      const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+      const withBar = (features: ReadonlyArray<typeof Greeting | typeof Letter>) =>
+        plugins.map((plugin) =>
+          plugin._tag === "Loaded" && plugin.plugin === "acme/greet"
+            ? { ...plugin, bar: features }
+            : plugin,
+        );
+      const end = () => container.querySelector(".pico-bar-end") as HTMLElement;
+      yield* Queue.offer(lists, withBar([Greeting]));
+      yield* settled(() => end()?.children.length === 1);
+      const greeting = end().children[0];
+      const removed: Array<Node> = [];
+      new MutationObserver((records) => {
+        for (const record of records) removed.push(...record.removedNodes);
+      }).observe(end(), { childList: true });
+      // A node that is put where it is takes a modal dialog in it out of the document in a browser.
+      const moved: Array<Node> = [];
+      const insert = end().insertBefore.bind(end());
+      end().insertBefore = <T extends Node>(node: T, before: Node | null) => {
+        moved.push(node);
+        return insert(node, before);
+      };
+
+      yield* Queue.offer(lists, withBar([Letter, Greeting]));
+      yield* settled(() => end().children.length === 2);
+      expect([
+        end().children[1] === greeting,
+        removed.includes(greeting as Node),
+        moved.includes(greeting as Node),
+      ]).toStrictEqual([true, false, false]);
+      yield* Queue.offer(lists, withBar([Letter]));
+      yield* settled(() => end().children.length === 1 && end().children[0] !== greeting);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

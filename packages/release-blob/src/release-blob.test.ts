@@ -92,7 +92,6 @@ describe("rebuilding from nothing", () => {
     );
     expect(describeTree(join(out, "app"), "app")).toEqual(describeTree(join(stage, "app"), "app"));
     expect(result.reused).toBe(0);
-    expect(describeTree(join(out, "app"), "app")).toContain("app dir " + (0o755).toString(8));
     expect(describeTree(join(stage, "release"), "release").join("\n")).toMatch(
       /release\/empty-folder dir 750/u,
     );

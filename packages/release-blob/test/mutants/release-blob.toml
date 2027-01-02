@@ -201,3 +201,31 @@ find = '''          entries.push(scanned);
 replace = '''          if (scanned.type === "link") entries.push(scanned);
           continue;'''
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "gives every folder of the stage back with its paths, bytes, modes and links" }
+
+[[mutant]]
+id = "release-blob: a link to a folder is made as a link to a file"
+file = 'packages/release-blob/src/tree.ts'
+find = 'statSync(absolute, { throwIfNoEntry: false })?.isDirectory() ?? false'
+replace = 'false'
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "gives every folder of the stage back with its paths, bytes, modes and links" }
+
+[[mutant]]
+id = "release-blob: a folder keeps the mode of the umask in the index"
+file = 'packages/release-blob/src/tree.ts'
+find = 'const mode = stat.mode & 0o777;'
+replace = 'const mode = 0o755;'
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "gives every folder of the stage back with its paths, bytes, modes and links" }
+
+[[mutant]]
+id = "release-blob: an index is not compressed"
+file = 'packages/release-blob/src/compression.ts'
+find = 'gzipSync(bytes, { level: 9 })'
+replace = 'bytes'
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "gives every folder of the stage back with its paths, bytes, modes and links" }
+
+[[mutant]]
+id = "release-blob: an error does not name its file"
+file = 'packages/release-blob/src/error.ts'
+find = 'this.file = file;'
+replace = 'this.file = "";'
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "names the file whose bytes in the blob changed, and leaves no folder" }

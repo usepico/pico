@@ -41,3 +41,10 @@ file = 'scripts/release-blob.ts'
 find = 'roots: ["bin", "release", "app"]'
 replace = 'roots: ["release"]'
 catcher = { test = 'scripts/release-blob.test.ts', title = "writes one blob and one index beside the archive, named for the version and the target, that rebuild bin, release and app" }
+
+[[mutant]]
+id = "release blob: a difference from the archive is not reported"
+file = 'scripts/release/verify-blob.ts'
+find = 'found.length > 0'
+replace = 'false'
+catcher = { test = 'scripts/release/verify-blob.test.ts', title = "fails and names the entry when a file of the archive differs from the blob's" }

@@ -887,3 +887,10 @@ file = 'scripts/imports/layers.ts'
 find = 'highlight: { dir: "packages/highlight", imports: [] }'
 replace = 'highlight: { dir: "packages/highlight", imports: ["kernel-api"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails highlight importing' }
+
+[[mutant]]
+id = 'layer table: release-blob imports kernel-api'
+file = 'scripts/imports/layers.ts'
+find = '"release-blob": { dir: "packages/release-blob", imports: [] }'
+replace = '"release-blob": { dir: "packages/release-blob", imports: ["kernel-api"] }'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails release-blob importing @usepico/kernel-api' }

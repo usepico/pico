@@ -1,7 +1,13 @@
-import { rm } from "node:fs/promises";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { entries, exists, fileText, finished, writeFile } from "../../test/runtime-process.ts";
+import {
+  entries,
+  exists,
+  fileText,
+  finished,
+  removed,
+  writeFile,
+} from "../../test/runtime-process.ts";
 import { platform, publish, writeStage } from "../../test/update-release.ts";
 import { index, lines, newFiles, pointer, version, world } from "../../test/update-world.ts";
 
@@ -336,9 +342,7 @@ describe("usepico update, the swap", () => {
             expect(w.status()).toMatchObject({ running: "dev" });
           }
 
-          yield* Effect.promise(() =>
-            rm(`${w.home}/bin/usepico`, { recursive: true, force: true }),
-          );
+          yield* removed(`${w.home}/bin/usepico`, true);
           const working = `#!/bin/sh\nexec "${w.binaries.launcher}" "$@"\n`;
           republished(w, newFiles({ "bin/pico-launcher": working }));
           const again = yield* run(["update"]);

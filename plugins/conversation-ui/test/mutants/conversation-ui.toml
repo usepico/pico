@@ -988,10 +988,10 @@ replace = '        $.evolve({ end: NewWorkspaceEvent.Closed() }),'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made once however often the user presses Create, and the form with what was typed stays until pico answers, whatever the keys and however many workspaces come meanwhile' }
 
 [[mutant]]
-id = 'conversation-ui: the form opens while the menu still has the keys'
+id = 'conversation-ui: a key after New workspace… opens the menu again'
 file = 'plugins/conversation-ui/src/ui/new-page/new-page.ts'
-find = 'return $.evolve({ menu: "asking" });'
-replace = 'return $.evolve({ menu: "closed" }).emit(ChoiceEvent.AskedForNew());'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.evolve({ menu: "open" }),'
+replace = '$.evolve({ menu: "open" }),'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'takes keys that come faster than the menu closes: Escape gives up with the focus back on the button of the menu, and no other key reaches the menu again or the message field' }
 
 [[mutant]]

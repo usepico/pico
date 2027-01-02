@@ -3509,3 +3509,31 @@ file = 'plugins/ui/desktop/src/page/layout/space.ts'
 find = '''holder.dataset["space"] = id;'''
 replace = '''holder.dataset["space"] = "other";'''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
+
+[[mutant]]
+id = 'desktop test: a plugin the list leaves out is not turned off'
+file = 'plugins/ui/desktop/test/pico.ts'
+find = '''[...all.values()]'''
+replace = '''[...all.values()].filter((name) => kept.includes(name))'''
+catcher = { test = 'plugins/ui/desktop/src/plugin-list.large.test.ts', harness = 'vitest-large', title = "runs the listed plugins and reports every other first-party plugin off, and the daemon's own one on" }
+
+[[mutant]]
+id = 'desktop test: a listed plugin that is off by default is not turned on'
+file = 'plugins/ui/desktop/test/pico.ts'
+find = '''[...all.values()]'''
+replace = '''[...all.values()].filter((name) => !kept.includes(name))'''
+catcher = { test = 'plugins/ui/desktop/src/plugin-list.large.test.ts', harness = 'vitest-large', title = "turns on a listed plugin that is off by default, and reports it on" }
+
+[[mutant]]
+id = 'desktop test: a name that is not a first-party plugin is accepted'
+file = 'plugins/ui/desktop/test/pico.ts'
+find = '''if (unknown.length > 0)'''
+replace = '''if (unknown.length < 0)'''
+catcher = { test = 'plugins/ui/desktop/src/plugin-list.large.test.ts', harness = 'vitest-large', title = "fails at start naming a name that is not a first-party plugin" }
+
+[[mutant]]
+id = 'desktop test: the start of a home ignores its list'
+file = 'plugins/ui/desktop/test/pico.ts'
+find = '''offListed(stdout, yield* listedIn(home.home))'''
+replace = '''offListed(stdout, [])'''
+catcher = { test = 'plugins/ui/desktop/src/plugin-list.large.test.ts', harness = 'vitest-large', title = "fails at start with the name of the plugin and the reason when a listed plugin needs one the list leaves out" }

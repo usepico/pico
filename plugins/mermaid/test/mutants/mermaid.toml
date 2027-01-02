@@ -249,8 +249,8 @@ catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stores the rep
 [[mutant]]
 id = 'mermaid: a blank last line of the answer is dropped'
 file = 'plugins/mermaid/src/reply.ts'
-find = '''Option.getOrUndefined(codeOf(code.data))?.text;'''
-replace = '''Option.getOrUndefined(codeOf(code.data))?.text.replace(/\n+$/u, "");'''
+find = '''if (diagram !== undefined) return diagram;'''
+replace = '''if (diagram !== undefined) return diagram.replace(/\n+$/u, "");'''
 catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with a fence whose last line is blank, which the answer keeps is read by markdown-ui as the same blocks around the fence' }
 
 [[mutant]]

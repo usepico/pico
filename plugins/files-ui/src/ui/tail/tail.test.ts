@@ -126,8 +126,14 @@ describe("a part of a file", () => {
   it("does not move its start while it is not followed", () => {
     const line = `${"x".repeat(118)}\n`;
     const file = encode(line.repeat(Math.ceil((partLimit + 200_000) / line.length)));
-    const part = arrive(null, { path: "/a", offset: 0, data: file, hash, joined: false }, false);
+    let part = arrive(
+      null,
+      { path: "/a", offset: 0, data: file.subarray(0, textLimit), hash, joined: false },
+      false,
+    );
+    part = arrive(part, { path: "/a", offset: 0, data: file, hash, joined: true }, false);
     expect(part.start).toBe(0);
+    expect(part.end).toBe(file.length);
   });
 
   it("starts again, with the count of the earlier anchor to go on from, when what arrived was not joined", () => {

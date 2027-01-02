@@ -20,25 +20,27 @@ const plain = (bytes: Uint8Array, before: number) =>
   bytes.slice(0, before).filter((b) => b === 10).length;
 
 describe("count", () => {
-  it.live("counts the line breaks before a place, and says the bytes there are the ones held", () =>
-    withFilesUi(({ dir }) =>
-      Effect.gen(function* () {
-        const bytes = encode("one\ntwo\r\nthree\n\nfive");
-        const path = `${dir}/c.log`;
-        yield* Effect.promise(() => writeFile(path, bytes));
-        const before = 9;
-        expect(
-          yield* Actions.call(count, { path, before, part: held(bytes.slice(before)) }),
-        ).toStrictEqual({ from: 0, breaks: 2 });
-        expect(yield* Actions.call(count, { path, before: 0, part: held(bytes) })).toStrictEqual({
-          from: 0,
-          breaks: 0,
-        });
-      }),
-    ),
+  it.effect(
+    "counts the line breaks before a place, and says the bytes there are the ones held",
+    () =>
+      withFilesUi(({ dir }) =>
+        Effect.gen(function* () {
+          const bytes = encode("one\ntwo\r\nthree\n\nfive");
+          const path = `${dir}/c.log`;
+          yield* Effect.promise(() => writeFile(path, bytes));
+          const before = 9;
+          expect(
+            yield* Actions.call(count, { path, before, part: held(bytes.slice(before)) }),
+          ).toStrictEqual({ from: 0, breaks: 2 });
+          expect(yield* Actions.call(count, { path, before: 0, part: held(bytes) })).toStrictEqual({
+            from: 0,
+            breaks: 0,
+          });
+        }),
+      ),
   );
 
-  it.live("says changed when the bytes at the place are others, shorter or gone", () =>
+  it.effect("says changed when the bytes at the place are others, shorter or gone", () =>
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
         const bytes = encode("one\ntwo\nthree\n");
@@ -57,7 +59,7 @@ describe("count", () => {
     ),
   );
 
-  it.live("counts only what follows an earlier place whose bytes are still there", () =>
+  it.effect("counts only what follows an earlier place whose bytes are still there", () =>
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
         const bytes = encode("a\nb\nc\nd\ne\nf\n");
@@ -79,7 +81,7 @@ describe("count", () => {
     ),
   );
 
-  it.live("counts past the end of the bytes an earlier place held, in a gap", () =>
+  it.effect("counts past the end of the bytes an earlier place held, in a gap", () =>
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
         const bytes = encode("a\nb\nc\nd\ne\nf\ng\n");
@@ -123,7 +125,7 @@ describe("count", () => {
     property({ runs: 40, dailyRuns: 400, size: 40 }),
   );
 
-  it.live("stops counting once its caller went away", () =>
+  it.effect("stops counting once its caller went away", () =>
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
         const path = `${dir}/big.bin`;

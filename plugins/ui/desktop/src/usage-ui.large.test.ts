@@ -22,12 +22,13 @@ import {
 } from "../test/layout-window.ts";
 import { betweenPico } from "../test/new-session.ts";
 import { footerId, footerUnder, rowOfText } from "../test/reply-footer-entries.ts";
+import { usagePlugins } from "../test/plugin-lists.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { entries, many, reply, type Step, text, tokens } from "../test/usage-entries.ts";
 
 const openedWith = (entries: ReadonlyArray<Step>, count: number) =>
   Effect.gen(function* () {
-    const picoHome = yield* picoHomeWith();
+    const picoHome = yield* picoHomeWith("", usagePlugins);
     const { dir, home, release, env } = picoHome;
     const daemon = yield* startDaemon({ home, release, env });
     const script = yield* scriptOn(home);

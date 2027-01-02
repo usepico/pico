@@ -31,6 +31,7 @@ import {
   spaces,
   textIn,
 } from "../test/layout-window.ts";
+import { historyPlugins } from "../test/plugin-lists.ts";
 import { addSessions, boxOf, launchWithBox, rowsOf, newSessionId } from "../test/palette-home.ts";
 
 const launched = (home: string, userData: string) =>
@@ -103,7 +104,7 @@ const here = (window: Window, session: string, words: string) =>
     "30 seconds",
   );
 
-layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, Harbor.layerWith(historyPlugins)), {
   excludeTestServices: true,
   timeout: "5 minutes",
 })("the messages group of the desktop window's search box", (it) => {

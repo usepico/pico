@@ -21,7 +21,7 @@ pico-daemon ready
 - When a `pico/kernel/start-check` handler leaves a problem, or `pico.toml` cannot be accepted, the daemon writes it to `state/start-refused.json` and exits 79.
 - Unless a version is staged or on trial, the launcher then starts `usepico daemon --restricted`. It reads no `pico.toml`, runs a fixed set of pico's own plugins and no user plugin, and tells why.
 - The same exit 79 comes when `@usepico/profiles` is on and fails to start, as [pico.toml](../host/docs/pico-toml.md) says. A restricted start refused again ends the launcher with 79.
-- The `pico/daemon` plugin restarts pico, turns plugins on and off in `pico.toml`, and serves the phone app its page file by file. `src/api.ts` describes each action.
+- The `pico/daemon` plugin restarts pico, turns plugins on and off in `pico.toml`, and serves a client the page for its shell, the phone's or the desktop's, file by file, without the desktop window's own code. `src/api.ts` describes each action.
 
 ## Watch out
 

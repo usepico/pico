@@ -125,6 +125,7 @@ export const boot = (
       probe,
       offer: desk.run(Actions.call(DevicesApi.actions.offer, {})),
       link: desk.run(Effect.map(Actions.call(DevicesApi.actions.offer, {}), ({ link }) => link)),
+      host: desk.run(Actions.call(DevicesApi.actions.host, {})),
       devices: desk.run(Actions.call(DevicesApi.actions.devices, {})),
       watch: Effect.flatMap(Effect.scope, (scope) =>
         desk.run(Actions.subscribe(DevicesApi.actions.watch, {}).pipe(Scope.provide(scope))),

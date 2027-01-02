@@ -1,11 +1,13 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
-import { Started } from "@usepico/page-build/page";
-import { PhonePage } from "@usepico/page-build/phone-page";
+import { Started, shellNames } from "@usepico/page-build/page";
+import { ShellPage } from "@usepico/page-build/shell-page";
 
 // As long as pico-launcher gives a start to become ready.
 const startTimeout = Duration.seconds(90);
+
+const Shell = Schema.Literals(shellNames);
 
 export const Restarting = Schema.TaggedStruct("Restarting", {});
 
@@ -53,14 +55,19 @@ export const DaemonApi = Plugin.api("pico/daemon", {
     }),
     page: Action.define({
       description:
-        "Answers the page the phone app shows for the page this start built, the one pico/daemon/plugins names: its id and each file of its phone shell with the sha256 and size of its bytes. The app fetches the files with pico/daemon/page-file and uses a file only when both match. Like pico/daemon/plugins, a call waits until the start is ready, so a plugin's setup must not call it.",
-      output: PhonePage,
+        'Answers the page this start built, the one pico/daemon/plugins names: its id, and each file of the shell you name with the sha256 and size of its bytes. shell is "phone" when left out; "desktop" is what the desktop app shows. The desktop\'s list leaves out the window\'s own program, which no client is given. Fetch the files with pico/daemon/page-file and use a file only when both sha256 and size match. Like pico/daemon/plugins, a call waits until the start is ready, so a plugin\'s setup must not call it.',
+      input: Schema.Struct({ shell: Schema.optionalKey(Shell) }),
+      output: ShellPage,
       timeout: startTimeout,
     }),
     "page-file": Action.define({
       description:
-        "Answers the bytes, in base64, of one file of the phone shell of a page, by the id and path pico/daemon/page lists. Answers Refused instead of failing when this home has no page with that id, as after pico built another and removed it, or when the page lists no file at that path; the caller then asks pico/daemon/page again. Only the current page and the one before it are kept.",
-      input: Schema.Struct({ id: Schema.String, path: Schema.String }),
+        "Answers the bytes, in base64, of one file of a page's shell, by the id, shell and path pico/daemon/page lists; shell is \"phone\" when left out. Answers Refused instead of failing when this home has no page with that id, as after pico built another and removed it, or when the shell's list has no file at that path, as for a path outside the page or one of the window's own program files; the caller then asks pico/daemon/page again. Only the current page and the one before it are kept.",
+      input: Schema.Struct({
+        id: Schema.String,
+        path: Schema.String,
+        shell: Schema.optionalKey(Shell),
+      }),
       output: Schema.Union([
         Schema.TaggedStruct("File", { base64: Schema.String }),
         Schema.TaggedStruct("Refused", {

@@ -25,6 +25,11 @@ export const Device = Schema.Struct({
 });
 export type Device = typeof Device.Type;
 
+// The same schema as HostId in @usepico/device-channel, which an api entry may not import; the type is the same.
+export const HostId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).pipe(
+  Schema.brand("HostId"),
+);
+
 export const DevicesApi = Plugin.api("pico/devices", {
   actions: {
     offer: Action.define({
@@ -36,6 +41,12 @@ export const DevicesApi = Plugin.api("pico/devices", {
         expiresAt: Millis,
         hostName: Schema.String,
       }),
+    }),
+    host: Action.define({
+      description:
+        "Answer who this pico is: hostId, which stays the same for this pico home however it is reached, and hostName, the name a device shows for it. Use it to tell whether two routes lead to the same pico; offer answers the same hostName, but makes a link and fails without a route. Makes no link and voids none, works whether or not a transport is on, and waits up to 10 seconds for the computer's name.",
+      timeout: Duration.seconds(10),
+      output: Schema.Struct({ hostId: HostId, hostName: Schema.String }),
     }),
     devices: Action.define({
       description: "List the paired devices, in the order they paired.",

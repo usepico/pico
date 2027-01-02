@@ -5,12 +5,28 @@ import type { Locator, Page } from "playwright";
 import { vi } from "vitest";
 import { drawn, quarters } from "@usepico/images/testing";
 import { BuiltApp, type Window } from "../test/electron.ts";
-import { enabled, opened, pause, s1, s2, s3, sendName, typeMessage } from "../test/composer-row.ts";
+import {
+  enabled,
+  opened as openedWith,
+  pause,
+  s1,
+  s2,
+  s3,
+  sendName,
+  typeMessage,
+} from "../test/composer-row.ts";
+import { composerRowPlugins } from "../test/plugin-lists.ts";
 import { pickSidebar, promise, settled, sidebar, sidebarToggle } from "../test/layout-window.ts";
 import { openerOf } from "../test/session-tree.ts";
 import { FirstParty, filling, holding, type scriptOn } from "../test/pico.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
+
+const opened = (
+  toml: string,
+  storage: Readonly<Record<string, string>> = {},
+  sessions: ReadonlyArray<string> = [s1],
+) => openedWith(toml, storage, sessions, {}, composerRowPlugins);
 
 // Presses a view the way the user of this input does: a mouse click, a Tab to its selector and a key, or a touch.
 const actor = (page: Page, mode: "mouse" | "keyboard" | "touch") =>

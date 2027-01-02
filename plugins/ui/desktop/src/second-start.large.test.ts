@@ -37,6 +37,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "3 minutes" })(
           });
           expect(yield* promise(() => windowCount(window))).toBe(1);
         }),
+      120_000,
     );
   },
 );

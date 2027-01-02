@@ -90,7 +90,7 @@ const now = () => Date.now();
 export const keepRestart = (restart: Restarted): void =>
   restartRecord.keep({ restart, at: restart === "back" ? now() : 0 });
 
-// The restart the record holds, where a "back" that is older than a page's start is no restart at all.
+// The restart the record holds, where a "back" older than that counts as no restart.
 export const recordedRestart = (): Restarted => {
   const { restart, at } = restartRecord.load();
   return restart === "back" && now() - at > backShownFor ? "none" : restart;

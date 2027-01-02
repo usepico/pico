@@ -493,5 +493,5 @@ export const leaveUnsaved = ({
     keep("settings", { drafts, count: Object.keys(drafts).length });
   if (Object.keys(chosen).length > 0)
     keep("plugins", { chosen, count: Object.keys(chosen).length });
-  if (restart !== "none") keep("restart", { restart });
+  if (restart !== "none") keep("restart", { restart, at: 0 });
 };

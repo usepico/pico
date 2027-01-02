@@ -9,6 +9,14 @@ import { BuiltApp, envWith, openApp, quit, shownOnLinux, type Window } from "../
 import { pickSidebar, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, holding, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { pointerAway, treeOf } from "../test/session-menus.ts";
+import {
+  groupDrawn,
+  openerOf,
+  openersIn,
+  openerTestId,
+  rowOf as rowInTree,
+  rowsIn,
+} from "../test/session-tree.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const [a, b] = ["01KDVDNA006WS0A7AS7VS1T4A1", "01KDVDNA006WS0A7AS7VS1T4A2"] as const;
@@ -45,7 +53,7 @@ const openWindow = (home: string) =>
     });
     yield* shownOnLinux(window);
     yield* pickSidebar(window, "Sessions");
-    yield* promise(() => treeOf(window).locator("section").first().waitFor());
+    yield* groupDrawn(window);
     yield* pointerAway(window, treeOf(window));
     return window;
   });
@@ -53,20 +61,20 @@ const openWindow = (home: string) =>
 // The sessions of the tree top to bottom, each with the text of its slot.
 const listOf = (window: Window) =>
   promise(() =>
-    treeOf(window)
-      .locator("li:has(button[data-session])")
-      .evaluateAll((items) =>
+    rowsIn(treeOf(window)).evaluateAll(
+      (items, ids) =>
         items.map((item) => ({
-          id: item.querySelector("button[data-session]")?.getAttribute("data-session") ?? "",
-          slot: item.querySelector("[data-own] > span:last-child > span")?.textContent ?? "",
+          id:
+            item.querySelector(`[data-testid="${ids.opener}"]`)?.getAttribute("data-session") ?? "",
+          slot: item.querySelector(`[data-testid="${ids.slot}"]`)?.textContent ?? "",
         })),
-      ),
+      { opener: openerTestId, slot: "workspaces-ui/own-row-slot" },
+    ),
   );
 
 const order = (window: Window) => Effect.map(listOf(window), (rows) => rows.map(({ id }) => id));
 
-const rowOf = (window: Window, session: string) =>
-  treeOf(window).locator(`li:has(button[data-session="${session}"])`);
+const rowOf = (window: Window, session: string) => rowInTree(treeOf(window), session);
 
 const Entries = Schema.Struct({ entries: Schema.Array(Schema.Struct({ kind: Schema.String })) });
 
@@ -93,9 +101,9 @@ const runsEnded = (
 // The height of each row's button, which is 0 for a row the window has not laid out.
 const heights = (window: Window) =>
   promise(() =>
-    treeOf(window)
-      .locator("li > div > button[data-session]")
-      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height)),
+    openersIn(treeOf(window)).evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect().height),
+    ),
   );
 
 const orderIs = (window: Window, expected: ReadonlyArray<string>) =>
@@ -149,12 +157,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // The user's message moves a while its run is open, and the end of that run does not move it again.
         yield* send(a, holding("long"));
         yield* promise(() =>
-          page.locator(`[title$="${a}"] > button[data-mark="running"]`).waitFor(),
+          openerOf(treeOf(window), a).and(page.locator('[data-mark="running"]')).waitFor(),
         );
         yield* orderIs(window, [a, b]);
         yield* script("pico/loop/interrupt", { session: a });
         yield* promise(() =>
-          page.locator(`[title$="${a}"] > button:not([data-mark])`).waitFor({ timeout: 30_000 }),
+          openerOf(treeOf(window), a)
+            .and(page.locator(":not([data-mark])"))
+            .waitFor({ timeout: 30_000 }),
         );
         yield* promise(() => page.waitForTimeout(1500));
         expect(yield* order(window)).toStrictEqual([a, b]);
@@ -165,7 +175,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.mouse.move(box.x + 40, box.y + box.height / 2));
         yield* send(b, holding("long"));
         yield* promise(() =>
-          page.locator(`[title$="${b}"] > button[data-mark="running"]`).waitFor(),
+          openerOf(treeOf(window), b).and(page.locator('[data-mark="running"]')).waitFor(),
         );
         expect(
           yield* promise(() =>
@@ -176,7 +186,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(0);
         yield* script("pico/loop/interrupt", { session: b });
         yield* promise(() =>
-          page.locator(`[title$="${b}"] > button:not([data-mark])`).waitFor({ timeout: 30_000 }),
+          openerOf(treeOf(window), b)
+            .and(page.locator(":not([data-mark])"))
+            .waitFor({ timeout: 30_000 }),
         );
         expect(yield* order(window)).toStrictEqual([a, b]);
         yield* pointerAway(window, treeOf(window));
@@ -200,7 +212,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // The focus stays on a row that moves inside its group, with the pointer off the list.
         yield* pointerAway(window, treeOf(window));
-        yield* promise(() => rowOf(window, a).locator(`[title$="${a}"] > button`).focus());
+        yield* promise(() => openerOf(treeOf(window), a).focus());
         yield* send(a, "again");
         yield* orderIs(window, [a, b]);
         expect(
@@ -209,7 +221,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
         ).toBe(a);
 
-        yield* promise(() => rowOf(window, b).locator(`[title$="${b}"] > button`).focus());
+        yield* promise(() => openerOf(treeOf(window), b).focus());
         yield* promise(() => page.keyboard.press("Tab"));
         expect(
           yield* promise(() =>
@@ -238,7 +250,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* runsEnded(script, b, 1);
         yield* send(a, holding("long"));
         yield* promise(() =>
-          window.page.locator(`[title$="${a}"] > button[data-mark="running"]`).waitFor(),
+          openerOf(treeOf(window), a).and(window.page.locator('[data-mark="running"]')).waitFor(),
         );
         yield* orderIs(window, [a, b]);
         yield* quit(window);
@@ -271,12 +283,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const row = rowOf(window, a);
         yield* promise(() => row.hover());
         const seen = yield* promise(() =>
-          row.evaluate((item) => ({
-            coarse: matchMedia("(pointer: coarse)").matches,
-            archive: getComputedStyle(item.querySelector("button[aria-label^='Archive ']") ?? item)
-              .display,
-            height: item.querySelector("button[data-session]")?.getBoundingClientRect().height,
-          })),
+          row.evaluate(
+            (item, opener) => ({
+              coarse: matchMedia("(pointer: coarse)").matches,
+              archive: getComputedStyle(
+                item.querySelector("button[aria-label^='Archive ']") ?? item,
+              ).display,
+              height: item.querySelector(`[data-testid="${opener}"]`)?.getBoundingClientRect()
+                .height,
+            }),
+            openerTestId,
+          ),
         );
         expect(seen).toStrictEqual({ coarse: true, archive: "none", height: 44 });
         yield* quit(window);
@@ -301,7 +318,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
           await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         });
-        yield* promise(() => page.locator('section[aria-label^="Session "]').first().waitFor());
+        yield* promise(() => page.locator(`section[aria-label="Session ${a}"]`).waitFor());
         expect(yield* order(window)).toHaveLength(2);
         yield* quit(window);
       }).pipe(Effect.scoped),

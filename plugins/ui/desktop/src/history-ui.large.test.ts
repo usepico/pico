@@ -4,17 +4,24 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import {
+  arrivingLog,
+  beamOf,
   endedRun,
-  homeWithMessages,
-  longSession,
+  lampOf,
+  layoutTalk,
+  lighthouse,
+  longTalk,
   pickRow,
-  shortSession,
+  shortTalk,
   standing,
+  tideTalk,
   typeInBox,
-  unreadSession,
+  unreadTalk,
+  watchArriving,
   watchMarks,
+  type Words,
 } from "../test/history-home.ts";
-import { mod, press } from "../test/keys-home.ts";
+import { Harbor, mod, press } from "../test/keys-home.ts";
 import {
   closeTab,
   newSpace,
@@ -24,17 +31,13 @@ import {
   spaces,
   textIn,
 } from "../test/layout-window.ts";
-import { boxOf, launchWithBox, rowsOf, sessions } from "../test/palette-home.ts";
-import { FirstParty } from "../test/pico.ts";
-
-const [layoutId] = sessions.layout;
-const [tideId] = sessions.tide;
-const beam = "lighthouse beam needs oiling";
-const lamp = "lighthouse lamp needs a new bulb";
+import { addSessions, boxOf, launchWithBox, rowsOf, newSessionId } from "../test/palette-home.ts";
 
 const launched = (home: string, userData: string) =>
   Effect.tap(launchWithBox(home, userData), watchMarks);
 
+// The home is the file's shared one: each test makes the sessions it uses, with ids and words no other test
+// uses, so that what it searches for finds only them.
 const messagesFor = (window: Window, query: string, rows: number) =>
   Effect.gen(function* () {
     yield* press(window, mod("k"));
@@ -100,7 +103,7 @@ const here = (window: Window, session: string, words: string) =>
     "30 seconds",
   );
 
-layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
   excludeTestServices: true,
   timeout: "5 minutes",
 })("the messages group of the desktop window's search box", (it) => {
@@ -108,8 +111,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "finds a word said by the user and by the assistant, Chinese words too, and opens the session at the message, marked also with reduced motion, with the message field focused, and at the text of a reply that began with thinking and a command",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithMessages;
-        const window = yield* launched(home.home, yield* tempDir);
+        const made = yield* Harbor.home;
+        const [layoutId, tideId] = [newSessionId(), newSessionId()];
+        yield* addSessions(made, [
+          [layoutId, "Fix flaky layout test"],
+          [tideId, "Check the tide tables"],
+        ]);
+        yield* layoutTalk(made, layoutId);
+        yield* tideTalk(made, tideId);
+        const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* promise(() => page.emulateMedia({ reducedMotion: "reduce" }));
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -165,11 +175,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows the Space and tab that hold a long conversation, with no second tab, and moves its view to the message picked, to a second message, and again to the first after the person scrolled away",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithMessages;
-        const window = yield* launched(home.home, yield* tempDir);
+        const made = yield* Harbor.home;
+        const longSession = newSessionId();
+        yield* longTalk(made, longSession, lighthouse);
+        const [beam, lamp] = [beamOf(lighthouse), lampOf(lighthouse)];
+        const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* messagesFor(window, "lighthouse", 2);
+        yield* messagesFor(window, lighthouse.place, 2);
         yield* pickRow(window, beam);
         const first = yield* here(window, longSession, beam);
         expect(first?.everMarked).toBe(true);
@@ -182,7 +195,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(away?.visible).toBe(false);
         yield* newSpace(window);
         yield* settled(spaces(window), (shown) => shown.at(-1)?.endsWith("*") === true);
-        yield* messagesFor(window, "lighthouse", 2);
+        yield* messagesFor(window, lighthouse.place, 2);
         yield* pickRow(window, beam);
         yield* settled(spaces(window), (shown) => shown[0]?.endsWith("*") === true);
         expect(
@@ -192,7 +205,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(1);
         yield* here(window, longSession, beam);
 
-        yield* messagesFor(window, "lighthouse", 2);
+        yield* messagesFor(window, lighthouse.place, 2);
         yield* pickRow(window, lamp);
         const second = yield* here(window, longSession, lamp);
         expect(second?.mostMarked).toBe(1);
@@ -200,7 +213,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* scrollToEnd(window, longSession);
         yield* settled(standing(window, longSession, lamp), (now) => now?.visible === false);
-        yield* messagesFor(window, "lighthouse", 2);
+        yield* messagesFor(window, lighthouse.place, 2);
         yield* pickRow(window, lamp);
         const again = yield* here(window, longSession, lamp);
         expect(again?.everMarked).toBe(true);
@@ -212,12 +225,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "lands on a message early in a conversation of 2000 entries while the person types at once, keeps it there while content above and below it grows and while a run writes at the end, leaves child sessions out, and shows the conversation at its end after a restart",
     () =>
       Effect.gen(function* () {
-        const { home, script } = yield* homeWithMessages;
+        const made = yield* Harbor.home;
+        const { script } = made;
+        const [longSession, tideId, childId] = [newSessionId(), newSessionId(), newSessionId()];
+        const words: Words = { place: "beacon", fix: "polishing", reading: "Tide" };
+        const beam = beamOf(words);
+        yield* longTalk(made, longSession, words);
+        yield* addSessions(made, [[tideId, "Check Tuesday's tables"]]);
+        yield* tideTalk(made, tideId, "quay", false);
+        yield* script("pico/sessions/spawn", {
+          prompt: "the quay chart for the child",
+          cwd: made.home.dir,
+          session: tideId,
+          id: childId,
+        });
         const userData = yield* tempDir;
-        const window = yield* launched(home.home, userData);
+        const window = yield* launched(made.home.home, userData);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        const group = yield* messagesFor(window, "oiling", 1);
+        const group = yield* messagesFor(window, words.fix, 1);
         expect(group?.rows).toHaveLength(1);
         yield* press(window, "Enter");
         yield* settled(
@@ -240,20 +266,23 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(typed);
 
         yield* promise(() =>
-          page.evaluate((words) => {
-            const scroller = document.querySelector(
-              'section[aria-label^="Session 01KDVDNA006WS0A7AS7VS1T4S4"] [aria-label="Conversation"]',
-            );
-            const row = [...(scroller?.querySelectorAll("li[data-seqs]") ?? [])].find((each) =>
-              each.textContent?.includes(words),
-            ) as HTMLElement | undefined;
-            const above = row?.previousElementSibling as HTMLElement | null;
-            const below = row?.nextElementSibling as HTMLElement | null;
-            // The browser's own scroll anchoring would keep the row in place too; the hold alone has to.
-            if (scroller instanceof HTMLElement) scroller.style.overflowAnchor = "none";
-            if (above) above.style.paddingBottom = "900px";
-            if (below) below.style.paddingTop = "900px";
-          }, beam),
+          page.evaluate(
+            ({ words, session }) => {
+              const scroller = document.querySelector(
+                `section[aria-label="Session ${session}"] [aria-label="Conversation"]`,
+              );
+              const row = [...(scroller?.querySelectorAll("li[data-seqs]") ?? [])].find((each) =>
+                each.textContent?.includes(words),
+              ) as HTMLElement | undefined;
+              const above = row?.previousElementSibling as HTMLElement | null;
+              const below = row?.nextElementSibling as HTMLElement | null;
+              // The browser's own scroll anchoring would keep the row in place too; the hold alone has to.
+              if (scroller instanceof HTMLElement) scroller.style.overflowAnchor = "none";
+              if (above) above.style.paddingBottom = "900px";
+              if (below) below.style.paddingTop = "900px";
+            },
+            { words: beam, session: longSession },
+          ),
         );
         yield* Effect.sleep("1 second");
         const grown = yield* standing(window, longSession, beam);
@@ -275,7 +304,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const kept = yield* standing(window, longSession, beam);
         expect(Math.abs((kept?.off ?? 9999) - (landed?.off ?? 0))).toBeLessThan(5);
 
-        yield* messagesFor(window, "tide chart", 2);
+        yield* messagesFor(window, "quay chart", 2);
         const texts = (yield* rowsOf(window)).at(-1)?.rows.map(({ text }) => text) ?? [];
         // The parent holds a notice of the child's run, which matches; the child's own prompt, in a session without a
         // title, would show as "New session".
@@ -284,7 +313,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, "Escape");
 
         yield* quit(window);
-        const again = yield* launched(home.home, userData);
+        const again = yield* launched(made.home.home, userData);
         const restored = yield* settled(
           standing(again, longSession, "Streaming note 24"),
           (now) => now !== null,
@@ -303,8 +332,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "does not count the end as seen while a place is held, and reports it once the person scrolls to it",
     () =>
       Effect.gen(function* () {
-        const { home, script } = yield* homeWithMessages;
-        const window = yield* launched(home.home, yield* tempDir);
+        const made = yield* Harbor.home;
+        const { script } = made;
+        const unreadSession = newSessionId();
+        yield* unreadTalk(made, unreadSession, "mooring", "Saturday berths 4");
+        const shortSession = newSessionId();
+        yield* shortTalk(made, shortSession, "tugboat", "Noon schedule 4");
+        const window = yield* launched(made.home.home, yield* tempDir);
         yield* emulateFocus(window, true);
         yield* settled(panels(window), (shown) => shown.length === 1);
         const before = yield* readThrough(script, unreadSession);
@@ -342,17 +376,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "does not count the end as seen when a place reveals a tab of another Space that stands at its end with an unread mark",
     () =>
       Effect.gen(function* () {
-        const { home, script } = yield* homeWithMessages;
-        const window = yield* launched(home.home, yield* tempDir);
+        const made = yield* Harbor.home;
+        const { script } = made;
+        const unreadSession = newSessionId();
+        yield* unreadTalk(made, unreadSession, "anchorage", "Saturday berths 5");
+        const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* emulateFocus(window, true);
-        yield* messagesFor(window, "mooring", 1);
-        yield* pickRow(window, "mooring");
-        yield* here(window, unreadSession, "mooring is free");
+        yield* messagesFor(window, "anchorage", 1);
+        yield* pickRow(window, "anchorage");
+        yield* here(window, unreadSession, "anchorage is free");
         yield* scrollToEnd(window, unreadSession);
         yield* settled(
-          standing(window, unreadSession, "mooring is free"),
+          standing(window, unreadSession, "anchorage is free"),
           (now) => now !== null && !now.visible && now.atEnd,
         );
         yield* newSpace(window);
@@ -364,10 +401,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         } as never);
         yield* Effect.sleep("1 second");
         const before = yield* readThrough(script, unreadSession);
-        yield* messagesFor(window, "mooring", 1);
-        yield* pickRow(window, "mooring");
+        yield* messagesFor(window, "anchorage", 1);
+        yield* pickRow(window, "anchorage");
         yield* settled(spaces(window), (shown) => shown[0]?.endsWith("*") === true);
-        yield* here(window, unreadSession, "mooring is free");
+        yield* here(window, unreadSession, "anchorage is free");
         yield* Effect.sleep("2 seconds");
         expect(yield* readThrough(script, unreadSession), "after reveal").toBe(before);
         expect(
@@ -389,17 +426,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "does not count the end as seen when a place opens a session again whose rows the window still holds, after it went unread once more",
     () =>
       Effect.gen(function* () {
-        const { home, script } = yield* homeWithMessages;
-        const window = yield* launched(home.home, yield* tempDir);
+        const made = yield* Harbor.home;
+        const { script } = made;
+        const unreadSession = newSessionId();
+        yield* unreadTalk(made, unreadSession, "wharf", "Saturday berths 6");
+        const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* emulateFocus(window, true);
-        yield* messagesFor(window, "mooring", 1);
-        yield* pickRow(window, "mooring");
-        yield* here(window, unreadSession, "mooring is free");
+        yield* messagesFor(window, "wharf", 1);
+        yield* pickRow(window, "wharf");
+        yield* here(window, unreadSession, "wharf is free");
         yield* scrollToEnd(window, unreadSession);
         yield* settled(
-          standing(window, unreadSession, "mooring is free"),
+          standing(window, unreadSession, "wharf is free"),
           (now) => now !== null && !now.visible && now.atEnd,
         );
         yield* closeTab(window, page.locator(`section[aria-label="Session ${unreadSession}"]`));
@@ -413,9 +453,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         } as never);
         yield* Effect.sleep("1 second");
         const before = yield* readThrough(script, unreadSession);
-        yield* messagesFor(window, "mooring", 1);
-        yield* pickRow(window, "mooring");
-        yield* here(window, unreadSession, "mooring is free");
+        yield* messagesFor(window, "wharf", 1);
+        yield* pickRow(window, "wharf");
+        yield* here(window, unreadSession, "wharf is free");
         yield* Effect.sleep("2 seconds");
         expect(yield* readThrough(script, unreadSession)).toBe(before);
         yield* scrollToEnd(window, unreadSession);
@@ -432,17 +472,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "follows the end after the person sends a message from a conversation picked near its end, a short one and a long one",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithMessages;
-        const window = yield* launched(home.home, yield* tempDir);
+        const made = yield* Harbor.home;
+        const [shortSession, longSession] = [newSessionId(), newSessionId()];
+        yield* shortTalk(made, shortSession, "ferry", "Noon schedule 7");
+        yield* longTalk(made, longSession, { place: "buoy", fix: "painting", reading: "Gauge" });
+        const window = yield* launched(made.home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
         for (const [session, query, words, sent] of [
-          [
-            shortSession,
-            "tugboat is free",
-            "Which tugboat is free at noon?",
-            "Thank you, tugboat.",
-          ],
-          [longSession, "Tide reading 1998", "Tide reading 1998", "One more reading, please."],
+          [shortSession, "ferry is free", "Which ferry is free at noon?", "Thank you, ferry."],
+          [longSession, "Gauge reading 1998", "Gauge reading 1998", "One more reading, please."],
         ] as const) {
           yield* messagesFor(window, query, 1);
           yield* pickRow(window, words);
@@ -465,13 +503,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "settles on a session deleted after the search, and on a message a rewind hid, with no page left loading",
     () =>
       Effect.gen(function* () {
-        const { home, script } = yield* homeWithMessages;
-        const window = yield* launched(home.home, yield* tempDir);
+        const made = yield* Harbor.home;
+        const { script } = made;
+        const [layoutId, tideId] = [newSessionId(), newSessionId()];
+        yield* addSessions(made, [
+          [layoutId, "Fix the harbor dashboard"],
+          [tideId, "Check Monday's tables"],
+        ]);
+        yield* layoutTalk(
+          made,
+          layoutId,
+          "The dredge chart is outdated on the harbor dashboard again. Can you find out why?",
+          "It now reloads when the page regains focus.",
+        );
+        yield* tideTalk(made, tideId, "dredge", false);
+        const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* messagesFor(window, "tide chart", 2);
+        yield* messagesFor(window, "dredge chart", 2);
         yield* script("pico/transcript/delete", { session: tideId } as never);
-        yield* pickRow(window, "Checked the tide chart");
+        yield* pickRow(window, "Checked the dredge chart");
         const gone = page.locator(`section[aria-label="Session ${tideId}"]`);
         yield* promise(() =>
           gone.getByText("This session was deleted.").waitFor({ timeout: 15_000 }),
@@ -481,22 +532,52 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           session: layoutId,
           where: { _tag: "In", field: "kind", values: ["input"] },
         } as never)) as { entries: ReadonlyArray<{ seq: number }> };
+        const beforeFirst = (yield* script("pico/transcript/read", {
+          session: layoutId,
+          before: entries.entries[0]?.seq,
+          order: "desc",
+          limit: 1,
+        } as never)) as { entries: ReadonlyArray<{ seq: number }> };
         yield* script("pico/rewind/to", {
           session: layoutId,
-          input: entries.entries[0]?.seq,
+          id: "01KDVDNAZ9GMVY4WD7SYREWND1",
+          after: beforeFirst.entries[0]?.seq,
         } as never);
-        yield* messagesFor(window, "stale", 1);
+        const after = "Did the rewind go through?";
+        yield* script("pico/transcript/write", {
+          session: layoutId,
+          entries: [
+            {
+              kind: "input",
+              key: "01KDVDNAZ9GMVY4WD7SYAFTER1",
+              data: { from: "pico/server", text: after },
+            },
+          ],
+        } as never);
+        yield* messagesFor(window, "outdated", 1);
+        yield* watchArriving(window, layoutId, after);
         yield* press(window, "Enter");
         const section = page.locator(`section[aria-label="Session ${layoutId}"]`);
         yield* promise(() => section.waitFor());
-        yield* Effect.sleep("2 seconds");
-        const shown = yield* promise(() => section.innerText());
-        expect(shown).not.toContain("Loading");
-        const hidden = yield* settled(
-          standing(window, layoutId, "stale"),
-          (now) => now?.everMarked === true,
+        // The message sent after the rewind shows only once the page has its entries and has hidden the
+        // taken-back ones, so a check made before that cannot pass.
+        yield* settled(
+          standing(window, layoutId, after),
+          (now) => now?.visible === true,
+          "30 seconds",
         );
-        expect(hidden?.visible).toBe(true);
+        // The conversation waits for the place of the taken-back message and must give that up by itself,
+        // not at its 10 s limit: the wait ended no later than 2 s after the new message showed.
+        const log = yield* settled(
+          arrivingLog(window),
+          ({ removed, shown }) => removed.length > 0 && shown !== null,
+          "20 seconds",
+        );
+        expect(log.set.length).toBeGreaterThan(0);
+        expect((log.removed[0] ?? Infinity) - (log.shown ?? 0)).toBeLessThan(2_000);
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(() => section.innerText())).not.toContain("Loading");
+        expect(yield* standing(window, layoutId, "outdated")).toBeNull();
         expect(
           yield* promise(() => section.getByRole("textbox", { name: "Message" }).count()),
         ).toBe(1);

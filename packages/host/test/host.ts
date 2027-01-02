@@ -157,6 +157,8 @@ const releaseWith = (packages: Readonly<Record<string, string>>, tsc?: string) =
     return release;
   }).pipe(Effect.provide(BunFileSystem.layer));
 
+export type Restricted = NonNullable<Parameters<typeof Host.layer>[0]["restricted"]>;
+
 export const booted = (
   home: string,
   plugins: ReadonlyArray<Host.HostPlugin>,
@@ -166,7 +168,7 @@ export const booted = (
     readonly tsc?: string;
     readonly launcher?: string | undefined;
     readonly onRelease?: ((release: string) => void) | undefined;
-    readonly userPluginsOff?: string;
+    readonly restricted?: Restricted;
     readonly refuseStart?: NonNullable<Parameters<typeof Host.layer>[0]["refuseStart"]>;
   } = {},
 ) =>
@@ -181,9 +183,7 @@ export const booted = (
             version: "test",
             launcher: options.launcher,
             plugins,
-            ...(options.userPluginsOff === undefined
-              ? {}
-              : { userPluginsOff: options.userPluginsOff }),
+            ...(options.restricted === undefined ? {} : { restricted: options.restricted }),
             ...(options.refuseStart === undefined ? {} : { refuseStart: options.refuseStart }),
           }),
         ),
@@ -196,14 +196,14 @@ export const reportOf = (
   plugins: ReadonlyArray<Host.HostPlugin>,
   own: Readonly<Record<string, string>> = {},
   tsc?: string,
-  userPluginsOff?: string,
+  restricted?: Restricted,
 ) =>
   Effect.scoped(
     Effect.map(
       booted(home, plugins, {
         own,
         ...(tsc === undefined ? {} : { tsc }),
-        ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
+        ...(restricted === undefined ? {} : { restricted }),
       }),
       (context) => Context.get(context, Host.Report),
     ),

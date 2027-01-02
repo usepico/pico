@@ -46,7 +46,10 @@ export const Notice = Html.component({
         .on("click", ToggleMessage.Toggled())
         .children(
           bell,
-          h.span.class(styles.first).children(first),
+          h.span
+            .class(styles.first)
+            .attr("data-testid", "conversation-ui/notice-first-line")
+            .children(first),
           icon(h, "chevron-right", shared.icon, shared.chevron, styles.mark),
         ),
       model.open &&

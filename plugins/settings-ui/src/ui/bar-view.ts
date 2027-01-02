@@ -45,6 +45,7 @@ export const barView = <Msg>(
               type: "button",
               "aria-controls": `${model.id}:bar:changes`,
               "aria-expanded": open ? "true" : "false",
+              "data-testid": "settings-ui/field",
               "data-field": "bar:review",
             })
             .on("click", ask.ToggledReview())
@@ -62,6 +63,7 @@ export const barView = <Msg>(
             .attrs({
               type: "button",
               "aria-disabled": main.enabled && saves ? "false" : "true",
+              "data-testid": "settings-ui/field",
               "data-field": "bar:main",
             })
             .on("click", () =>

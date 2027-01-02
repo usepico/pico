@@ -223,9 +223,10 @@ catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answe
 id = 'jobs: start checks cancel before it looks for the id'
 file = 'plugins/jobs/src/index.ts'
 find = """
-                  (yield* duplicate) ??
-"""
-replace = ''
+                    (yield* duplicate) ??
+                    (yield* ActionFailed.failed(startText.notOwnCancel"""
+replace = """
+                    (yield* ActionFailed.failed(startText.notOwnCancel"""
 catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs; start fails when cancel names no action of the plugin that starts the job, and records no job, but answers Duplicate for an id that exists" }
 
 [[mutant]]
@@ -404,7 +405,7 @@ catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "go with their repor
 [[mutant]]
 id = 'jobs: a start for a session that does not exist records the job'
 file = 'plugins/jobs/src/index.ts'
-find = 'if (position === null) return noSession;'
+find = 'if (newest === null) return noSession;'
 replace = ''
 catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "that never existed answers NoSession and records nothing" }
 
@@ -430,15 +431,15 @@ find = '''
               return Effect.gen(function* () {
                 const noSession = { _tag: "NoSession" } as const;
                 const started = { _tag: "Started" } as const;
-                const position = yield* lives(session);
-                if (position === null) return noSession;
+                const newest = yield* lives(session);
+                if (newest === null) return noSession;
 '''
 replace = '''
               return Effect.gen(function* () {
                 const noSession = { _tag: "NoSession" } as const;
                 const started = { _tag: "Started" } as const;
-                const position = yield* lives(session);
-                if (position === null) return noSession;
+                const newest = yield* lives(session);
+                if (newest === null) return noSession;
                 starts.add(starting);
 '''
 catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NoSession when its session lookup was answered before the delete finished, and leaves no row" }
@@ -475,19 +476,19 @@ catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NotFound, w
 id = 'jobs: a job starts at position 0'
 file = 'plugins/jobs/src/index.ts'
 find = '''
-                  start: position,
+                  start,
 '''
 replace = '''
                   start: Seq.make(0),
 '''
-catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position" }
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start lists the seq the plugin gave, 0 for a session with no entry, and a second start of the same id keeps the first seq" }
 
 [[mutant]]
 id = 'jobs: a second start of an id moves its position'
 file = 'plugins/jobs/src/store.ts'
 find = 'ON CONFLICT (id) DO NOTHING'
 replace = 'ON CONFLICT (id) DO UPDATE SET start = excluded.start'
-catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position" }
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start lists the seq the plugin gave, 0 for a session with no entry, and a second start of the same id keeps the first seq" }
 
 [[mutant]]
 id = 'jobs: a report is sent with start 0'
@@ -503,11 +504,15 @@ catcher = { test = 'plugins/jobs/src/rewind.test.ts', title = "stays in the requ
 [[mutant]]
 id = "jobs: a listed job has no start"
 file = 'plugins/jobs/src/api.ts'
-find = '  start: Seq.annotate({'
+find = '''
+  start: Seq.annotate({
+    description:
+      "Where the job started'''
 replace = '''
   startUnlisted: Seq.annotate({
-'''
-catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position" }
+    description:
+      "Where the job started'''
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start lists the seq the plugin gave, 0 for a session with no entry, and a second start of the same id keeps the first seq" }
 
 [[mutant]]
 id = "jobs: the table has no start column"
@@ -516,4 +521,46 @@ find = '  start INTEGER NOT NULL,'
 replace = '''
 
 '''
-catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position" }
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start lists the seq the plugin gave, 0 for a session with no entry, and a second start of the same id keeps the first seq" }
+
+[[mutant]]
+id = "jobs: a job starts at the session's newest entry, not at the seq the plugin gave"
+file = 'plugins/jobs/src/index.ts'
+find = '''
+                  started: at,
+                  start,'''
+replace = '''
+                  started: at,
+                  start: newest,'''
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq the plugin gives, which may be behind the session's newest entry; a seq beyond the newest entry fails and records no job, except that a session that is gone answers NoSession and an id already recorded answers Duplicate with its first seq" }
+
+[[mutant]]
+id = 'jobs: a start beyond the newest entry is recorded'
+file = 'plugins/jobs/src/index.ts'
+find = 'if (start > newest)'
+replace = 'if (start > newest + 100)'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq the plugin gives, which may be behind the session's newest entry; a seq beyond the newest entry fails and records no job, except that a session that is gone answers NoSession and an id already recorded answers Duplicate with its first seq" }
+
+[[mutant]]
+id = 'jobs: a repeated start beyond the newest entry fails instead of answering Duplicate'
+file = 'plugins/jobs/src/index.ts'
+find = '''
+                    (yield* duplicate) ??
+                    (yield* ActionFailed.failed(startText.beyond(start, newest)))'''
+replace = '''
+                    (yield* ActionFailed.failed(startText.beyond(start, newest)))'''
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq the plugin gives, which may be behind the session's newest entry; a seq beyond the newest entry fails and records no job, except that a session that is gone answers NoSession and an id already recorded answers Duplicate with its first seq" }
+
+[[mutant]]
+id = 'jobs: a start beyond the newest entry is refused without naming the newest entry'
+file = 'plugins/jobs/src/model-text.ts'
+find = "is beyond the session's newest entry ${newest};"
+replace = "is beyond the session's end;"
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq the plugin gives, which may be behind the session's newest entry; a seq beyond the newest entry fails and records no job, except that a session that is gone answers NoSession and an id already recorded answers Duplicate with its first seq" }
+
+[[mutant]]
+id = 'jobs: a deleted session leaves its jobs in the home'
+file = 'plugins/jobs/src/index.ts'
+find = 'return Effect.as(Effect.orDie(store.removeSession(deleted.session)), deleted);'
+replace = 'return Effect.succeed(deleted);'
+catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }

@@ -2,6 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { writeMention } from "@usepico/mentions/api";
+import { optionLabeled } from "../test/mention-options.ts";
 import { a, b, inputsOf, open } from "../test/drafts.ts";
 import { BuiltApp, quit } from "../test/electron.ts";
 import { launch, promise, settled, statusOf, textsInRows } from "../test/layout-window.ts";
@@ -110,14 +111,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             Effect.gen(function* () {
               yield* promise(() => page.keyboard.type(query));
               yield* settled(listOf(window), (list) => list.options.includes(label));
-              const heading = page
-                .locator('[role="group"]')
-                .filter({ has: page.locator('[role="option"]').filter({ hasText: label }) })
-                .first();
+              const heading = page.getByTestId("composer-ui/option-group").filter({
+                has: optionLabeled(page, label),
+              });
               expect(yield* promise(() => heading.getAttribute("aria-label"))).toBe(group);
-              yield* promise(() =>
-                page.locator('[role="option"]').filter({ hasText: label }).first().click(),
-              );
+              yield* promise(() => optionLabeled(page, label).click());
             }),
           );
         yield* pick("@tide", "Harbor tide log", "Sessions");
@@ -135,7 +133,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (yield* settled(inputsOf(home.home, a), (messages) => messages.length === 1))[0],
         ).toBe(`${markers.join(" ")} go +0`);
         const chips = section.getByLabel("User").locator("[data-mention]");
-        yield* promise(() => chips.last().waitFor());
+        yield* settled(
+          promise(() => chips.filter({ visible: true }).count()),
+          (count) => count === 3,
+        );
         expect(yield* textsInRows(chips)).toStrictEqual([
           "@Harbor tide log",
           "@scratch",
@@ -265,9 +266,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             Effect.gen(function* () {
               yield* promise(() => page.keyboard.type(`@${word}`));
               yield* settled(listOf(window), (list) => list.options.includes(label));
-              yield* promise(() =>
-                page.locator('[role="option"]').filter({ hasText: label }).first().click(),
-              );
+              yield* promise(() => optionLabeled(page, label).click());
             }),
           );
           expectedMarkers.push(writeMention({ label, type: sessionType, id: ids[at] as string }));
@@ -282,7 +281,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(docks.options.filter((text) => text === "Dock lights")).toHaveLength(2);
         const details = yield* promise(() =>
           page
-            .locator('[role="option"]')
+            .getByTestId("composer-ui/option")
             .filter({ hasText: "Dock lights" })
             .evaluateAll((nodes) => nodes.map((node) => node.textContent ?? "")),
         );
@@ -293,7 +292,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* settled(
             promise(() =>
               page
-                .locator('[role="option"]')
+                .getByTestId("composer-ui/option")
                 .filter({ hasText: "Dock lights" })
                 .filter({ hasText: id.slice(-4) })
                 .count(),
@@ -302,7 +301,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
           yield* promise(() =>
             page
-              .locator('[role="option"]')
+              .getByTestId("composer-ui/option")
               .filter({ hasText: "Dock lights" })
               .filter({ hasText: id.slice(-4) })
               .click(),

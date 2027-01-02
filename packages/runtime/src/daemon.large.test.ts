@@ -244,7 +244,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, and 78 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made",
+    "exits with its reason on stderr and writes no server.json: 79, a refused start, naming pico.toml when it does not parse, and 79 naming pico.toml, the plugin and enabled when an installed plugin has an enabled that is not a boolean, keeping a reason that spans lines on its line, with the problem in state/start-refused.json, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -258,16 +258,17 @@ describe("pico-runtime daemon", () => {
         yield* writeFile(`${at("page")}/page`, "a file, not a directory\n");
         yield* writeFile(at("file"), "a file, not a home\n");
         const main = `${import.meta.dirname}/main.ts`;
+        const refused = "the start was refused, 1 problem:\\npico-daemon:   ";
         const failures = [
-          ["toml", 78, `${RegExp.escape(`${at("toml")}/user/pico.toml`)}: .+`],
+          ["toml", 79, `${refused}${RegExp.escape(`${at("toml")}/user/pico.toml`)}: .+`],
           [
             "enabled",
-            78,
-            RegExp.escape(
+            79,
+            `${refused}${RegExp.escape(
               `${at("enabled")}/user/pico.toml: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean`,
-            ),
+            )}`,
           ],
-          ["lines", 78, `.*"line\\\\nbreak".*`],
+          ["lines", 79, `${refused}.*"line\\\\nbreak".*`],
           ["page", 1, "the window's page did not build: .+"],
           ["no-env", 78, "HOME is not set", ["/usr/bin/env", "-u", "HOME", process.execPath, main]],
           [
@@ -300,6 +301,9 @@ describe("pico-runtime daemon", () => {
             stderr: expect.stringMatching(new RegExp(`^pico-daemon: ${reason}\\n$`, "u")),
             server: false,
           })),
+        );
+        expect(yield* fileText(`${at("toml")}/state/start-refused.json`)).toContain(
+          `${at("toml")}/user/pico.toml: `,
         );
       }),
     60_000,

@@ -1,0 +1,73 @@
+select = ['plugins/mermaid/**', '!plugins/mermaid/test/mutants/**']
+
+[[mutant]]
+id = 'mermaid: requests get no diagrams text'
+file = 'plugins/mermaid/src/index.ts'
+find = '''                system: [
+                  ...request.system,
+                  { priority: diagramsPromptPriority, text: diagramsPrompt },
+                ],'''
+replace = '                system: request.system,'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diagrams text once in a root session's request, the same in two requests, and in no request of its child or grandchild" }
+
+[[mutant]]
+id = 'mermaid: the diagrams text is added twice to a request'
+file = 'plugins/mermaid/src/index.ts'
+find = '{ priority: diagramsPromptPriority, text: diagramsPrompt },'
+replace = '{ priority: diagramsPromptPriority, text: diagramsPrompt }, { priority: diagramsPromptPriority, text: diagramsPrompt },'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diagrams text once in a root session's request, the same in two requests, and in no request of its child or grandchild" }
+
+[[mutant]]
+id = 'mermaid: the text changes from one request to the next'
+file = 'plugins/mermaid/src/index.ts'
+find = 'text: diagramsPrompt }'
+replace = 'text: `${diagramsPrompt}${Date.now()}` }'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diagrams text once in a root session's request, the same in two requests, and in no request of its child or grandchild" }
+
+[[mutant]]
+id = 'mermaid: a child session gets the text'
+file = 'plugins/mermaid/src/index.ts'
+find = '''
+          return child
+'''
+replace = '''
+          return false
+'''
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diagrams text once in a root session's request, the same in two requests, and in no request of its child or grandchild" }
+
+[[mutant]]
+id = 'mermaid: a session whose parent lookup fails gets the text'
+file = 'plugins/mermaid/src/index.ts'
+find = 'Effect.catchCause(() => Effect.succeed(true))'
+replace = 'Effect.catchCause(() => Effect.succeed(false))'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "leaves the text out when pico/sessions cannot say whether the session is a child" }
+
+[[mutant]]
+id = 'mermaid: the text needs pico/sessions'
+file = 'plugins/mermaid/src/index.ts'
+find = '''const child = Option.isNone(parent)
+            ? false'''
+replace = '''const child = Option.isNone(parent)
+            ? true'''
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the text in every session while pico/sessions is off" }
+
+[[mutant]]
+id = 'mermaid: the plugin stays on without pico/mermaid-ui'
+file = 'plugins/mermaid/src/index.ts'
+find = 'requires: [MermaidUiApi],'
+replace = 'requires: [],'
+catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = "is on beside pico/mermaid-ui, and off without it" }
+
+[[mutant]]
+id = 'mermaid: the relation example of the text does not parse'
+file = 'plugins/mermaid/src/text.ts'
+find = 'one user, many posts"| posts'
+replace = 'one user, many posts| posts'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "shows a relation statement that pele draws under flowchart TD with its label" }
+
+[[mutant]]
+id = 'mermaid: the sequenceDiagram example of the text leaves # unescaped'
+file = 'plugins/mermaid/src/text.ts'
+find = 'merge #35;12'
+replace = 'merge #12'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "shows a sequenceDiagram statement that pele draws with merge #12" }

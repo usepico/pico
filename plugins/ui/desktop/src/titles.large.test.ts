@@ -12,6 +12,8 @@ import { launch, promise, settled } from "../test/layout-window.ts";
 import { rowsOf, showSidebarTree, treeShown } from "../test/new-session.ts";
 import { boxOf, rowsOf as boxRowsOf } from "../test/palette-home.ts";
 import { FirstParty, scriptOn, startDaemon } from "../test/pico.ts";
+import { treeOf } from "../test/session-menus.ts";
+import { openerOf } from "../test/session-tree.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const id = (n: number) => `01KDVDNA006WS0A7AS7VS1T4S${n}`;
@@ -175,13 +177,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           rowsOf(window),
           ([demo]) => titleOf(demo?.[1]) === "Why does @login time out?",
         );
-        yield* promise(() =>
-          window.page
-            .getByRole("navigation", { name: "Sessions" })
-            .locator("li > div > button:first-child")
-            .first()
-            .click(),
-        );
+        yield* promise(() => openerOf(treeOf(window), id(1)).click());
         yield* settled(tabTexts(window), (tabs) =>
           tabs.some((tab) => tab.includes("Why does @login time out?")),
         );

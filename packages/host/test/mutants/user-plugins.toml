@@ -298,15 +298,36 @@ replace = 'false'
 catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = "are each off when they import a module that only a package in their own folder has, naming the line whatever the form of the import, or as they load when tsc does not see it" }
 
 [[mutant]]
-id = 'host: userPluginsOff still checks and loads the user plugins'
+id = 'host: a restricted start still loads the user plugins'
 file = 'packages/host/src/layer.ts'
-find = 'options.userPluginsOff === undefined'
-replace = 'true'
-catcher = { test = 'packages/host/src/user-plugins-off.test.ts', title = "starts only pico's own plugins: each user plugin is off for the reason, whatever its folder holds, none of its code runs, and pico.toml keeps its own reasons" }
+find = '              restricted === undefined'
+replace = '              true'
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "turns off each own plugin outside the preset without importing it, and each user plugin, whatever its folder holds, all for the reason and as problems" }
 
 [[mutant]]
-id = 'host: userPluginsOff overrides what pico.toml chose'
-file = 'packages/host/src/user-plugins/user-plugins.ts'
-find = 'Result.fail(switchedOff(toml.plugins.get(pkg) ?? {}) ?? problem(reason))'
-replace = 'Result.fail(problem(reason))'
-catcher = { test = 'packages/host/src/user-plugins-off.test.ts', title = "starts only pico's own plugins: each user plugin is off for the reason, whatever its folder holds, none of its code runs, and pico.toml keeps its own reasons" }
+id = 'host: a restricted start reads pico.toml'
+file = 'packages/host/src/config.ts'
+find = '      preset === undefined'
+replace = '      true'
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "starts the builtin plugins and the preset whatever pico.toml says, even a pico.toml that does not parse, and leaves it as it was" }
+
+[[mutant]]
+id = 'host: a restricted start leaves a preset plugin to its default'
+file = 'packages/host/src/config.ts'
+find = 'packages.map((name) => [name, { enabled: true }])'
+replace = 'packages.map((name) => [name, {}])'
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "starts the builtin plugins and the preset whatever pico.toml says, even a pico.toml that does not parse, and leaves it as it was" }
+
+[[mutant]]
+id = 'host: a restricted start imports the own plugins outside the preset'
+file = 'packages/host/src/own-plugins.ts'
+find = 'off: preset.has(plugin.package) ? undefined : problem(reason),'
+replace = 'off: undefined,'
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "turns off each own plugin outside the preset without importing it, and each user plugin, whatever its folder holds, all for the reason and as problems" }
+
+[[mutant]]
+id = 'host: a restricted start reports an own plugin outside the preset as chosen off'
+file = 'packages/host/src/own-plugins.ts'
+find = 'off: preset.has(plugin.package) ? undefined : problem(reason),'
+replace = 'off: preset.has(plugin.package) ? undefined : { reason, problem: false },'
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "turns off each own plugin outside the preset without importing it, and each user plugin, whatever its folder holds, all for the reason and as problems" }

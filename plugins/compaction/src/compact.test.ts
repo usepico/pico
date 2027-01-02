@@ -5,7 +5,7 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   calling,
@@ -217,7 +217,7 @@ describe("pico/compaction with pico/rewind", () => {
           const { second } = yield* twoRuns(kit);
           const compacting = yield* Effect.forkChild(compact());
           const held = yield* kit.next;
-          yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+          yield* rewindBefore(S1, second);
           yield* kit.reply(held, text("SUMMARY-1"));
           expect(yield* Fiber.join(compacting)).toStrictEqual({
             _tag: "Dropped",
@@ -249,7 +249,7 @@ describe("a rewind between pico/compaction's last check and its write", () => {
           beforeWrite: Effect.suspend(() =>
             second === undefined
               ? Effect.die("no input to rewind to")
-              : Effect.asVoid(Actions.call(RewindApi.actions.to, { session: S1, input: second })),
+              : Effect.asVoid(rewindBefore(S1, second)),
           ),
         },
       );
@@ -483,7 +483,7 @@ describe("a compact after a rewind", () => {
           const compacting = yield* Effect.forkChild(compact());
           yield* kit.answer(text("SUMMARY-1"));
           yield* Fiber.join(compacting);
-          yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+          yield* rewindBefore(S1, second);
           const again = yield* Effect.forkChild(compact());
           const summary = yield* kit.answer(text("SUMMARY-2"));
           expect(shown(summary.messages).slice(0, -1)).toEqual(["user: first", "assistant: one"]);
@@ -515,7 +515,7 @@ describe("a compact of a line that holds a notice a rewind kept", () => {
           });
           yield* kit.answer(text("noted"));
           yield* untilRunEnds(3);
-          yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+          yield* rewindBefore(S1, second);
           yield* kit.send(3, "third");
           yield* kit.answer(text("three"));
           yield* untilRunEnds(4);

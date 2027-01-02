@@ -3,9 +3,9 @@
   --pele-fg: var(--card-foreground);
   --pele-muted: var(--muted-foreground);
   --pele-line: var(--muted-foreground);
-  --pele-surface: var(--muted);
+  --pele-surface: color-mix(in srgb, var(--primary) 14%, var(--card));
   --pele-surface-alt: var(--background);
-  --pele-border: var(--border);
+  --pele-border: color-mix(in srgb, var(--primary) 55%, var(--card));
   --pele-accent: var(--primary);
   --pele-error: var(--destructive);
   --pele-critical: var(--destructive);

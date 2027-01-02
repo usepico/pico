@@ -286,7 +286,7 @@ describe("the content of a conversation's batches", () => {
               const [hidden] = rows.flatMap(({ seqs: [at], data }) => {
                 const seed = data as { readonly kind?: string; readonly data?: Schema.Json };
                 if (at === undefined || seed.kind !== "rewind") return [];
-                return [{ from: (seed.data as { readonly input: number }).input, to: at }];
+                return [{ from: (seed.data as { readonly after: number }).after + 1, to: at }];
               });
               return rows.filter(
                 ({ seqs }) =>

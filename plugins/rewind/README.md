@@ -1,33 +1,30 @@
 # @usepico/rewind
 
-Takes a session back to before one of its messages. Later requests to the model leave out that message and everything after it, and the transcript keeps every entry.
+Lets you edit a message you sent, or go back to an earlier version of the conversation, and go on from there. The transcript keeps every version.
 
-What the model is sent before and after you rewind to the second message and send a new one:
+You edit "Add a nightly backup" into "Use pg_dump instead", then go back to the first version and send "Now restore one". The model reads:
 
 ```
-Before
-  user       Move billing to Postgres
-  assistant  Done. All 14 tests pass.
-  user       Add a nightly backup
-  assistant  Added backup.sh.
-  user       Now restore one to check it
-
-You rewind to "Add a nightly backup", then send "Use pg_dump instead".
-
-After
-  user       Move billing to Postgres
-  assistant  Done. All 14 tests pass.
-  user       Use pg_dump instead
+Edited version                        First version again
+  user       Move billing to Postgres   user       Move billing to Postgres
+  assistant  Done.                      assistant  Done.
+  user       Use pg_dump instead        user       Add a nightly backup
+                                        assistant  Added backup.sh.
+                                        user       The conversation went back to an earlier point.
+                                                   Files are not restored with it, so they may have
+                                                   changed in another version of the conversation.
+                                                   Read a file again before you rely on what this
+                                                   conversation says about it.
+                                                   Now restore one
 ```
 
 ## How it behaves
 
-- Rewinding writes a `rewind` entry. The messages and replies it hides stay in the transcript, and requests leave them out.
-- A job's report that arrives after a rewound message stays when the job started before it. If the job started in the taken-back part, the model reads the report with a line saying so.
-- You can rewind again, to an earlier message. Rewinding to a message that is already left out changes nothing.
-- While the session is working on a reply, rewinding answers `Busy` and writes nothing.
-- Other plugins that read the transcript read [the rewind entry](docs/entry.md).
+- `pico/rewind/to` writes one `rewind` entry. Later requests hold the entries up to its place and what the session writes after.
+- A place is the entry before one of your messages, the end of a version, or the newest entry when no run is open.
+- A second call with the same id writes nothing and ends no run.
+- A job report stays while its job started in the conversation. Plugins that read a session follow [the rewind entry](docs/entry.md).
 
 ## Watch out
 
-- Rewinding undoes nothing outside the transcript. Files the model changed after that message stay changed.
+- Files are not restored. The model is told once, and nothing else changes.

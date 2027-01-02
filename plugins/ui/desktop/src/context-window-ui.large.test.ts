@@ -55,13 +55,15 @@ const named = ({ page }: Window, name: string) =>
 
 const colorOf = (button: Locator) => button.evaluate((each) => getComputedStyle(each).color);
 
-const rowOf = ({ page }: Window) => page.locator("form > div").last();
+const rowOf = ({ page }: Window) => page.getByTestId("composer-ui/row");
 
 // The left edge of each of the row's visible items, in order, and the row's own width.
 const rowItems = (window: Window) =>
   promise(() =>
     rowOf(window).evaluate((row) => {
-      const leaves = [...row.querySelectorAll(":scope > div > div > *")];
+      const leaves = [...row.querySelectorAll('[data-testid="composer-ui/item"]')].flatMap(
+        (item) => [...item.children],
+      );
       return {
         edges: leaves.flatMap((child) => {
           const box = child.getBoundingClientRect();
@@ -148,6 +150,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => meterOf(window).textContent())).toBe("75%");
         yield* startDaemon(home);
         const back = yield* scriptOn(home.home);
+        const rewindBefore = (input: number, n: number) =>
+          Effect.gen(function* () {
+            const { entries } = (yield* back("pico/transcript/read", {
+              session: s1,
+              before: input,
+              order: "desc",
+              limit: 1,
+            } as never)) as { readonly entries: ReadonlyArray<{ readonly seq: number }> };
+            return yield* back("pico/rewind/to", {
+              session: s1,
+              id: `01KDVDNAZ9GMVY4WD7SY5WR00${n}`,
+              after: entries[0]?.seq,
+            } as never);
+          });
         yield* back("pico/loop/send", {
           session: s1,
           id: sentId(3),
@@ -235,9 +251,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "20k / 200k tokens · as of last reply\n\nSession cost (est.) $0.35",
         );
         yield* promise(() => page.mouse.move(0, 0));
-        yield* back("pico/rewind/to", { session: s1, input: fourth.seq });
+        yield* rewindBefore(fourth.seq, 1);
         yield* promise(() => dash.waitFor({ timeout: 20_000 }));
-        yield* back("pico/rewind/to", { session: s1, input: first.seq });
+        yield* rewindBefore(first.seq, 2);
         yield* promise(() => meterOf(window).waitFor({ state: "detached", timeout: 20_000 }));
         expect(yield* rowItems(window)).toStrictEqual(bare);
         const child = (yield* back("pico/sessions/spawn", {
@@ -368,8 +384,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() =>
             page.evaluate(
               () =>
-                [...document.querySelectorAll("form")]
-                  .at(-1)
+                document
+                  .querySelector('[data-testid="composer-ui/form"]')
                   ?.closest(".pico-tab")
                   ?.getBoundingClientRect().width ?? 0,
             ),
@@ -380,7 +396,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panelWidth(), (width) => Math.round(width) === 320);
         yield* promise(() =>
           rowOf(window).evaluate((row) => {
-            const label = row.querySelector("button[aria-label^='Model:'] span");
+            const label = row.querySelector(
+              '[data-testid="models-ui/chip"] [data-testid="models-ui/chip-name"]',
+            );
             if (label?.firstChild)
               label.firstChild.textContent =
                 "Claude Opus with a model name much longer than any picker label in the catalog";
@@ -388,11 +406,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         const fits = yield* promise(() =>
           page.evaluate(() => {
-            const row = [...document.querySelectorAll("form > div")].at(-1);
+            const row = document.querySelector('[data-testid="composer-ui/row"]');
             const button = document.querySelector(
               "form button[type=submit], form button[data-stop]",
             );
-            if (row === undefined || button === null) return null;
+            if (row === null || button === null) return null;
             const box = row.getBoundingClientRect();
             const send = button.getBoundingClientRect();
             return {
@@ -405,7 +423,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   .querySelector("form button[aria-label^='Context']")
                   ?.getBoundingClientRect().right ?? 0),
               longName:
-                (document.querySelector("button[aria-label^='Model:'] span")?.textContent ?? "")
+                (document.querySelector('[data-testid="models-ui/chip-name"]')?.textContent ?? "")
                   .length > 60,
             };
           }),

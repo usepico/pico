@@ -165,16 +165,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const before = yield* urlCounts(window);
 
         yield* startSampling(window, "guide.md");
-        // macOS sometimes reports no event at all for a write (issue #719), even to a watcher of the test's own, and the
-        // file then waits for the next write. So the file is written again, with other bytes, until a picture follows.
+        const replaced = yield* drawn(plain(120, 60), "png");
+        yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, replaced));
         let followed = false;
-        for (let attempt = 0; attempt < 5 && !followed; attempt++) {
-          const replaced = yield* drawn(plain(120, 60 - attempt), "png");
-          yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, replaced));
-          for (let wait = 0; wait < 24 && !followed; wait++) {
-            yield* Effect.sleep("250 millis");
-            followed = (yield* urlCounts(window)).created > before.created;
-          }
+        for (let wait = 0; wait < 24 && !followed; wait++) {
+          yield* Effect.sleep("250 millis");
+          followed = (yield* urlCounts(window)).created > before.created;
         }
         expect(followed).toBe(true);
         yield* Effect.sleep("2 seconds");
@@ -195,24 +191,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const afterReplace = yield* urlCounts(window);
         yield* startSampling(window, "guide.md");
-        let appended = false;
-        for (let attempt = 0; attempt < 5 && !appended; attempt++) {
-          yield* Effect.promise(() =>
-            appendFile(
-              `${data}/docs/guide.md`,
-              attempt === 0 ? "\n\nAppended on disk." : "\n\nMore.",
+        yield* Effect.promise(() => appendFile(`${data}/docs/guide.md`, "\n\nAppended on disk."));
+        const appended = yield* promise(() =>
+          body
+            .getByText("Appended on disk.")
+            .waitFor({ timeout: 6_000 })
+            .then(
+              () => true,
+              () => false,
             ),
-          );
-          appended = yield* promise(() =>
-            body
-              .getByText("Appended on disk.")
-              .waitFor({ timeout: 6_000 })
-              .then(
-                () => true,
-                () => false,
-              ),
-          );
-        }
+        );
         expect(appended).toBe(true);
         yield* Effect.sleep("1 second");
         const edited = yield* stopSampling(window);
@@ -298,19 +286,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const { name, change, done } of edits) {
           const before = yield* urlCounts(window);
           yield* startSampling(window, "guide.md");
-          let followed = false;
-          for (let attempt = 0; attempt < 5 && !followed; attempt++) {
-            const text = yield* Effect.promise(() => readFile(guide, "utf8"));
-            yield* Effect.promise(() =>
-              writeFile(guide, attempt === 0 ? change(text) : `${text} `),
-            );
-            followed = yield* promise(() =>
-              done().then(
-                () => true,
-                () => false,
-              ),
-            );
-          }
+          const text = yield* Effect.promise(() => readFile(guide, "utf8"));
+          yield* Effect.promise(() => writeFile(guide, change(text)));
+          const followed = yield* promise(() =>
+            done().then(
+              () => true,
+              () => false,
+            ),
+          );
           expect(followed, name).toBe(true);
           yield* Effect.sleep("1500 millis");
           const frames = yield* stopSampling(window);
@@ -343,16 +326,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).length;
         yield* Effect.log(`EMPTIED ${emptyLog} frames without the Dock picture`);
         expect(emptyLog, "frames without the Dock picture while its file is written").toBe(0);
-        // Sampling ends inside the 3 s, so a write that macOS did not report (issue #719) and the write again that
-        // follows it are not counted.
         let rewritten = false;
-        for (let attempt = 0; attempt < 5 && !rewritten; attempt++) {
-          for (let wait = 0; wait < 24 && !rewritten; wait++) {
-            yield* Effect.sleep("250 millis");
-            rewritten = (yield* urlCounts(window)).created > emptied.created;
-          }
-          if (!rewritten)
-            yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, bytes));
+        for (let wait = 0; wait < 24 && !rewritten; wait++) {
+          yield* Effect.sleep("250 millis");
+          rewritten = (yield* urlCounts(window)).created > emptied.created;
         }
         expect(rewritten).toBe(true);
         yield* Effect.log(

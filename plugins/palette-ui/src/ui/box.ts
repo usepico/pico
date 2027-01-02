@@ -249,7 +249,10 @@ export const BoxView = Html.component({
                             ...shown.rows.map((row) =>
                               ac
                                 .item({
-                                  element: h.div.key(row.id).class(styles.row),
+                                  element: h.div
+                                    .key(row.id)
+                                    .class(styles.row)
+                                    .attr("data-testid", "palette-ui/option"),
                                   value: valueOf(model.pin, source.type, row.id),
                                 })
                                 .children(...content(source, row)),

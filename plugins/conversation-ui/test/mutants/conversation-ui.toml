@@ -1813,6 +1813,13 @@ replace = '''        if (held !== null) return;
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
+id = 'conversation-ui: a place whose row was taken back keeps the conversation waiting'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '} else if (outcome === "drop") release();'
+replace = '} else if (outcome === "drop") void 0;'
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "settles on a session deleted after the search, and on a message a rewind hid, with no page left loading" }
+
+[[mutant]]
 id = 'conversation-ui: a row not drawn yet is not waited for'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = 'wanted = { seq, align };'
@@ -3623,3 +3630,21 @@ find = '''              .attr("data-focus-handover", "")
 '''
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and declares the button as a handover of the focus" }
+
+[[mutant]]
+id = "conversation-ui: the bubble of a user's message shows no text"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = '''props: { text },
+                fallback: () => h.span.children(text),'''
+replace = '''props: { text: "" },
+                fallback: () => h.span.children(""),'''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "draws each mention of the user's row as a chip named by its label, and keeps the other text, its line breaks and emoji as they are" }
+
+[[mutant]]
+id = 'conversation-ui: the first line of a notice with more lines is empty'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+find = '''.attr("data-testid", "conversation-ui/notice-first-line")
+            .children(first),'''
+replace = '''.attr("data-testid", "conversation-ui/notice-first-line")
+            .children(""),'''
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }

@@ -107,9 +107,7 @@ export const groupsOf = (window: Window) =>
   );
 
 export const titlesOf = (window: Window) =>
-  promise(() =>
-    historyOf(window).locator("li[data-session] [data-open] > span:first-child").allInnerTexts(),
-  );
+  promise(() => historyOf(window).getByTestId("history-ui/row-title").allInnerTexts());
 
 type Script = (action: string, input: never) => Effect.Effect<unknown>;
 

@@ -50,11 +50,15 @@ const launch = (home: string) =>
 // paragraph; the links; and whether the conversation and each table scroll sideways.
 const shownWith = ({ page }: Window, count: number) =>
   promise(async () => {
-    const replies = page.locator('li[data-type="pico/conversation-ui/assistant"]');
-    await replies
+    const pictures = page
+      .getByTestId("conversation-ui/row")
+      .and(page.locator('[data-type="pico/conversation-ui/assistant"]'))
       .locator("img")
-      .nth(count - 1)
-      .waitFor({ timeout: 10_000 });
+      .filter({ visible: true });
+    for (let waited = 0; (await pictures.count()) < count; waited += 100) {
+      if (waited >= 10_000) throw new Error(`fewer than ${count} pictures are shown`);
+      await page.waitForTimeout(100);
+    }
     return page.locator('[aria-label="Conversation"]').evaluate(async (scroller) => {
       const agent = scroller.querySelector('[aria-label="Agent"]');
       const pictures = [];
@@ -74,7 +78,11 @@ const shownWith = ({ page }: Window, count: number) =>
       }
       return {
         pictures,
-        first: [...(agent?.querySelector("p")?.childNodes ?? [])].map(
+        first: [
+          ...([...(agent?.querySelectorAll("p") ?? [])].find((p) =>
+            p.textContent?.startsWith("Here: "),
+          )?.childNodes ?? []),
+        ].map(
           (node) =>
             (node instanceof Element ? node.querySelector("img")?.alt : undefined) ??
             node.textContent,

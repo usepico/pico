@@ -13,13 +13,13 @@ import {
   closeTab,
   launch,
   openFromMenu,
-  panel,
   panels,
   promise,
   settled,
   showsPanels,
   tabIn,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { written } from "../test/user-plugins.ts";
 
@@ -152,7 +152,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe("ab1234");
         yield* promise(() => tabIn(window, 0, "x.csv").click());
         yield* promise(() => table.getByRole("cell", { name: "6" }).waitFor({ timeout: 5_000 }));
-        expect(yield* promise(() => panel(window, 0).count())).toBe(1);
+        expect(yield* promise(() => panelWith(window, "x.csv").count())).toBe(1);
         expect(yield* panels(window)).toHaveLength(1);
       }).pipe(Effect.scoped),
     240_000,
@@ -334,14 +334,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         for (const format of formats) {
           yield* open(`cut.${format}`);
-          yield* promise(() => said.first().waitFor());
+          yield* promise(() => said.waitFor());
           expect(yield* promise(() => picture(`cut.${format}`).count())).toBe(0);
-          yield* closeTab(window, said.first());
+          yield* closeTab(window, said);
         }
         yield* open("cut.svg");
-        yield* promise(() => said.first().waitFor());
+        yield* promise(() => said.waitFor());
         expect(yield* promise(() => picture("cut.svg").count())).toBe(0);
-        yield* closeTab(window, said.first());
+        yield* closeTab(window, said);
 
         for (const name of ["BMW.txt", "BM.csv"]) {
           yield* open(name);
@@ -351,7 +351,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         }
         for (const name of ["harbor.heic", "harbor.mp4"]) {
           yield* open(name);
-          yield* promise(() => page.getByText("No plugin shows this file").last().waitFor());
+          yield* promise(() => page.getByText("No plugin shows this file").waitFor());
           expect(yield* promise(() => picture(name).count())).toBe(0);
           yield* closeTab(window, page.getByRole("heading", { name }));
         }
@@ -383,7 +383,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(blobs(), (live) => live === kept - 1);
 
         yield* open("cut.png");
-        yield* promise(() => said.first().waitFor());
+        yield* promise(() => said.waitFor());
         yield* Effect.promise(() => writeFile(`${data}/cut.png`, pictures.png));
         yield* settled(widthOf("cut.png"), (width) => width === 16);
         yield* closeTab(window, picture("cut.png"));
@@ -467,7 +467,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* running.stop;
           yield* open(label);
           yield* promise(() => shown().waitFor({ timeout: 30_000 }));
-          yield* promise(() => notConnected.first().waitFor({ timeout: 30_000 }));
+          yield* promise(() => notConnected.waitFor({ timeout: 30_000 }));
           expect(yield* promise(() => away.count())).toBe(0);
           running = yield* startDaemon(home);
           yield* promise(() =>

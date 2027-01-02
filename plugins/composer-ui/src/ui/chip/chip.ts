@@ -9,6 +9,7 @@ const chipClass = styles.chip ?? "";
 
 const chipAttributes = (label: string) => ({
   "data-mention": "",
+  "data-testid": "composer-ui/chip",
   dir: "auto",
   role: "img",
   "aria-label": label,
@@ -60,6 +61,7 @@ export const withChips = <Msg>(h: Html.H<Msg>, text: string, key: string) => {
           label = label.attr(name, value);
         return opener
           .frame(h.span)
+          .attr("data-testid", "composer-ui/chip-frame")
           .class(chipClass, opener.claimed && styles.opens)
           .children(opener.link(label).children(`@${shownName(piece.label)}`));
       },

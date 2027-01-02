@@ -23,6 +23,7 @@ export const findBox = <Msg>(h: H<Msg>, ask: Asks<Msg>, text: string, label: str
         placeholder: label,
         autocomplete: "off",
         spellcheck: "false",
+        "data-testid": "settings-ui/field",
         "data-field": "find",
       })
       .value(text)
@@ -148,6 +149,7 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
                 "aria-labelledby": ids.label,
                 "aria-describedby": message === null ? ids.hint : `${ids.hint} ${ids.error}`,
                 "aria-invalid": edit?.error == null ? "false" : "true",
+                "data-testid": "settings-ui/field",
                 "data-field": field(""),
                 "data-lpignore": "true",
                 "data-1p-ignore": "",

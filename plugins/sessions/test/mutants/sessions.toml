@@ -78,11 +78,11 @@ catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'delivers a p
 id = 'sessions: an open period starts no job'
 file = 'plugins/sessions/src/index.ts'
 find = '''
-          if (open)
+          if (open !== undefined)
             return yield* startJob(
 '''
 replace = '''
-          if (open && !open)
+          if (open !== undefined && open === undefined)
             return yield* startJob(
 '''
 catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again" }
@@ -147,19 +147,21 @@ catcher = { test = 'plugins/sessions/src/periods.test.ts', title = 'closes a per
 id = "sessions: a run carries the previous run's reply"
 file = 'plugins/sessions/src/periods.ts'
 find = '''
-        open = true;
+        began ??= mark.seq;
+        open = { began };
         reply = undefined;
 '''
 replace = '''
-        open = true;
+        began ??= mark.seq;
+        open = { began };
 '''
 catcher = { test = 'plugins/sessions/src/periods.test.ts', title = "keeps the last reply of each run, none for a run without one, and each run's end" }
 
 [[mutant]]
 id = 'sessions: the period ends as its first run did'
 file = 'plugins/sessions/src/periods.ts'
-find = 'closed.push({ runs, end: mark.end, settled: mark.seq });'
-replace = 'closed.push({ runs, end: runs[0]?.end ?? mark.end, settled: mark.seq });'
+find = 'closed.push({ runs, end: mark.end, settled: mark.seq, began: began ?? mark.seq });'
+replace = 'closed.push({ runs, end: runs[0]?.end ?? mark.end, settled: mark.seq, began: began ?? mark.seq });'
 catcher = { test = 'plugins/sessions/src/periods.test.ts', title = "keeps the last reply of each run, none for a run without one, and each run's end" }
 
 [[mutant]]
@@ -244,8 +246,19 @@ catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Dele
 [[mutant]]
 id = 'sessions: a period reported again after a stop'
 file = 'plugins/sessions/src/index.ts'
-find = '            const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));'
-replace = '            const job = { child, job: yield* freshJob, prompt: null };'
+find = '''
+            const job = yield* Effect.orDie(
+              store.ensureOpen(
+                child,
+                yield* freshJob,
+                null,
+                yield* newestBefore(row.parent, period.began),
+              ),
+            );
+'''
+replace = '''
+            const job = { child, job: yield* freshJob, prompt: null, start: period.began };
+'''
 catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'reports a period once when pico stopped after the job finished and before the report was recorded' }
 
 [[mutant]]
@@ -461,11 +474,11 @@ catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first deliv
 id = 'sessions: children misses a spawn'
 file = 'plugins/sessions/src/store.ts'
 find = '''
-          sql`INSERT INTO open (child, job, prompt) VALUES (${child.child}, ${job}, ${prompt})`,
+          sql`INSERT INTO open (child, job, prompt, start) VALUES (${child.child}, ${job}, ${prompt}, ${start})`,
         ).pipe(Effect.andThen(sql.afterCommit(changed.wake))),
 '''
 replace = '''
-          sql`INSERT INTO open (child, job, prompt) VALUES (${child.child}, ${job}, ${prompt})`,
+          sql`INSERT INTO open (child, job, prompt, start) VALUES (${child.child}, ${job}, ${prompt}, ${start})`,
         ),
 '''
 catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
@@ -589,7 +602,7 @@ catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at onc
 [[mutant]]
 id = 'sessions: settled takes an open run for its end'
 file = 'plugins/sessions/src/settled.ts'
-find = 'if (open || last === undefined) return undefined;'
+find = 'if (open !== undefined || last === undefined) return undefined;'
 replace = 'if (last === undefined) return undefined;'
 catcher = { test = 'plugins/sessions/src/settled.test.ts', title = "answers Interrupted at once when the run is interrupted while its job runs, until another message opens a run, and leaves out a reply written before the model read the message" }
 
@@ -1314,3 +1327,81 @@ file = 'plugins/sessions/src/index.ts'
 find = 'attentionStream((session) => everChildren.has(session))'
 replace = 'attentionStream((session) => children.has(session))'
 catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "does not count a child that runs when its parent is deleted, in an item a slow reader reads after the delete" }
+
+[[mutant]]
+id = 'sessions: a spawn keeps no place from its call'
+file = 'plugins/sessions/src/index.ts'
+find = 'const start = yield* newestEntry(parent);'
+replace = 'const start = Seq.make(0);'
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's place at the spawn call, also when the job is recorded after a restart and the parent has moved on" }
+
+[[mutant]]
+id = 'sessions: a send keeps no place from its call'
+file = 'plugins/sessions/src/index.ts'
+find = 'const start = yield* newestEntry(session);'
+replace = 'const start = Seq.make(0);'
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's place at the send call, also when the job is recorded after a restart and the parent has moved on" }
+
+[[mutant]]
+id = "sessions: a run the child started by itself starts its job at the parent's newest entry when it is reported"
+file = 'plugins/sessions/src/index.ts'
+find = 'yield* newestBefore(row.parent, period.began),'
+replace = 'yield* newestEntry(row.parent),'
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on, the run ended" }
+
+[[mutant]]
+id = "sessions: a child's job is started at no place"
+file = 'plugins/sessions/src/delivery.ts'
+find = '''
+        title: yield* childTitle(child),
+        start,
+'''
+replace = '''
+        title: yield* childTitle(child),
+        start: 0 as never,
+'''
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's place at the spawn call, also when the job is recorded after a restart and the parent has moved on" }
+
+[[mutant]]
+id = 'sessions: the place before a run is the oldest entry of the parent'
+file = 'plugins/sessions/src/marks.ts'
+find = '{ session, before, order: "desc", limit: 1 }'
+replace = '{ session, before, order: "asc", limit: 1 }'
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on, the run ended" }
+
+[[mutant]]
+id = 'sessions: a table of open children without a place'
+file = 'plugins/sessions/src/migrations/0001-sessions.ts'
+find = '''
+  start INTEGER NOT NULL,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's place at the spawn call, also when the job is recorded after a restart and the parent has moved on" }
+
+[[mutant]]
+id = "sessions: a run the child is still in starts its job at the parent's newest entry when it is reported"
+file = 'plugins/sessions/src/index.ts'
+find = 'yield* newestBefore(row.parent, open.began),'
+replace = 'yield* newestEntry(row.parent),'
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on, the run open" }
+
+[[mutant]]
+id = "sessions: a spawn reads the parent's place after the spawned hook"
+file = 'plugins/sessions/src/index.ts'
+find = 'const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;'
+replace = '''
+const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;
+                  const start = yield* newestEntry(parent);
+'''
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "a spawn reads the parent's place at the call, not after the spawned hook, and B sent meanwhile is later" }
+
+[[mutant]]
+id = "sessions: a send reads the parent's place after it got the child's lock"
+file = 'plugins/sessions/src/index.ts'
+find = 'const fresh = yield* freshJob;'
+replace = '''
+const fresh = yield* freshJob;
+                  const start = yield* newestEntry(session);
+'''
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "a send reads the parent's place at the call, not after it got the child's lock, and B sent meanwhile is later" }

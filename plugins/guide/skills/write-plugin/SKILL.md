@@ -1,6 +1,6 @@
 ---
 name: write-plugin
-description: Write, change or fix a pico plugin. Use when pico should get a new tool, work differently through code, or bring a skill with a plugin, and when a plugin in user/plugins/ is off or pico runs without user plugins.
+description: Write, change or fix a pico plugin. Use when pico should get a new tool, work differently through code, or bring a skill with a plugin, and when a plugin in user/plugins/ is off or pico runs restricted.
 ---
 
 # Write a pico plugin
@@ -252,7 +252,7 @@ Run both in one command:
 `plugins check` runs the type check of a start. When it fails, pico keeps running as it is:
 
 - Exit 1 lists each plugin that fails the check, with the reason. Fix yours. When only plugins you did not touch are listed, tell the user and run the restart alone.
-- Exit 78 means `<home>/user/pico.toml` is broken. Fix it first: a restart would leave pico stopped.
+- Exit 78 means `<home>/user/pico.toml` is broken. Fix it first: `restart` refuses while the file is broken, and pico started with it would run restricted.
 
 A clean check is not a running plugin. It runs no plugin code, so it misses an error thrown while the plugin loads, code that ends the daemon, and a tool name that is taken. Only the restart shows those.
 
@@ -269,10 +269,11 @@ When this pico is the one you run in, the restart stops you too, and your run go
 
 You are done when no plugin you touched is listed as off and you saw the tool, skill or handler it brings do its job.
 
-## When pico runs without user plugins
+## When pico runs restricted
 
-A restart that ends with "pico runs without user plugins because its start with them was refused" is a restricted start: one problem between plugins refused the normal start, so all of the user's plugins are off, not only the one at fault. The lines below that sentence name the problem.
+A restart or start whose output says "pico runs restricted because its normal start was refused" is a restricted start. The restricted start does not read `pico.toml` and runs only the plugins needed to fix the problem, so every user plugin is off, not only the one at fault. The lines after that sentence name the problem, which is a plugin's or a `pico.toml` that could not be accepted.
 
 - `tool "x" is in both pico/files-tools and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
 - Fix the plugin the problem names, then run the command of step 3 again. Nothing else has to be reset.
 - To get the other plugins back before it is fixed, turn the plugin at fault off in `<home>/user/pico.toml`, with `enabled = false` under `[plugins."<name in its package.json>"]`, and restart.
+- A `pico.toml` problem such as a syntax error names the file and the place. Fix the file and restart. `pico.toml` itself is not changed by a restricted start.

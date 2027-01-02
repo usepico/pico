@@ -2,23 +2,30 @@ import * as Schema from "effect/Schema";
 import { PanelView } from "@usepico/composer-ui/api";
 import { FooterView } from "@usepico/conversation-ui/api";
 import { Action, Plugin } from "@usepico/kernel-api";
+import { InputId } from "@usepico/loop/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { UiPlugin } from "@usepico/ui/client";
 
 const TakenBack = Schema.TaggedStruct("TakenBack", {});
-const NotAnInput = Schema.TaggedStruct("NotAnInput", {});
+const NotAPlace = Schema.TaggedStruct("NotAPlace", {});
 const NoSession = Schema.TaggedStruct("NoSession", {});
 
 export const RewindUiApi = Plugin.api("pico/rewind-ui", {
   actions: {
     "take-back": Action.define({
       description:
-        "Take a session back to before one of its inputs, ending the open run first when there is one and the input exists, so that the next pico/loop/send goes on from the input before it. Repeating the call, or calling it for the same input from two places at once, is safe: a call for an input that is already taken back writes nothing and ends no run, so it never ends the run of the message sent after the first call. Answers TakenBack once pico/rewind/to has written a rewind entry or an earlier one already left the input out, NotAnInput when the session has no input at that seq, and NoSession when the session does not exist; both change nothing and end no run. Waits while another take-back of the same session runs.",
+        "Make the conversation of a session go on after an entry, ending the open run first when there is one, so that the next pico/loop/send goes on from there. Calls pico/rewind/to, so after and the places it accepts are the same. Repeating the call with the same id, or calling it with it from two places at once, is safe: a call whose rewind already exists writes nothing and ends no run, so it never ends the run of the message sent after the first call. Answers TakenBack once pico/rewind/to has written a rewind entry or one with this id exists; NotAPlace when after is no place, and NoSession when the session does not exist; both change nothing and end no run. Waits while another take-back of the same session runs.",
       input: Schema.Struct({
         session: SessionId,
-        input: Seq.annotate({ description: "The input's seq, as pico/loop/send answered it" }),
+        id: InputId.annotate({
+          description: "Names this take-back. Pass the id of the message you send next.",
+        }),
+        after: Seq.annotate({
+          description:
+            "The seq of the entry the conversation goes on after, as pico/rewind/to takes it",
+        }),
       }),
-      output: Schema.Union([TakenBack, NotAnInput, NoSession]),
+      output: Schema.Union([TakenBack, NotAPlace, NoSession]),
     }),
   },
 });

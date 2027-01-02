@@ -93,16 +93,20 @@ describe("a start that a plugin refuses", () => {
         yield* written(home, { notes: reporting(true), imports: importing });
         const started = yield* run(["start"]);
         expect(started.code).toBe(0);
-        expect(
-          withoutPids(started.stdout, home).replace(/version \S+/u, "version <version>"),
-        ).toContain(
+        const shown = withoutPids(started.stdout, home).replace(
+          /version \S+/u,
+          "version <version>",
+        );
+        const [, all, own] =
+          /pico is running: launcher pid <pid>, daemon pid <pid>, version <version>\n(\d+) plugins are off:\n {2}@me\/imports, @me\/notes, (\d+) of pico's own plugins\n/u.exec(
+            shown,
+          ) ?? [];
+        expect(Number(all)).toBe(2 + Number(own));
+        expect(Number(own)).toBeGreaterThan(30);
+        expect(shown).toContain(
           [
-            "pico is running: launcher pid <pid>, daemon pid <pid>, version <version>",
-            "2 plugins are off:",
-            "  @me/imports, @me/notes",
-            "    pico runs without user plugins because its start with them was refused:",
+            "    pico runs restricted because its normal start was refused. Only the plugins needed to fix the problem are on, and pico.toml is not read. Fix the problem, then run `usepico restart` to try a normal start again:",
             `    - ${message}`,
-            "    Fix the problem, then run `usepico restart` to try a normal start again.",
             "",
           ].join("\n"),
         );

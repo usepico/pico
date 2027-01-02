@@ -8,7 +8,6 @@ import { keysList, mod, press } from "../test/keys-home.ts";
 import {
   boxOf as panelBox,
   openFromTree,
-  panel,
   panels,
   promise,
   sessionRow,
@@ -17,6 +16,7 @@ import {
 import { boxOf, homeWithSessions, launchWithBox, sessions } from "../test/palette-home.ts";
 import { FirstParty } from "../test/pico.ts";
 import { panel as userPlugin } from "../test/user-plugins.ts";
+import { emptyPanel } from "../test/panel-with.ts";
 
 const [layoutId] = sessions.layout;
 
@@ -34,7 +34,7 @@ const scheme = ({ page }: Window, name: "dark" | "light") =>
 // draws a shadow, whereas a ring has none.
 const blurred = (target: Locator) =>
   promise(() =>
-    target.first().evaluate((element) =>
+    target.evaluate((element) =>
       getComputedStyle(element)
         .boxShadow.split(/,\s(?![^(]*\))/u)
         .filter((layer) => !layer.includes("inset"))
@@ -109,7 +109,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const window = yield* start();
         const { page } = window;
-        const box = yield* panelBox(panel(window, 0));
+        const box = yield* panelBox(emptyPanel(window));
         const away = [
           Math.round(box.x + box.width - 30),
           Math.round(box.y + box.height - 30),

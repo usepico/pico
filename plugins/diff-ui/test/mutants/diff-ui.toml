@@ -187,6 +187,20 @@ replace = 'signElement.textContent = "";'
 catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "copies as the signs and the text of the rows, with no number in the text" }
 
 [[mutant]]
+id = "diff-ui: a row has no sign mark"
+file = 'plugins/diff-ui/src/ui/rows.ts'
+find = 'row.dataset["sign"] = sign;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
+id = "diff-ui: the label of a change is its key"
+file = 'plugins/diff-ui/src/ui/diff.ts'
+find = '.children(labels[change])'
+replace = '.children(change)'
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
 id = "diff-ui: a row has no line number"
 file = 'plugins/diff-ui/src/ui/rows.ts'
 find = 'row.dataset["line"] = String(line);'

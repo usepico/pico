@@ -116,7 +116,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         const openChat = Effect.gen(function* () {
           yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-          yield* promise(() => chosen(window, "New session").first().click());
+          yield* promise(() => chosen(window, "New session", "command").click());
           yield* promise(() => newPage(window).field.waitFor());
         });
         yield* openChat;

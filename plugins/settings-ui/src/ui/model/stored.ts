@@ -5,8 +5,8 @@ import { Draft } from "./draft.ts";
 // takes. Each page has a record of its own, so that a tab writes only what it owns: the changes not saved yet
 // with how many the page counts, which the tab's title shows. A third record holds how far a restart of pico
 // has come, which both pages share: "back" is pico being back until the notice of it ends, with the time it
-// began, which a page that loads meanwhile shows too, and "failed" is a restart that ended without pico coming back, which a tab that is
-// still waiting leaves at once.
+// began, which a page that loads meanwhile shows too, and "failed" is a restart that ended without pico
+// coming back, which a tab that is still waiting leaves at once.
 const Settings = Schema.Struct({
   drafts: Schema.Record(Schema.String, Draft),
   count: Schema.Int,

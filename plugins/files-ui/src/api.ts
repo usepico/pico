@@ -19,6 +19,7 @@ export {
   Line,
   Listing,
   listLimit,
+  type ReadAnswer,
   readLimit,
   textLimit,
 } from "./schemas.ts";

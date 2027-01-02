@@ -24,8 +24,8 @@ const Message = UiSchema.TaggedEnum({
 
 // What the reads have told about the content on screen.
 const Model = Schema.Struct({
-  // The hash of the bytes the view was given last, which is what pico is asked to confirm.
-  screen: Schema.NullOr(ContentHash),
+  // The bytes the view was given last, which is what pico is asked to confirm and to add to.
+  screen: Schema.NullOr(Schema.Struct({ hash: ContentHash, data: Schema.Uint8Array })),
   confirmed: Schema.Boolean,
   slow: Schema.Boolean,
   problem: Schema.NullOr(Schema.Struct({ offline: Schema.Boolean, message: Schema.String })),
@@ -83,7 +83,7 @@ export const ContentView = Html.component({
         ),
       Got: ($, { data, hash, kept }) =>
         $.evolve({
-          screen: () => hash,
+          screen: () => ({ hash, data }),
           confirmed: () => !kept,
           problem: () => null,
         }).emit(ContentEvent.Got({ file: $.props.file, data, hash })),

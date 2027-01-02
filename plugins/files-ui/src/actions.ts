@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
-import { ContentHash, FileState, Listing, listLimit, readLimit } from "./schemas.ts";
+import { FileState, HeldBytes, Listing, listLimit, ReadAnswer, readLimit } from "./schemas.ts";
 
 export const FilesUiApi = Plugin.api("pico/files-ui", {
   actions: {
@@ -18,17 +18,14 @@ export const FilesUiApi = Plugin.api("pico/files-ui", {
       output: Listing,
     }),
     read: Action.define({
-      description: `Read length bytes of a file from offset, or fewer at its end, following symbolic links, as raw bytes. length is at most ${readLimit} (20 MiB). The answer holds hash, the lowercase hex SHA-256 of exactly the bytes this call read, and data, those bytes. When known is given and equals that hash the answer has no data, so a caller that still holds the bytes of an earlier read with that hash does not receive them again; a caller that sends no known always gets data. Fails for a relative path and for a path that is missing, unreadable, a folder, a pipe, a socket or a device.`,
+      description: `Read length bytes of a file from offset, or fewer at its end, following symbolic links, as raw bytes. length is at most ${readLimit} (20 MiB). The bytes this call reads are the part. The answer always has hash, the lowercase hex SHA-256 of the whole part as the file is now. It has data, the bytes from the position from in the file, in one of two forms. A full answer has from equal to offset and all of the part. A grown answer has from equal to offset plus known.length and only the bytes after the first known.length. It has no data and no from when the part is the bytes that known names. known says that the caller holds the first known.length bytes of the part, whose SHA-256 is known.hash. Only when the first known.length bytes of the part hash to known.hash does the answer leave them out. Any other case gets a full answer: no known, a file that is now shorter than known.length, or a file whose first known.length bytes changed, whether by being replaced, cut, or rewritten with the same length. known.length is at least 1 and may be larger than the part. A caller joins its bytes with data and must compare the SHA-256 of the result with hash before it uses them, and ask again without known when they differ. Fails for a relative path and for a path that is missing, unreadable, a folder, a pipe, a socket or a device.`,
       input: Schema.Struct({
         path: Schema.String,
         offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
         length: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: readLimit })),
-        known: Schema.optionalKey(ContentHash),
+        known: Schema.optionalKey(HeldBytes),
       }),
-      output: Schema.Struct({
-        hash: ContentHash,
-        data: Schema.optionalKey(Schema.Uint8ArrayFromBase64),
-      }),
+      output: ReadAnswer,
     }),
   },
 });

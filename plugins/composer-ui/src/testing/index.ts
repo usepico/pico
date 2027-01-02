@@ -11,6 +11,7 @@ import type { Element as DomElement, Window } from "happy-dom";
 export { composerDrafts } from "./drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
+export { retry } from "../ui/draft.ts";
 export { buttonOf, openRun } from "../ui/run.ts";
 export { isPlainClick } from "../ui/field/pointing.ts";
 export {

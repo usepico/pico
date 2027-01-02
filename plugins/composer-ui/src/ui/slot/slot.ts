@@ -36,12 +36,13 @@ export const slotView = (
   const held = editAt(draft, edit.place);
   const lost = draft.messages.find(({ continues }) => continues?.at?.place === edit.place);
   const from = held?.from ?? lost?.continues?.at?.from;
+  const pagerProps = { session, text: "", at: 0, last: false };
   const pager =
     from === undefined
       ? false
       : PagerItem.render(h, {
           key: "pager",
-          props: { session, seq: from, text: "", at: 0, last: false },
+          props: { ...pagerProps, seq: from },
           fallback: () => h.span,
         });
   const blocked = turning || held === undefined;

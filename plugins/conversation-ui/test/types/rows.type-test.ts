@@ -13,6 +13,7 @@ import {
   RowView,
 } from "@usepico/conversation-ui/api";
 import type { SessionId } from "@usepico/transcript/api";
+import type { Composer } from "@usepico/composer-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import type { WorkspaceId } from "@usepico/workspaces/api";
 
@@ -105,3 +106,9 @@ export const idOfCreated = ({ workspace }: Created): WorkspaceId => workspace;
 const gaugeView = FooterView("acme/gauge-ui/gauge");
 declare const footerProps: typeof gaugeView.props.Type;
 export const isLast: boolean = footerProps.last;
+
+declare const editedIn: SessionId;
+export const editOfTheFirstMessage: typeof Composer.props.Type = {
+  session: editedIn,
+  edit: { place: null },
+};

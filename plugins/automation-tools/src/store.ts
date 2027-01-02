@@ -3,7 +3,7 @@ import type * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { JobId } from "@usepico/jobs/api";
 import { Sqlite } from "@usepico/sqlite";
-import type { SessionId } from "@usepico/transcript/api";
+import type { Seq, SessionId } from "@usepico/transcript/api";
 import startsTable from "./migrations/0001-starts.ts";
 
 // An execution a session started, from before it starts until its job has ended. The execution and
@@ -13,18 +13,19 @@ export interface Start {
   readonly session: SessionId;
   readonly automation: string;
   readonly payload: Schema.Json;
+  readonly start: Seq;
 }
 
 const store = (sql: SqlClient.SqlClient) => ({
-  insert: ({ id, session, automation, payload }: Start) =>
+  insert: ({ id, session, automation, payload, start }: Start) =>
     Effect.orDie(sql`
-      INSERT INTO starts (id, session, automation, payload)
-      VALUES (${id}, ${session}, ${automation}, ${JSON.stringify(payload)})
+      INSERT INTO starts (id, session, automation, payload, start)
+      VALUES (${id}, ${session}, ${automation}, ${JSON.stringify(payload)}, ${start})
     `),
   all: Effect.orDie(
     Effect.map(
       sql<Omit<Start, "payload"> & { readonly payload: string }>`
-        SELECT id, session, automation, payload FROM starts ORDER BY id
+        SELECT id, session, automation, payload, start FROM starts ORDER BY id
       `,
       (rows) => rows.map((row): Start => ({ ...row, payload: JSON.parse(row.payload) })),
     ),

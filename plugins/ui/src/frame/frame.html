@@ -150,6 +150,8 @@
           byReader = false;
         });
       });
+      // A picture's load does not bubble and its path stops at the document, so only a capture on the document hears it.
+      document.addEventListener("load", measure, true);
       if (wanted > 0) place();
       measure();
     };

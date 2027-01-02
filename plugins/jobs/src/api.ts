@@ -23,7 +23,7 @@ export const Job = Schema.Struct({
   }),
   start: Seq.annotate({
     description:
-      "Where the job started in the session: the seq of the session's newest entry when pico/jobs/start recorded it, 0 when the session had none. A job began after a message when its start is at or after the message's seq.",
+      "Where the job started in the session: the seq of the session's newest entry when the plugin's work began, 0 when the session had none. A job began after a message when its start is at or after the message's seq.",
   }),
   ended: Schema.NullOr(Schema.Int),
 });
@@ -41,11 +41,15 @@ export const JobsApi = Plugin.api("pico/jobs", {
   actions: {
     start: Action.define({
       description:
-        "Record a job: work your plugin runs in the background for a session, such as a long command. id is a ULID you choose; starting an id again records nothing and answers Duplicate with that job, so starting it again after a restart is safe. Answers NoSession, recording nothing, when the session does not exist or is being deleted; the work has no session to report to, so stop it. Fails when cancel is not an action of your plugin.",
+        "Record a job: work your plugin runs in the background for a session, such as a long command. id is a ULID you choose; starting an id again records nothing and answers Duplicate with that job, so starting it again after a restart is safe. Answers NoSession, recording nothing, when the session does not exist or is being deleted; the work has no session to report to, so stop it. Fails when start is beyond the session's newest entry or when cancel is not an action of your plugin; an id already recorded answers Duplicate instead of failing.",
       input: Schema.Struct({
         id: JobId,
         session: SessionId,
         title: Schema.String,
+        start: Seq.annotate({
+          description:
+            "The seq of the session's newest entry when the work began, 0 when the session had none. Read it first thing, before the work runs or anything waits, and keep it where a restart finds it; a recording that is retried or runs after a restart passes the same value. The job's report goes out with this start, so a rewind to a message the user sent after the work began keeps the report, and a value read later drops it. Fails when it is beyond the session's newest entry.",
+        }),
         cancel: ActionName.annotate({
           description:
             "The action pico/jobs calls with { job }, the job's id, when the model cancels the job and when the job's session is archived. It stops the work and finishes the job as cancelled; a job whose work ended before the cancel reached it keeps the state it ended in.",

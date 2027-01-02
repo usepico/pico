@@ -17,14 +17,18 @@ import {
 } from "@usepico/models/testing";
 import { rewind } from "@usepico/rewind";
 import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
-import { type Seq, SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 
-export { readAll } from "@usepico/loop/testing";
+import { readAll } from "@usepico/loop/testing";
+
+export { readAll };
 export { user } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+export const S8 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T8");
 export const S9 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
 
 export const said = (words: string) => ({
@@ -48,6 +52,8 @@ export interface Options {
   readonly transcript?: typeof transcript;
   // More plugins in the kernel, each under its own data directory name.
   readonly plugins?: ReadonlyArray<Mounted>;
+  // The data directory of the kernel, which a second run over the same one starts again from.
+  readonly dir?: string;
 }
 
 // Runs script on a kernel in a temp directory once every plugin is up, and answers the script's
@@ -86,6 +92,7 @@ export const withSession = <A>(script: (session: Session) => Script<A>, options:
         ...(options.plugins ?? []),
       ],
       script(session),
+      options.dir === undefined ? {} : { dir: options.dir },
     );
     const seen: ReadonlyArray<ReplyInput> = models.seen;
     return { value, seen };
@@ -97,7 +104,15 @@ export const create = Actions.call(LoopApi.actions.create, {
   model: fable,
 });
 
-export const rewindTo = (input: Seq, session = S1) =>
-  Actions.call(RewindApi.actions.to, { session, input });
+// Edits the input at seq: the conversation goes on after the entry before it.
+export const rewindTo = (input: Seq, session = S1) => rewindBefore(session, input);
+
+// The conversation goes on after the entry at seq, under an id of the test's choosing.
+export const rewindAfter = (after: Seq, id: InputId, session = S1) =>
+  Actions.call(RewindApi.actions.to, { session, id, after });
+
+// The seq of the newest entry of the session, 0 for none.
+export const newest = (session = S1) =>
+  Effect.map(readAll(session), (entries) => entries.at(-1)?.seq ?? Seq.make(0));
 
 export const messages = (seen: ReadonlyArray<ReplyInput>) => seen.map(({ messages }) => messages);

@@ -888,3 +888,10 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'if (!loaded && wanted > 0) anchoring(false);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/tab-places-pictures.large.test.ts', harness = 'vitest-large', title = "is put back at the same text after each reload, as the pictures load" }
+
+[[mutant]]
+id = "ui frame: a picture that grows only the overflow of a page does not put it at its place"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'document.addEventListener("load", measure, true);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "puts a page back at its place when it grows after it has loaded, until its reader scrolls it elsewhere" }

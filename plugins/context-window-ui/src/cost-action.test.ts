@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
-import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   completed,
@@ -91,10 +91,7 @@ describe("pico/context-window-ui/cost", () => {
         });
         const last = entries.at(-1);
         if (last === undefined) return yield* Effect.die("no input");
-        const rewound = yield* Actions.call(RewindApi.actions.to, {
-          session: S1,
-          input: last.seq,
-        });
+        const rewound = yield* rewindBefore(S1, last.seq);
         expect(rewound._tag).toBe("Rewound");
         expect(yield* costOf(S1)).toBeCloseTo(1.84, 10);
       }),

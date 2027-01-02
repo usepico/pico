@@ -127,7 +127,7 @@ export default Plugin.define(ProbeApi, {
 
 describe("a release", () => {
   it.live(
-    "moved to another directory, prints its version, and runs like the source entry from a project whose .env, bunfig.toml and tsconfig.json would break it: usage errors exit 64 and, like help, make no home; the daemon starts every plugin of its own, creates a session, reads and edits a file, and writes nothing outside the home; it runs again on the home with a PI_NATIVES_DIR it ignores, and a pico.toml it cannot parse exits 78",
+    "moved to another directory, prints its version, and runs like the source entry from a project whose .env, bunfig.toml and tsconfig.json would break it: usage errors exit 64 and, like help, make no home; the daemon starts every plugin of its own, creates a session, reads and edits a file, and writes nothing outside the home; it runs again on the home with a PI_NATIVES_DIR it ignores, and a pico.toml it cannot parse is a refused start, exit 79",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -210,11 +210,11 @@ describe("a release", () => {
         expect(
           yield* finished({ runtime, args: ["--home", broken, "daemon"], root, env: noCache }),
         ).toEqual({
-          code: 78,
+          code: 79,
           stdout: "",
           stderr: expect.stringMatching(
             new RegExp(
-              `^pico-daemon: ${RegExp.escape(`${broken}/user/pico.toml`)}: [^\\n]+\\n$`,
+              `^pico-daemon: the start was refused, 1 problem:\\npico-daemon:   ${RegExp.escape(`${broken}/user/pico.toml`)}: [^\\n]+\\n$`,
               "u",
             ),
           ),
@@ -302,6 +302,7 @@ describe("a release", () => {
                 ].join("\n"),
               },
               { text: expect.stringMatching(/^To show the user an HTML page/u) },
+              { text: expect.stringMatching(/^# Diagrams\n/u) },
               { text: expect.stringMatching(/^# Ended runs\n/u) },
               { text: expect.stringMatching(/^# Ledger\n/u) },
               {

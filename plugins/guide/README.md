@@ -6,7 +6,7 @@ The model's request lists the skill, with the path of its `SKILL.md`:
 
 ```
 Skills: when a task matches one below, read its SKILL.md first and follow it.
-- write-plugin: Write, change or fix a pico plugin. Use when pico should get a new tool, work differently through code, or bring a skill with a plugin, and when a plugin in user/plugins/ is off or pico runs without user plugins. (<home>/versions/<version>/plugins/guide/skills/write-plugin/SKILL.md)
+- write-plugin: Write, change or fix a pico plugin. Use when pico should get a new tool, work differently through code, or bring a skill with a plugin, and when a plugin in user/plugins/ is off or pico runs restricted. (<home>/versions/<version>/plugins/guide/skills/write-plugin/SKILL.md)
 ```
 
 ## How it behaves

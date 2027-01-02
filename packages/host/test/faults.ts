@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Host from "@usepico/host";
-import { booted, fixture, readFile } from "./host.ts";
+import { booted, fixture, readFile, type Restricted } from "./host.ts";
 import { manifest } from "./user-plugins.ts";
 
 export const recordFile = (home: string) => `${home}/state/plugin-faults.json`;
@@ -14,7 +14,7 @@ export const start = (
   launcher: string | undefined,
   plugins: ReadonlyArray<Host.HostPlugin> = [],
   onRelease?: (release: string) => void,
-  userPluginsOff?: string,
+  restricted?: Restricted,
 ) =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
@@ -23,7 +23,7 @@ export const start = (
       booted(home, plugins, {
         launcher,
         onRelease,
-        ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
+        ...(restricted === undefined ? {} : { restricted }),
       }),
       scope,
     );

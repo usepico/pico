@@ -223,6 +223,55 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("1 second");
         const kept = yield* topOf(window, "ends.html");
         expect(Math.abs(kept - atEnd), `end ${atEnd}, now ${kept}`).toBeLessThanOrEqual(2);
+        const tall = createServer((_, response) => {
+          response.writeHead(200, { "content-type": "image/svg+xml" });
+          response.end(
+            "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='3000'><rect width='10' height='3000' fill='#abc'/></svg>",
+          );
+        });
+        yield* Effect.acquireRelease(
+          Effect.promise(
+            () => new Promise<void>((resolve) => tall.listen(0, "127.0.0.1", resolve)),
+          ),
+          () =>
+            Effect.sync(() => {
+              tall.closeAllConnections();
+              tall.close();
+            }),
+        );
+        const tallAddress = tall.address();
+        const tallPort =
+          typeof tallAddress === "object" && tallAddress !== null ? tallAddress.port : 0;
+        yield* Effect.promise(() =>
+          writeFile(
+            `${project}/overflow.html`,
+            `<style>html,body{height:100%;margin:0}#end{position:absolute;top:0;height:calc(100vh + 400px)}#late{position:absolute;top:calc(100vh + 400px)}</style><div id="end">short</div><script>setTimeout(()=>{const i=document.createElement('img');i.id='late';i.src='http://127.0.0.1:${tallPort}/tall.svg';document.body.appendChild(i)},1500)</script>`,
+          ),
+        );
+        yield* open(window, "overflow", "overflow.html");
+        yield* promise(() => viewOf(window, "overflow.html").ready());
+        yield* promise(() =>
+          frame(window, "overflow.html")
+            .locator("#late")
+            .evaluate((img) => (img as HTMLImageElement).decode()),
+        );
+        yield* Effect.sleep("1 second");
+        yield* settled(
+          promise(() =>
+            frame(window, "overflow.html")
+              .locator("html")
+              .evaluate(() => document.documentElement.scrollHeight),
+          ),
+          (height) => height > 3000,
+          "20 seconds",
+        );
+        yield* wheelBy(window, "overflow.html", 900);
+        yield* scrolledTo(window, "overflow.html", 900);
+        yield* Effect.sleep("1 second");
+        yield* reload(window);
+        yield* promise(() => tabTitled(window, "overflow.html").click());
+        yield* promise(() => viewOf(window, "overflow.html").ready());
+        yield* scrolledTo(window, "overflow.html", 900);
       }).pipe(Effect.scoped),
     400_000,
   );

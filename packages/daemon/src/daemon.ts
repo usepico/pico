@@ -18,7 +18,8 @@ import { holdHomeLock } from "./home-lock.ts";
 import { userHome } from "./homedir.ts";
 import { Restart } from "./restart.ts";
 import { checkConfig } from "./user-plugins.ts";
-import { refuseStart, withoutUserPlugins } from "./start-refused.ts";
+import { restrictedPreset } from "./restricted-preset.ts";
+import { refuseConfig, refuseStart, restrictedReason } from "./start-refused.ts";
 
 type Stop = "restart" | "launcher gone";
 
@@ -83,7 +84,9 @@ export const daemon = (
     const serve = Effect.gen(function* () {
       const started = yield* Deferred.make<Started>();
       const switching = yield* Deferred.make<Host.Switching>();
-      const userPluginsOff = options.restricted ? yield* withoutUserPlugins(home) : undefined;
+      const restricted = options.restricted
+        ? { reason: yield* restrictedReason(home), preset: restrictedPreset }
+        : undefined;
       const host = yield* Layer.build(
         Host.layer({
           home,
@@ -99,9 +102,9 @@ export const daemon = (
             Effect.provideService(checkConfig({ home, release }), FileSystem.FileSystem, fs),
           ),
           refuseStart: refuseStart(home, fs),
-          ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
+          ...(restricted === undefined ? {} : { restricted }),
         }),
-      );
+      ).pipe(Effect.catchTag("BadConfig", refuseConfig(home)));
       const report = Context.get(host, Host.Report);
       yield* Deferred.succeed(switching, yield* Host.switching(home, report));
       const { page, plugins } = report;

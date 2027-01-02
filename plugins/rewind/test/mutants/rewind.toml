@@ -3,122 +3,257 @@ select = ['plugins/rewind/**', '!plugins/rewind/test/mutants/**']
 [[mutant]]
 id = 'rewind: to writes the rewind entry without expect'
 file = 'plugins/rewind/src/index.ts'
-find = '''
-        entries: [marker(input)],
-        expect: { last },
-'''
-replace = '''
-        entries: [marker(input)],
-'''
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'answers Busy and writes no rewind entry when a run starts between its check of the session and its write' }
+find = '        expect: { last },'
+replace = ''
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Busy and writes no rewind entry when a run starts between its check of the session and its write" }
 
 [[mutant]]
 id = 'rewind: to answers Busy after any write that lands between its check and its write'
 file = 'plugins/rewind/src/index.ts'
 find = 'if (written._tag === "Conflict") continue;'
 replace = 'if (written._tag === "Conflict") return { _tag: "Busy" } as const;'
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'checks the session again when another entry lands between its check and its write, and rewinds the session that is still idle' }
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "checks the session again when another entry lands between its check and its write, and rewinds the session that is still idle" }
 
 [[mutant]]
 id = 'rewind: to rewinds a session whose run is open'
 file = 'plugins/rewind/src/index.ts'
-find = 'if (mark?.kind === "run-start") return { _tag: "Busy" } as const;'
-replace = ''
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Busy and writes nothing while the session's run is open" }
+find = 'const open = mark?.kind === "run-start";'
+replace = 'const open = false;'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Busy for a place before a message while the run is open, and NotAPlace for the session's newest entry, which is then the middle of a reply" }
 
 [[mutant]]
-id = 'rewind: to takes the seq of an entry of another kind for an input'
+id = 'rewind: to takes the seq of an entry of another session for a place'
 file = 'plugins/rewind/src/index.ts'
-find = 'if (found?.seq !== input) return { _tag: "NotAnInput" } as const;'
-replace = 'if (found === undefined) return { _tag: "NotAnInput" } as const;'
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'answers Hidden for an input a rewind left out, NotAnInput for a seq that holds no input, and NoSession for a session that does not exist, and writes nothing' }
+find = 'if (found?.seq !== after) return false;'
+replace = 'if (found === undefined) return false;'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers NotAPlace for the middle of a reply, a seq past the session's end and a seq of another session, NoSession for a session that does not exist, and writes nothing" }
 
 [[mutant]]
-id = 'rewind: to rewinds an input an earlier rewind hid'
+id = 'rewind: to looks the place up after the seq before it, which fails for seq 0'
 file = 'plugins/rewind/src/index.ts'
-find = 'if (hides(rangesOf(yield* markersOf(session)), input)) return { _tag: "Hidden" } as const;'
-replace = ''
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'answers Hidden for an input a rewind left out, NotAnInput for a seq that holds no input, and NoSession for a session that does not exist, and writes nothing' }
+find = '...(after === 0 ? {} : { after: Seq.make(after - 1) }),'
+replace = 'after: Seq.make(after - 1),'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers NotAPlace for the middle of a reply, a seq past the session's end and a seq of another session, NoSession for a session that does not exist, and writes nothing" }
 
 [[mutant]]
-id = 'rewind: to answers NotAnInput for a session that does not exist'
+id = 'rewind: to takes the newest entry for a place while a run is open'
+file = 'plugins/rewind/src/index.ts'
+find = 'if (next === undefined) return !open;'
+replace = 'if (next === undefined) return true;'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Busy for a place before a message while the run is open, and NotAPlace for the session's newest entry, which is then the middle of a reply" }
+
+[[mutant]]
+id = 'rewind: to refuses the entry directly before a rewind'
+file = 'plugins/rewind/src/index.ts'
+find = 'return next.kind === markerKind || (next.kind === "input" && !isNotice(next.data));'
+replace = 'return next.kind === "input" && !isNotice(next.data);'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "accepts the session's newest entry as a place once its run has ended, and an entry directly before a rewind" }
+
+[[mutant]]
+id = 'rewind: to takes the entry directly before a job report for a place'
+file = 'plugins/rewind/src/index.ts'
+find = 'return next.kind === markerKind || (next.kind === "input" && !isNotice(next.data));'
+replace = 'return next.kind === markerKind || next.kind === "input";'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers NotAPlace for the entry directly before a job report" }
+
+[[mutant]]
+id = 'rewind: to rewinds again for an id it already rewound'
+file = 'plugins/rewind/src/index.ts'
+find = 'if (done !== undefined) return { _tag: "Duplicate", seq: done.seq } as const;'
+replace = ''
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Duplicate for an id it already rewound, whatever its place, writes nothing and leaves the run of the message sent since going on" }
+
+[[mutant]]
+id = 'rewind: to answers NoSession for a session that does not exist'
 file = 'plugins/rewind/src/index.ts'
 find = '''
       if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
         return { _tag: "NoSession" } as const;
 '''
 replace = ''
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'answers Hidden for an input a rewind left out, NotAnInput for a seq that holds no input, and NoSession for a session that does not exist, and writes nothing' }
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers NotAPlace for the middle of a reply, a seq past the session's end and a seq of another session, NoSession for a session that does not exist, and writes nothing" }
+
+[[mutant]]
+id = 'rewind: to writes a rewind entry without its key'
+file = 'plugins/rewind/src/index.ts'
+find = 'entries: [{ ...marker(after), key: keyOf(id) }],'
+replace = 'entries: [marker(after)],'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "writes one rewind entry keyed by its id after the entries of the session and answers Rewound with its seq; each later request leaves out every entry between the place and the rewind" }
+
+[[mutant]]
+id = 'rewind: a repeat with the same id is no Duplicate when its entry is the newest'
+file = 'plugins/rewind/src/index.ts'
+find = '      const done = (yield* markersOf(session)).find(({ key }) => key === keyOf(id));'
+replace = '      const done = (yield* markersOf(session)).slice(0, -1).find(({ key }) => key === keyOf(id));'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Duplicate for an id it already rewound, whatever its place, writes nothing and leaves the run of the message sent since going on" }
 
 [[mutant]]
 id = 'rewind: requests keep the hidden range'
 file = 'plugins/rewind/src/index.ts'
-find = '''
-                case "hidden":
-                  return [];
-'''
-replace = '''
-                case "hidden":
-                  return [entry];
-'''
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "writes one rewind entry after the session's entries and answers Rewound with its seq; each later request leaves out every rewound input and all that followed it" }
+find = 'if (visibility === "hidden") return [];'
+replace = 'if (visibility === "hidden") return [entry];'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "writes one rewind entry keyed by its id after the entries of the session and answers Rewound with its seq; each later request leaves out every entry between the place and the rewind" }
 
 [[mutant]]
-id = 'rewind: a rewind keeps the input it rewinds to'
-file = 'plugins/rewind/src/hidden.ts'
-find = 'from <= seq && seq < to'
-replace = 'from < seq && seq < to'
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "writes one rewind entry after the session's entries and answers Rewound with its seq; each later request leaves out every rewound input and all that followed it" }
-
-[[mutant]]
-id = 'rewind: only the newest rewind hides its range'
+id = 'rewind: a rewind entry is left out of its own line'
 file = 'plugins/rewind/src/hidden.ts'
 find = 'ranges.some(({ from, to }) => from <= seq && seq < to)'
-replace = 'ranges.slice(-1).some(({ from, to }) => from <= seq && seq < to)'
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "writes one rewind entry after the session's entries and answers Rewound with its seq; each later request leaves out every rewound input and all that followed it" }
+replace = 'ranges.some(({ from, to }) => from <= seq && seq <= to)'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind" }
+
+[[mutant]]
+id = 'rewind: a rewind keeps the first entry after its place'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'ranges.push({ from: Seq.make(entry.data.after + 1), to: entry.seq });'
+replace = 'ranges.push({ from: Seq.make(entry.data.after + 2), to: entry.seq });'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "writes one rewind entry keyed by its id after the entries of the session and answers Rewound with its seq; each later request leaves out every entry between the place and the rewind" }
 
 [[mutant]]
 id = "rewind: a rewind keeps entries of other plugins' kinds in its range"
 file = 'plugins/rewind/src/hidden.ts'
 find = 'if (kind !== "input" || !isNotice(data)) return entryHidden ? "hidden" : "shown";'
-replace = '''if (kind !== "input" || !isNotice(data))
-    return entryHidden && ["model", "input", "run-start", "model-result", "tool-result", "resume", "run-end"].includes(kind) ? "hidden" : "shown";'''
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind' }
+replace = '''
+if (kind !== "input" || !isNotice(data))
+    return entryHidden && ["model", "input", "run-start", "model-result", "tool-result", "resume", "run-end"].includes(kind) ? "hidden" : "shown";
+'''
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind" }
 
 [[mutant]]
-id = 'rewind: to has no Hidden answer'
-file = 'plugins/rewind/src/api.ts'
-find = 'output: Schema.Union([Rewound, Busy, NotAnInput, Hidden, NoSession]),'
-replace = 'output: Schema.Union([Rewound, Busy, NotAnInput, NoSession]),'
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'answers Hidden for an input a rewind left out, NotAnInput for a seq that holds no input, and NoSession for a session that does not exist, and writes nothing' }
+id = 'rewind: the line goes back to the entry before the rewind instead of its place'
+file = 'plugins/rewind/src/hidden.ts'
+find = '    at = entry.data.after;'
+replace = '    at = entry.seq - 1;'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "sends the line that ends at the chosen place: version 1 and a new message, then version 2 and a new message" }
 
 [[mutant]]
-id = 'rewind: to looks the input up before the seq after it, which fails for the largest seq'
+id = 'rewind: a rewind of an earlier return is taken for a rewind of the line'
+file = 'plugins/rewind/src/hidden.ts'
+find = '    if (entry.seq > at) continue;'
+replace = ''
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "sends the line that ends at the chosen place: version 1 and a new message, then version 2 and a new message" }
+
+[[mutant]]
+id = 'rewind: the line that ends at a place has no hidden tail'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'const ranges: Array<Range> = end === undefined ? [] : [{ from: Seq.make(end + 1), to: Infinity }];'
+replace = 'const ranges: Array<Range> = [];'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "ends at the place given, and judges what lies past it by the same rule" }
+
+[[mutant]]
+id = 'rewind: the line that ends at a place ignores the place'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'let at = end ?? Infinity;'
+replace = 'let at = Infinity;'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "ends at the place given, and judges what lies past it by the same rule" }
+
+[[mutant]]
+id = 'rewind: a rewind does not move the line of versions'
+file = 'plugins/rewind/src/versions.ts'
+find = '      tip = tipAfter(entry.data.after);'
+replace = ''
+catcher = { test = 'plugins/rewind/src/versions.property.test.ts', title = "shows the entries of the line to any place and agrees with the tree on the versions of each message and the newest end of each" }
+
+[[mutant]]
+id = 'rewind: a version ends at its own message'
+file = 'plugins/rewind/src/versions.ts'
+find = 'if (parent !== null && parent !== undefined) stand(ends.get(message) ?? message, parent);'
+replace = ''
+catcher = { test = 'plugins/rewind/src/versions.property.test.ts', title = "shows the entries of the line to any place and agrees with the tree on the versions of each message and the newest end of each" }
+
+[[mutant]]
+id = 'rewind: the entry before a rewind ends no version'
+file = 'plugins/rewind/src/versions.ts'
+find = 'if (before !== undefined && before.kind !== markerKind) stand(before.seq, tip);'
+replace = ''
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "ends a version at the entry before the rewind that left it, while it is the only one" }
+
+[[mutant]]
+id = 'rewind: the newest entry ends no version'
+file = 'plugins/rewind/src/versions.ts'
+find = 'if (newest !== undefined && newest.kind !== markerKind) stand(newest.seq, tip);'
+replace = ''
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "lists the messages that stand at one point with the newest end below each" }
+
+[[mutant]]
+id = 'rewind: a job report is a message of the user'
+file = 'plugins/rewind/src/versions.ts'
+find = 'const isMessage = ({ kind, data }: Read) => kind === "input" && !isNotice(data);'
+replace = 'const isMessage = ({ kind }: Read) => kind === "input";'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "keeps a message a version of the one it replaces when a job report and its run landed between the rewind and the message" }
+
+[[mutant]]
+id = 'rewind: a version ends at its first entry only'
+file = 'plugins/rewind/src/versions.ts'
+find = 'if (at !== null) ends.set(at, Math.max(ends.get(at) ?? 0, entry) as Seq);'
+replace = 'if (at !== null) ends.set(at, ends.get(at) ?? entry);'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "lists the messages that stand at one point with the newest end below each" }
+
+[[mutant]]
+id = 'rewind: every rewind is a return'
+file = 'plugins/rewind/src/index.ts'
+find = 'return input !== undefined && hiddenFrom(rangesOf(earlier), input.seq) !== undefined;'
+replace = 'return input !== undefined;'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "says that files may have changed once before the first input after a return, and not for a plain edit, an edit of the message while the older version is the conversation, or a rewind to the end of the line" }
+
+[[mutant]]
+id = 'rewind: a return counts only the messages of the user'
+file = 'plugins/rewind/src/index.ts'
+find = '({ seq, kind }) => kind === "input" && seq <= after &&'
+replace = '({ seq, kind, data }) => kind === "input" && !isNotice(data) && seq <= after &&'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "says that files may have changed after a return that brings back only a job report and its run" }
+
+[[mutant]]
+id = 'rewind: a return counts an input that the line to the place had left out'
+file = 'plugins/rewind/src/index.ts'
+find = 'hiddenFrom(toPlace, seq) === undefined'
+replace = 'true'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "says nothing about files when a rewind goes back to a place that holds the line the conversation already had" }
+
+[[mutant]]
+id = 'rewind: the files line comes after the text of the input'
+file = 'plugins/rewind/src/index.ts'
+find = 'text: `${lines.join("\n")}\n${entry.data.text}`'
+replace = 'text: `${entry.data.text}\n${lines.join("\n")}`'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "sends the line that ends at the chosen place: version 1 and a new message, then version 2 and a new message" }
+
+[[mutant]]
+id = 'rewind: the files line stays on every input after a return'
 file = 'plugins/rewind/src/index.ts'
 find = '''
-        ...(input === 0 ? {} : { after: Seq.make(input - 1) }),
-        limit: 1,
+      carrying.add(entry.seq);
+      waiting = false;
 '''
-replace = '''
-        before: Seq.make(input + 1),
-        order: "desc",
-        limit: 1,
-'''
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'answers Hidden for an input a rewind left out, NotAnInput for a seq that holds no input, and NoSession for a session that does not exist, and writes nothing' }
+replace = '      carrying.add(entry.seq);'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "sends the line that ends at the chosen place: version 1 and a new message, then version 2 and a new message" }
 
 [[mutant]]
-id = 'rewind: to looks the input up after the seq before it, which fails for seq 0'
+id = 'rewind: the files line is left out for a job report'
 file = 'plugins/rewind/src/index.ts'
-find = '...(input === 0 ? {} : { after: Seq.make(input - 1) }),'
-replace = 'after: Seq.make(input - 1),'
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'answers Hidden for an input a rewind left out, NotAnInput for a seq that holds no input, and NoSession for a session that does not exist, and writes nothing' }
+find = 'else if (waiting && entry.kind === "input") {'
+replace = 'else if (waiting && entry.kind === "input" && !isNotice(entry.data)) {'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "puts the files line before a job report that is the first input after a return, ahead of the line about the report's start" }
+
+[[mutant]]
+id = 'rewind: a return that the line left still counts'
+file = 'plugins/rewind/src/index.ts'
+find = '''
+    if (visibilityOf(ranges, entry) === "hidden") continue;
+    if (brings(entry))'''
+replace = '''
+    if (brings(entry))'''
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "says that files may have changed once before the first input after a return, and not for a plain edit, an edit of the message while the older version is the conversation, or a rewind to the end of the line" }
+
+[[mutant]]
+id = 'rewind: the request says nothing about files'
+file = 'plugins/rewind/src/index.ts'
+find = '...(carrying.has(entry.seq) ? [filesMayDiffer] : []),'
+replace = ''
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "sends the line that ends at the chosen place: version 1 and a new message, then version 2 and a new message" }
 
 [[mutant]]
 id = 'rewind: to is a tool the model sees'
 file = 'plugins/rewind/src/index.ts'
-find = '''
-      return { to: { run: ({ session, input }) => rewindTo(session, input) } };
-'''
+find = '      return { to: { run: ({ session, id, after }) => rewindTo(session, id, after) } };'
 replace = '''
       yield* Hooks.on(
         (yield* Effect.promise(() => import("@usepico/tools/api"))).ToolsApi.hooks.register,
@@ -133,37 +268,30 @@ replace = '''
           ]),
         { stage: "extend" },
       );
-      return { to: { run: ({ session, input }) => rewindTo(session, input) } };
+      return { to: { run: ({ session, id, after }) => rewindTo(session, id, after) } };
 '''
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'offer the model no tool of pico/rewind' }
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "offer the model no tool of pico/rewind" }
 
 [[mutant]]
 id = 'rewind: requests hide the rewound entries in filter, after the filter handlers of plugins whose names sort earlier'
 file = 'plugins/rewind/src/index.ts'
 find = '{ stage: "init" },'
 replace = '{ stage: "filter" },'
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind' }
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind" }
 
 [[mutant]]
 id = 'rewind: requests hide the rewound entries in extend, after the extend handlers of plugins whose names sort earlier'
 file = 'plugins/rewind/src/index.ts'
 find = '{ stage: "init" },'
 replace = '{ stage: "extend" },'
-catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind' }
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind" }
 
 [[mutant]]
-id = 'rewind: hiddenFrom answers the start of the newest range instead of the lowest'
-file = 'plugins/rewind/src/hidden.ts'
-find = 'range.from < lowest'
-replace = 'range.from > lowest'
-catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads a hidden range once, whatever it holds: a rewind inside another" }
-
-[[mutant]]
-id = 'rewind: hiddenFrom answers a start for a seq no range hides'
-file = 'plugins/rewind/src/hidden.ts'
-find = 'hides([range], seq) &&'
-replace = ''
-catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends the number of the newest reply a rewind leaves in the conversation, and null when it leaves none" }
+id = 'rewind: to has no Duplicate answer'
+file = 'plugins/rewind/src/api.ts'
+find = 'output: Schema.Union([Rewound, Duplicate, Busy, NotAPlace, NoSession]),'
+replace = 'output: Schema.Union([Rewound, Busy, NotAPlace, NoSession]),'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Duplicate for an id it already rewound, whatever its place, writes nothing and leaves the run of the message sent since going on" }
 
 [[mutant]]
 id = 'rewind: a notice is left out when a rewind takes back the notice but not its start'
@@ -201,9 +329,15 @@ catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "reaches the mod
 [[mutant]]
 id = 'rewind: the taken-back line comes after the notice text'
 file = 'plugins/rewind/src/index.ts'
-find = '`${startTakenBack}\n${entry.data.text}`'
-replace = '`${entry.data.text}\n${startTakenBack}`'
-catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "reaches the model with one line after [from ...] when a rewind takes back its start only, leaving the stored entry as written" }
+find = '''
+                withLines(entry, [
+                  ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),
+                  ...(visibility === "start-taken-back" ? [startTakenBack] : []),'''
+replace = '''
+                withLines(entry, [
+                  ...(visibility === "start-taken-back" ? [startTakenBack] : []),
+                  ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),'''
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "puts the files line before a job report that is the first input after a return, ahead of the line about the report's start" }
 
 [[mutant]]
 id = 'rewind: a notice is judged by its own seq only'
@@ -215,3 +349,24 @@ replace = '''
   if (kind !== "input" || !isNotice(data) || true) return entryHidden ? "hidden" : "shown";
 '''
 catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "tells hidden, shown and shown with its start taken back apart" }
+
+[[mutant]]
+id = 'rewind: hiddenFrom answers the end of the range'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'ranges.find(({ from, to }) => from <= seq && seq < to)?.from'
+replace = 'ranges.find(({ from, to }) => from <= seq && seq < to)?.to'
+catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads a hidden range once, whatever it holds: a rewind inside another" }
+
+[[mutant]]
+id = 'rewind: hiddenFrom answers a start for a seq no range hides'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'ranges.find(({ from, to }) => from <= seq && seq < to)?.from'
+replace = 'ranges.find(({ from }) => from <= seq)?.from'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "answers the first seq of the range that holds a seq, and none for a seq outside every range" }
+
+[[mutant]]
+id = 'rewind: to reads the run mark after the rewinds, so a same-id call that opened a run in between gets Busy'
+file = 'plugins/rewind/src/index.ts'
+find = 'const open = mark?.kind === "run-start";'
+replace = 'const open = (yield* read({ session, where: kinds(["run-start", "run-end"]), order: "desc", limit: 1 })).entries[0]?.kind === "run-start";'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Duplicate, not Busy, when a call with the same id writes its rewind and opens a run for its message between its read of the rewinds and its next read" }

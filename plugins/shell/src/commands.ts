@@ -3,7 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { JobId } from "@usepico/jobs/api";
-import { SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { type Ending, lost, parseEnding } from "./ending.ts";
 import { liveWindow, shownLimit } from "./limits.ts";
 
@@ -14,6 +14,7 @@ export const Meta = Schema.Struct({
   timeout: Schema.Int,
   session: Schema.NullOr(SessionId),
   started: Schema.Int,
+  start: Schema.NullOr(Seq),
   call: Schema.optionalKey(Schema.String),
 });
 export type Meta = typeof Meta.Type;

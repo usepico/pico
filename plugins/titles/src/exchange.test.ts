@@ -13,6 +13,7 @@ import {
   lastSeq,
   made,
   rewind,
+  rewindAfter,
   run,
   S1,
   scriptedModels,
@@ -23,23 +24,6 @@ import { warningsInto } from "@usepico/kernel/testing";
 
 const asked = (request: { readonly input: { readonly messages: ReadonlyArray<unknown> } }) =>
   JSON.stringify(request.input.messages);
-
-const pausing = (gate: Deferred.Deferred<void>, armed: { on: boolean }): typeof transcript => ({
-  ...transcript,
-  setup: () =>
-    Effect.map(transcript.setup(), (handlers) => ({
-      ...handlers,
-      read: {
-        run: (request, call) =>
-          armed.on && request.where?.field === "kind" && request.where.values.includes("input")
-            ? Effect.suspend(() => {
-                armed.on = false;
-                return Effect.tap(handlers.read.run(request, call), () => Deferred.await(gate));
-              })
-            : handlers.read.run(request, call),
-      },
-    })),
-});
 
 describe("which exchange of a session is titled", () => {
   it.effect(
@@ -83,6 +67,32 @@ describe("which exchange of a session is titled", () => {
             expect(sent).toContain("Why is the pool full?");
             expect(sent).toContain("Too many open connections");
             expect(sent).not.toContain("Why does login time out?");
+          }),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "titles from the first input again when the conversation went back to the version that holds it",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asTitles(
+          models,
+          Effect.gen(function* () {
+            yield* made(S1);
+            yield* client(S1, "Why does login time out?");
+            const first = yield* lastSeq(S1);
+            yield* run(S1, [null]);
+            const end = yield* lastSeq(S1);
+            yield* rewind(S1, first);
+            yield* client(S1, "Why is the pool full?");
+            yield* rewindAfter(S1, end);
+            yield* run(S1, ["Too many open connections"]);
+            const sent = asked(yield* nextRequest(models));
+            expect(sent).toContain("Why does login time out?");
+            expect(sent).toContain("Too many open connections");
+            expect(sent).not.toContain("Why is the pool full?");
           }),
         );
       }).pipe(Effect.scoped),
@@ -369,99 +379,36 @@ describe("which exchange of a session is titled", () => {
   );
 
   it.effect(
-    "asks nothing for the old first input when a try that read it resumes after a rewind and a new input",
+    "replaces the request of an edited first input with the one of the first input that the conversation went back to",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const gate = yield* Deferred.make<void>();
-        const armed = { on: false };
         yield* asTitles(
           models,
           Effect.gen(function* () {
             yield* made(S1);
             yield* client(S1, "Why does login time out?");
             const first = yield* lastSeq(S1);
-            armed.on = true;
             yield* run(S1, ["The pool is full"]);
+            yield* reply(yield* nextRequest(models), text(""));
             yield* settle;
-            yield* rewind(S1, first);
-            yield* client(S1, "Why is the build red?");
-            yield* Deferred.succeed(gate, undefined);
-            yield* settle;
-            expect(models.seen).toHaveLength(0);
-            yield* run(S1, ["A test fails"]);
-            const request = yield* nextRequest(models);
-            expect(asked(request)).toContain("Why is the build red?");
-            expect(asked(request)).not.toContain("The pool is full");
-          }),
-          { transcript: pausing(gate, armed) },
-        );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "does not pair the old first input with the new reply when a try that read it resumes after a rewind, a new input and its reply, whose own request brought no title",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const gate = yield* Deferred.make<void>();
-        const armed = { on: false };
-        yield* asTitles(
-          models,
-          Effect.gen(function* () {
-            yield* made(S1);
-            yield* client(S1, "Why does login time out?");
-            const first = yield* lastSeq(S1);
-            armed.on = true;
-            yield* run(S1, ["The pool is full"]);
-            yield* settle;
+            const end = yield* lastSeq(S1);
             yield* rewind(S1, first);
             yield* client(S1, "Why is the build red?");
             yield* run(S1, ["A test fails"]);
-            const request = yield* nextRequest(models);
-            expect(asked(request)).toContain("Why is the build red?");
-            yield* reply(request, text(""));
-            yield* settle;
-            yield* Deferred.succeed(gate, undefined);
-            yield* settle;
-            expect(models.seen).toHaveLength(1);
-            expect(yield* storedTitles(S1)).toStrictEqual([]);
-          }),
-          { transcript: pausing(gate, armed) },
-        );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "does not let a try that read the old first input stop the request of the newer one",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const gate = yield* Deferred.make<void>();
-        const armed = { on: false };
-        yield* asTitles(
-          models,
-          Effect.gen(function* () {
-            yield* made(S1);
-            yield* client(S1, "Why does login time out?");
-            const first = yield* lastSeq(S1);
-            armed.on = true;
-            yield* run(S1, ["The pool is full"]);
-            yield* settle;
-            yield* rewind(S1, first);
-            yield* client(S1, "Why is the build red?");
-            yield* run(S1, ["A test fails"]);
-            const request = yield* nextRequest(models);
-            yield* Deferred.succeed(gate, undefined);
-            yield* settle;
-            yield* reply(request, text("Red build"));
+            const edited = yield* nextRequest(models);
+            yield* rewindAfter(S1, end);
+            yield* client(S1, "Thanks");
+            yield* run(S1, ["You are welcome"]);
+            const back = yield* nextRequest(models);
+            expect(asked(back)).toContain("Why does login time out?");
+            yield* reply(edited, text("Red build"));
+            yield* reply(back, text("Login timeouts"));
             yield* settle;
             expect((yield* storedTitles(S1)).map(({ data }) => data)).toStrictEqual([
-              { title: "Red build" },
+              { title: "Login timeouts" },
             ]);
-            expect(models.seen).toHaveLength(1);
           }),
-          { transcript: pausing(gate, armed) },
         );
       }).pipe(Effect.scoped),
   );

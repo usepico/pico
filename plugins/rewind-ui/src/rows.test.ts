@@ -22,7 +22,9 @@ const notice = (seq: number, start?: number) =>
     text: "done",
     ...(start === undefined ? {} : { start }),
   });
-const rewound = (seq: number, input: number) => seed(seq, "rewind", { input });
+// The conversation goes on after the entry before the message at input.
+const rewound = (seq: number, input: number) => seed(seq, "rewind", { after: input - 1 });
+const wentTo = (seq: number, after: number) => seed(seq, "rewind", { after });
 
 const keys = (rows: ReadonlyArray<Row>) =>
   rows.map(({ type, key }) => `${type.split("/").at(-1)} ${key}`);
@@ -65,6 +67,21 @@ describe("the rows a rewind leaves out", () => {
       rewound(9, 5),
     ]);
     expect(keys(rows)).toStrictEqual(["user 2", "notice 6"]);
+  });
+
+  it("shows the rows of the version the conversation went back to, and none of the version it left", () => {
+    const rows = hideRewound([
+      user(2),
+      reply(3),
+      user(5),
+      reply(6),
+      rewound(7, 5),
+      user(8),
+      reply(9),
+      wentTo(10, 6),
+      user(11),
+    ]);
+    expect(keys(rows)).toStrictEqual(["user 2", "assistant 3", "user 5", "assistant 6", "user 11"]);
   });
 
   it("leaves a row with no seq where it is", () => {

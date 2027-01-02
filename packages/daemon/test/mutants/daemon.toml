@@ -450,17 +450,17 @@ replace = '    isOff(plugins.length),'
 catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = 'takes the heading from its caller, with the same rows under it' }
 
 [[mutant]]
-id = "daemon: a file of the phone's page is given in another form than base64"
+id = "daemon: a file of a page is given in another form than base64"
 file = 'packages/daemon/src/restart.ts'
 find = 'Buffer.from(file.bytes).toString("base64")'
 replace = 'Buffer.from(file.bytes).toString("hex")'
 catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "lists the files of the page this start runs with, and gives each one's bytes in base64" }
 
 [[mutant]]
-id = "daemon: the phone's page is looked up by the id its caller names"
+id = "daemon: the page is looked up by the id its caller names"
 file = 'packages/daemon/src/restart.ts'
-find = 'inHome(phonePage(home, page)).pipe('
-replace = 'inHome(phonePage(home, "aaaaaaaaaaaa")).pipe('
+find = 'inHome(shellPage(home, page, shell)).pipe('
+replace = 'inHome(shellPage(home, "aaaaaaaaaaaa", shell)).pipe('
 catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "fails to list a page that its start runs with and the home no longer has" }
 
 [[mutant]]
@@ -544,7 +544,7 @@ replace = 'reason: Schema.Literals(["no such page"]),'
 catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "refuses a path outside the page, a page it does not have and a file it does not list, by type" }
 
 [[mutant]]
-id = "daemon: the phone's page is looked up in no home"
+id = "daemon: the page is looked up in no home"
 file = 'packages/daemon/src/daemon.ts'
 find = """          plugins: builtins(
             home,"""
@@ -677,3 +677,38 @@ find = """  "@usepico/guide",
 """
 replace = ''
 catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = 'runs the preset, pico/ui included, whatever pico.toml turns off, with every user plugin off for the refusal, and a restart after the clash is gone starts normally with pico/ui off again' }
+
+[[mutant]]
+id = "daemon: a page is listed for the phone whatever shell is asked"
+file = 'packages/daemon/src/restart.ts'
+find = 'inHome(shellPage(home, page, shell)).pipe('
+replace = 'inHome(shellPage(home, page, "phone")).pipe('
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "gives the desktop the page's own files and none of the window's code, and the phone its files when no shell is named" }
+
+[[mutant]]
+id = "daemon: a page's file is read from the phone whatever shell is asked"
+file = 'packages/daemon/src/restart.ts'
+find = 'inHome(shellFile(home, id, shell, path)).pipe('
+replace = 'inHome(shellFile(home, id, "phone", path)).pipe('
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "gives the desktop the page's own files and none of the window's code, and the phone its files when no shell is named" }
+
+[[mutant]]
+id = "daemon: a page is listed for the desktop when no shell is named"
+file = 'packages/daemon/src/restart.ts'
+find = 'run: ({ shell = "phone" }) =>'
+replace = 'run: ({ shell = "desktop" }) =>'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "gives the desktop the page's own files and none of the window's code, and the phone its files when no shell is named" }
+
+[[mutant]]
+id = "daemon: a file is read from the desktop when no shell is named"
+file = 'packages/daemon/src/restart.ts'
+find = 'run: ({ id, path, shell = "phone" }) =>'
+replace = 'run: ({ id, path, shell = "desktop" }) =>'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "refuses the window's code as no such file in either shell, and a phone file asked for as a desktop file" }
+
+[[mutant]]
+id = "daemon: a shell that does not exist is taken for one"
+file = 'packages/daemon/src/api.ts'
+find = 'const Shell = Schema.Literals(shellNames);'
+replace = 'const Shell = Schema.String;'
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "fails as invalid input for a shell that does not exist" }

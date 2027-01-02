@@ -3405,11 +3405,11 @@ replace = '    throw new Error("log");'
 catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "opens the window with the copy although the log cannot be written" }
 
 [[mutant]]
-id = 'desktop routes: the window code of a page is served to its page'
+id = "desktop routes: the page's files are looked up in the phone's list"
 file = 'plugins/ui/desktop/src/main/routes.ts'
-find = 'const file = windowFiles.includes(path)'
-replace = 'const file = false'
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists" }
+find = 'Option.getOrUndefined(page)?.shells.desktop.find((each) => each.path === path)'
+replace = 'Option.getOrUndefined(page)?.shells.phone.find((each) => each.path === path)'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its two files hold" }
 
 [[mutant]]
 id = 'desktop loader: a failure after the call is not logged'
@@ -3442,7 +3442,7 @@ catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds a
 [[mutant]]
 id = 'desktop shell: the page does not bring the window code'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '    ...(await windowCode()),'
+find = '  code: await windowCode(),'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds the app as a loader with a copy of the window code, which the page of each start brings byte for byte, and which names no path of the machine that built it" }
 
@@ -3465,7 +3465,7 @@ id = 'desktop window code: the name of the code leaves out the preload script'
 file = 'plugins/ui/desktop/src/main/code.ts'
 find = '${sha256(readFileSync(join(dir, preloadFile)))}'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its two files hold" }
 
 [[mutant]]
 id = 'desktop main: the window code ignores the page that failed'

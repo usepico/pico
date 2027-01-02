@@ -42,6 +42,7 @@ export default {
   page: \`\${here}/page.ts\`,
   worker: \`\${here}/worker.ts\`,
   files: { "some.wasm": \`\${here}/some.wasm\`, "made.bin": new TextEncoder().encode("bytes of a shell") },
+  code: { "program.bin": new TextEncoder().encode("bytes of a program") },
   html: async (content) => {
     const has = (name) => content.plugins.some((plugin) => plugin.package === name);
     if (has("@me/quits")) process.exit(7);

@@ -331,3 +331,17 @@ file = 'packages/release-blob/src/rebuild.ts'
 find = 'into: resolve(part.into)'
 replace = 'into: part.into'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "is rebuilt beside itself like one that does not" }
+
+[[mutant]]
+id = "release-blob: a path that differs from the index is not named"
+file = 'packages/release-blob/src/differences.ts'
+find = '.filter((path) => wanted.get(path) !== held.get(path))'
+replace = '.filter((path) => wanted.get(path) === held.get(path))'
+catcher = { test = 'packages/release-blob/src/differences.test.ts', title = "names a changed file, an added one, a removed one, and a link with another target" }
+
+[[mutant]]
+id = "release-blob: a changed file mode counts as a difference"
+file = 'packages/release-blob/src/differences.ts'
+find = '? `file ${index.blobs[entry.blob]?.sha256 ?? ""}`'
+replace = '? `file ${entry.mode} ${index.blobs[entry.blob]?.sha256 ?? ""}`'
+catcher = { test = 'packages/release-blob/src/differences.test.ts', title = "names no path for the folder the index was packed from, whatever its modes" }

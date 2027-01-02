@@ -9,7 +9,7 @@ dist=$(cd "$3" && pwd)
 version=$4 repo=$5
 desktop="$(cd "$(dirname "$0")/../../plugins/ui/desktop/scripts" && pwd)"
 bump() { echo "${version%.*}.$((${version##*.} + $1))"; }
-next=$(bump 1) last=$(bump 2)
+next=$(bump 1) last=$(bump 2) after=$(bump 3) refused=$(bump 4)
 work=$(mktemp -d)
 home="$work/pico home"
 app="$home/app/pico.app"
@@ -48,6 +48,7 @@ cleanup() {
   close_window
   run "$home/bin/usepico" stop >/dev/null 2>&1 || true
   kill "$model_pid" 2>/dev/null || true
+  kill "${server_pid:-}" 2>/dev/null || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -81,6 +82,65 @@ package() {
   bun "$desktop/package-app.ts" --platform darwin --version "$1" --out "$work/stage/app"
   bun "$(dirname "$0")/../release-package.ts" --target darwin-arm64 --stage "$work/stage" --binaries "$binaries" \
     --version "$1" --repo "$repo" --out "$work/$1"
+}
+
+
+# Its own bytes for each program, so that an update really replaces them: a new code signature identifier changes the
+# bytes and leaves a program that runs. An update reads the blob and the index, so no archive is packed.
+package_with_own_binaries() {
+  mkdir "$work/binaries-$1"
+  for name in usepico pico-launcher; do
+    cp "$binaries/$name" "$work/binaries-$1/$name"
+    codesign --force -s - -i "pico.smoke.$1" "$work/binaries-$1/$name"
+  done
+  printf '{"version":"%s"}\n' "$1" >"$work/stage/release/release.json"
+  bun "$desktop/package-app.ts" --platform darwin --version "$1" --out "$work/stage/app"
+  mkdir -p "$work/stage/bin" "$work/$1"
+  cp "$work/binaries-$1/usepico" "$work/binaries-$1/pico-launcher" "$work/stage/bin/"
+  bun "$(dirname "$0")/../release-blob.ts" --target darwin-arm64 --stage "$work/stage" --version "$1" --out "$work/$1"
+}
+
+# A web server that answers byte ranges of what `serve_version` publishes, as GitHub does, and logs what it is asked.
+cat >"$work/serve.ts" <<'TS'
+const [root, portFile, log] = Bun.argv.slice(2);
+const { appendFileSync } = await import("node:fs");
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    const wanted = request.headers.get("range");
+    appendFileSync(log, `${pathname} ${wanted ?? ""}\n`);
+    const file = Bun.file(root + decodeURIComponent(pathname));
+    if (!(await file.exists())) return new Response("not found", { status: 404 });
+    const range = /^bytes=(\d+)-(\d+)$/u.exec(wanted ?? "");
+    if (range === null) return new Response(file);
+    const start = Number(range[1]);
+    const end = Math.min(Number(range[2]), file.size - 1);
+    return new Response(file.slice(start, end + 1), {
+      status: 206,
+      headers: { "content-range": `bytes ${start}-${end}/${file.size}` },
+    });
+  },
+});
+await Bun.write(portFile, String(server.port));
+TS
+mkdir "$work/served"
+: >"$work/requests.log"
+bun "$work/serve.ts" "$work/served" "$work/port" "$work/requests.log" &
+server_pid=$!
+for _ in $(seq 100); do
+  if [ -s "$work/port" ]; then break; fi
+  sleep 0.1
+done
+server_url="http://127.0.0.1:$(cat "$work/port")"
+
+# Publishes the blob and the index of a version packaged in $work/<version>, and points the update pointer at it.
+serve_version() {
+  mkdir -p "$work/served/$1" "$work/served/update"
+  cp "$work/$1"/pico-"$1"-darwin-arm64.blob "$work/$1"/pico-"$1"-darwin-arm64.index.json.gz "$work/served/$1/"
+  printf '{"version":"%s"}' "$1" >"$work/served/update/version.json"
+  : >"$work/requests.log"
 }
 
 for tool in bun cargo node; do
@@ -165,6 +225,35 @@ close_window
 echo "== upgrade to $last over the installed $next, once the window is closed"
 installed "$work/$last" "$last"
 opens "$last"
+
+echo "== usepico update reaches $after from a local server, beside the running $last, with both programs changed"
+package_with_own_binaries "$after" >/dev/null
+serve_version "$after"
+launcher_before=$(run "$home/bin/usepico" status | sed -n 's/^launcher: pid *//p')
+run PICO_UPDATE_URL="$server_url" "$home/bin/usepico" update | tee "$work/update.out"
+grep -qx "pico updated to $after (from $last)" "$work/update.out" || fail "update did not say that pico updated to $after"
+running "$after"
+for name in usepico pico-launcher; do
+  cmp "$home/bin/$name" "$work/binaries-$after/$name" || fail "$name is not the one of $after after the update"
+done
+[ "$(run "$home/bin/usepico" status | sed -n 's/^launcher: pid *//p')" != "$launcher_before" ] || fail "the launcher that runs is still the one of $last"
+opens "$after"
+grep -q "blob" "$work/requests.log" || fail "update did not ask the server for the blob"
+if grep -q "tar.gz" "$work/requests.log"; then fail "update asked for the whole archive"; fi
+cat "$work/requests.log"
+
+echo "== an update to $refused, which pico cannot stage, puts the programs of $after back and leaves pico running"
+pid_before=$(run "$home/bin/usepico" status | sed -n 's/^launcher: pid *//p')
+rm "$work/stage/release/pico-runtime"
+package_with_own_binaries "$refused" >/dev/null
+serve_version "$refused"
+if run PICO_UPDATE_URL="$server_url" "$home/bin/usepico" update; then fail "an update to a version that cannot be staged succeeded"; fi
+running "$after"
+for name in usepico pico-launcher; do
+  cmp "$home/bin/$name" "$work/binaries-$after/$name" || fail "$name was not put back after the refused update"
+done
+[ "$(run "$home/bin/usepico" status | sed -n 's/^launcher: pid *//p')" = "$pid_before" ] || fail "the refused update restarted pico"
+opens "$after"
 
 echo "== stop"
 run "$home/bin/usepico" stop

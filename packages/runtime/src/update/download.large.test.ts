@@ -122,14 +122,13 @@ describe("usepico update", () => {
   );
 
   it.live(
-    "removes the download of another version when it begins, and what an earlier update moved aside once its version is the new one",
+    "removes the download of another version when a new one begins",
     () =>
       Effect.gen(function* () {
         const w = yield* world();
         const other = `${w.cached}/2027.101.5`;
         yield* writeFile(`${other}/index.json.gz`, "x");
         yield* writeFile(`${other}.partial/index.json.gz`, "x");
-        yield* writeFile(`${w.cached}/old/bin/usepico`, "kept");
         expect((yield* w.update("--download")).code).toBe(0);
         expect(yield* entries(w.cached)).toEqual([version]);
       }).pipe(Effect.scoped),

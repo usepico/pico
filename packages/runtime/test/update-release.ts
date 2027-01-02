@@ -34,7 +34,7 @@ export const publish = (dir: string, version: string, stage: string, pointed = t
 interface Served {
   readonly url: string;
   readonly requests: Array<{ readonly path: string; readonly range: string | null }>;
-  // How to answer a path other than the file: "404", "ignore-range" (200 with everything), "garbage" (200 with a page that is not the file), "stall" (headers, then
+  // How to answer a path other than the file: "404", "ignore-range" (200 with everything), "garbage" (200 with a page that is not the file), "stall" (headers and one byte, then
   // nothing), "cut" (half of the body, then the connection closes), "flip" (one changed byte), "wrong-range".
   // It applies from request number `skip` + 1 on that path, and `once` ends it after that request.
   readonly faults: Map<
@@ -84,10 +84,17 @@ export const serving = (dir: string) =>
           const all = new Uint8Array(await file.arrayBuffer());
           const wanted = rangeOf(range, all.length);
           if (fault === "stall")
-            return new Response(new ReadableStream({ start() {} }), {
-              status: wanted === undefined ? 200 : 206,
-              headers: { "content-length": String(all.length) },
-            });
+            return new Response(
+              new ReadableStream({
+                start(controller) {
+                  controller.enqueue(new Uint8Array(1));
+                },
+              }),
+              {
+                status: wanted === undefined ? 200 : 206,
+                headers: { "content-length": String(all.length) },
+              },
+            );
           if (wanted === undefined || fault === "ignore-range") {
             sent += all.length;
             return new Response(all);

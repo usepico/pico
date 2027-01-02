@@ -314,7 +314,7 @@ id = "update: another version's download stays"
 file = 'packages/runtime/src/update/download.ts'
 find = 'if (name === "old" || name === `${version}.partial`) continue;'
 replace = 'continue;'
-catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when it begins, and what an earlier update moved aside once its version is the new one" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when a new one begins" }
 
 [[mutant]]
 id = "update: a part that equals the installed one is fetched"
@@ -486,16 +486,6 @@ replace = '''
 catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > a command whose caller dies right after the helper starts, and one whose caller dies when pico stops, still end with pico on the new version" }
 
 [[mutant]]
-id = 'update: a helper stops when its stdout goes away'
-file = 'packages/runtime/src/update/update.ts'
-find = '''
-        process.stdout.on("error", () => undefined);
-        process.stderr.on("error", () => undefined);
-'''
-replace = ''
-catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > a command whose caller dies right after the helper starts, and one whose caller dies when pico stops, still end with pico on the new version" }
-
-[[mutant]]
 id = 'update: a staged version is fetched again'
 file = 'packages/runtime/src/update/update.ts'
 find = '        if (startable(status, version)) {'
@@ -542,17 +532,6 @@ replace = 'custom: false,'
 catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > refuses a changed byte, a server that ignores ranges, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone" }
 
 [[mutant]]
-id = 'update: a bad pico.toml is not checked before the helper starts'
-file = 'packages/runtime/src/update/update.ts'
-find = '''
-        if (status.launcher !== null) {
-          const fs = yield* FileSystem.FileSystem;'''
-replace = '''
-        if (false) {
-          const fs = yield* FileSystem.FileSystem;'''
-catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > a pico.toml with a syntax error stops the new path with exit 78 before anything stops, and keeps the download" }
-
-[[mutant]]
 id = 'update: a version is compared as text'
 file = 'packages/runtime/src/update/source.ts'
 find = 'if (part !== other) return part - other;'
@@ -582,4 +561,4 @@ id = 'update: removing a download that cannot be removed is not attempted'
 file = 'packages/runtime/src/update/broken.ts'
 find = 'export const removal = (path: string) => attempt(() => removePartial(path));'
 replace = 'export const removal = (path: string) => attempt(() => undefined);'
-catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when it begins, and what an earlier update moved aside once its version is the new one" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when a new one begins" }

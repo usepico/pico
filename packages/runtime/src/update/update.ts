@@ -1,6 +1,5 @@
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import { refuseBadConfig } from "../lifecycle/config.ts";
 import { lifecycle } from "../lifecycle/commands.ts";
@@ -8,7 +7,7 @@ import { launcherStatus } from "../lifecycle/launcher.ts";
 import { inOwnGroup } from "../lifecycle/restart.ts";
 import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import { type Built, builtFrom } from "./checkout.ts";
-import { download, folderOf, versionDir } from "./download.ts";
+import { download } from "./download.ts";
 import { updateLock } from "./lock.ts";
 import { confirmRunning } from "./ran.ts";
 import { alreadyAt, staged } from "./stage.ts";
@@ -86,29 +85,16 @@ const fromPointer = (target: Target, downloadOnly: boolean) =>
             return false;
           }
         }
-        if (status.launcher !== null) {
-          const fs = yield* FileSystem.FileSystem;
-          const release = `${yield* folderOf(target.home, version)}/release`;
-          yield* refuseBadConfig(target, {
-            verb: "updated",
-            staged: (yield* fs.exists(release)) ? release : yield* versionDir(target.home, version),
-          });
-        }
         return true;
       }),
     );
     if (restart) yield* inOwnGroup(target, "update", "stdout", version);
   });
 
-// The part of `usepico update` that changes the home. It runs in the helper, which holds the update lock. A helper whose
-// stdout or stderr has gone (its caller died or its terminal closed) goes on: a write that fails must not end it.
+// The part of `usepico update` that changes the home. It runs in the helper, which holds the update lock.
 const applied = (target: Target, version: string) =>
   Effect.scoped(
     Effect.gen(function* () {
-      yield* Effect.sync(() => {
-        process.stdout.on("error", () => undefined);
-        process.stderr.on("error", () => undefined);
-      });
       yield* updateLock(target.home);
       yield* settle(target);
       yield* apply(target, version);

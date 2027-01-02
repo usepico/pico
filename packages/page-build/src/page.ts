@@ -15,14 +15,16 @@ export type PageFile = typeof PageFile.Type;
 export const shellNames = ["desktop", "phone"] as const;
 export type ShellName = (typeof shellNames)[number];
 
-// page/<id>/page.json. The files of a shell are in page/<id>/<shell>/, and each shell's directory holds
-// everything that shell's index.html loads.
+const ShellFiles = Schema.Struct({
+  desktop: Schema.Array(PageFile),
+  phone: Schema.Array(PageFile),
+});
+
+// page/<id>/page.json. The files of a shell are in page/<id>/<shell>/, and `shells` lists everything that
+// shell's index.html loads. `code` lists the files beside them that a host's own program runs, which a
+// page never loads and a host hands to no client.
 export const Page = Schema.fromJsonString(
-  Schema.Struct({
-    id: PageId,
-    version: Schema.String,
-    shells: Schema.Struct({ desktop: Schema.Array(PageFile), phone: Schema.Array(PageFile) }),
-  }),
+  Schema.Struct({ id: PageId, version: Schema.String, shells: ShellFiles, code: ShellFiles }),
 );
 
 // The plugins a page holds, in its index.html, each with its module's path beside page.js, and an id that

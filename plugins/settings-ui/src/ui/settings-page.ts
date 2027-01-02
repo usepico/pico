@@ -8,7 +8,7 @@ import { Daemon } from "@usepico/ui/client";
 import { Settings } from "../api.ts";
 import { barView } from "./bar-view.ts";
 import { commit, focus, type Keeping, take } from "./commit.ts";
-import { commandsOver, kept, poll, rows, secretRows, Wait } from "./data.ts";
+import { backNotice, commandsOver, kept, poll, rows, secretRows, Wait } from "./data.ts";
 import { draftFor } from "./derive.ts";
 import { added, afterEdit, draftOf, itemEdited, removed, renamed } from "./model/draft.ts";
 import { without } from "./model/keyed.ts";
@@ -83,10 +83,7 @@ const viewOver = (link: Daemon["Service"]) => {
   }).make({
     init: initial,
     update: {
-      Polled: ($, heard) => {
-        const { model, back } = polled($.model, heard);
-        return back ? put($, model).run(Wait.make({ what: "back" })) : put($, model);
-      },
+      Polled: ($, heard) => put($, polled($.model, heard)),
       Kept: ($) => {
         const next = restartKept($.model);
         const { drafts, count } = settingsRecord.load();
@@ -284,7 +281,8 @@ const viewOver = (link: Daemon["Service"]) => {
       RestartFailed: ($, { text }) => put($, restartFailed($.model, text)),
       NoticeEnded: ($, { what }) => put($, noticeEnded($.model, what)),
     },
-    subscriptions: ({ queries }) => [
+    subscriptions: ({ model, queries }) => [
+      model.restart === "back" && Subscription.make("back-notice", "back", () => backNotice),
       // Starts again with each set of controls the hook supplies, and tells the page to count its changes
       // under them, which no update does when only the controls arrive.
       Subscription.make("controls", JSON.stringify(suppliedOf(queries.controls)), () =>

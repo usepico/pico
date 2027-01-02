@@ -9,7 +9,14 @@ import * as Mount from "effect/ui/Mount";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Arrivals, Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
+import {
+  Arrivals,
+  Daemon,
+  type DaemonFailed,
+  Layout,
+  TabPlace,
+  UiPlugin,
+} from "@usepico/ui/client";
 import { Todo, TodoApi } from "./api.ts";
 import { TodoEdit, TodoItem, TodoList } from "./features.ts";
 
@@ -114,13 +121,27 @@ const textOf = (todos: ReadonlyArray<typeof Todo.Type>, id: string) =>
 
 const encodePlace = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
-// Writes the last place the tab was given, as JSON, to the element it is mounted on.
+// Writes the last place the tab was given, as JSON, to the element it is mounted on, and the place the tab
+// kept as data-kept. An "acme-keep" event on the element keeps its detail as the tab's place.
 const Received = Mount.make(
   "acme/todo/Received",
   { args: {} },
-  (element: { readonly setAttribute: (name: string, value: string) => void }) =>
+  (element: {
+    readonly setAttribute: (name: string, value: string) => void;
+    readonly addEventListener: (
+      type: string,
+      listener: (event: CustomEvent<Schema.Json>) => void,
+    ) => void;
+  }) =>
     Effect.gen(function* () {
       const arrivals = yield* Arrivals;
+      const place = yield* TabPlace;
+      const services = yield* Effect.context<never>();
+      const last = yield* place.last;
+      if (last !== null) element.setAttribute("data-kept", encodePlace(last));
+      element.addEventListener("acme-keep", (event) =>
+        Effect.runSyncWith(services)(place.keep(event.detail)),
+      );
       yield* Stream.runForEach(arrivals, (at) =>
         Effect.sync(() => element.setAttribute("data-received", encodePlace(at))),
       );

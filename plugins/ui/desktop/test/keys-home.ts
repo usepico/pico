@@ -8,6 +8,7 @@ import type { Locator } from "playwright";
 import { launch, onlyPanel, openFromMenu, panels, promise, tabIn } from "./layout-window.ts";
 import {
   FirstParty,
+  type PluginList,
   picoHomeWith,
   type Shared,
   scriptOn,
@@ -69,9 +70,10 @@ export const homeWithAutomations = (
   extraToml = "",
   plugins: Readonly<Record<string, Files>> = {},
   withWorkspace = true,
+  only?: PluginList,
 ) =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith(extraToml);
+    const home = yield* picoHomeWith(extraToml, only);
     yield* written(home.home, "nightly", automations);
     for (const [folder, files] of Object.entries(plugins)) yield* written(home.home, folder, files);
     const daemon = yield* startDaemon(home);
@@ -90,10 +92,13 @@ export class Harbor extends Context.Service<
   Harbor,
   Shared<Effect.Success<ReturnType<typeof homeWithAutomations>>>
 >()("test/Harbor") {
-  // Brings the release along, as a test that asks for the home needs it too.
-  static readonly layer = sharedHome(Harbor, homeWithAutomations()).pipe(
-    Layer.provideMerge(FirstParty.layer),
-  );
+  // Brings the release along, as a test that asks for the home needs it too. `only` is picoHomeWith's list.
+  static readonly layerWith = (only?: PluginList) =>
+    sharedHome(Harbor, homeWithAutomations("", {}, true, only)).pipe(
+      Layer.provideMerge(FirstParty.layer),
+    );
+
+  static readonly layer = Harbor.layerWith();
 
   static readonly home = Effect.flatMap(Harbor, ({ home }) => home);
 }

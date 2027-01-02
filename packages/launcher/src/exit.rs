@@ -55,22 +55,23 @@ pub enum Run {
 #[derive(Debug, PartialEq)]
 pub enum Next {
     Quit(u8),
-    RespawnNow,
-    RespawnRestricted,
-    Backoff,
+    // Asked for: a restart, or a stop that a daemon's exit code stands for.
+    Requested,
+    // Not the daemon's fault: the home is held by another process.
+    Locked,
+    Failed,
 }
 
 pub fn after(ended: Ended, run: Run) -> Next {
     match ended {
         Ended::Code(code) => match (u8::try_from(code), run) {
-            (Ok(OK | USAGE | CONFIG), Run::Trial) => Next::Backoff,
-            (Ok(code @ (OK | USAGE | CONFIG)), _) => Next::Quit(code),
-            (Ok(RESTART), _) => Next::RespawnNow,
-            (Ok(START_REFUSED), Run::Normal) => Next::RespawnRestricted,
+            (Ok(code @ (OK | USAGE | CONFIG)), Run::Normal | Run::Restricted) => Next::Quit(code),
+            (Ok(RESTART), _) => Next::Requested,
+            (Ok(LOCKED), _) => Next::Locked,
             (Ok(START_REFUSED), Run::Restricted) => Next::Quit(START_REFUSED),
-            _ => Next::Backoff,
+            _ => Next::Failed,
         },
-        Ended::Signal(_) => Next::Backoff,
+        Ended::Signal(_) => Next::Failed,
     }
 }
 
@@ -84,15 +85,15 @@ mod tests {
             (Ended::Code(0), Next::Quit(0)),
             (Ended::Code(64), Next::Quit(64)),
             (Ended::Code(78), Next::Quit(78)),
-            (Ended::Code(3), Next::RespawnNow),
-            (Ended::Code(79), Next::RespawnRestricted),
-            (Ended::Code(75), Next::Backoff),
-            (Ended::Code(1), Next::Backoff),
-            (Ended::Code(2), Next::Backoff),
-            (Ended::Code(256 + 64), Next::Backoff),
-            (Ended::Code(-1), Next::Backoff),
-            (Ended::Signal(9), Next::Backoff),
-            (Ended::Signal(15), Next::Backoff),
+            (Ended::Code(3), Next::Requested),
+            (Ended::Code(79), Next::Failed),
+            (Ended::Code(75), Next::Locked),
+            (Ended::Code(1), Next::Failed),
+            (Ended::Code(2), Next::Failed),
+            (Ended::Code(256 + 64), Next::Failed),
+            (Ended::Code(-1), Next::Failed),
+            (Ended::Signal(9), Next::Failed),
+            (Ended::Signal(15), Next::Failed),
         ];
         for (ended, next) in cases {
             assert_eq!(after(ended, Run::Normal), next, "{ended}");
@@ -100,16 +101,16 @@ mod tests {
     }
 
     #[test]
-    fn on_trial_only_exit_3_respawns_at_once_and_nothing_quits() {
+    fn on_trial_only_a_restart_and_a_held_home_are_not_failures_and_nothing_quits() {
         let cases = [
-            (Ended::Code(0), Next::Backoff),
-            (Ended::Code(64), Next::Backoff),
-            (Ended::Code(78), Next::Backoff),
-            (Ended::Code(3), Next::RespawnNow),
-            (Ended::Code(79), Next::Backoff),
-            (Ended::Code(75), Next::Backoff),
-            (Ended::Code(1), Next::Backoff),
-            (Ended::Signal(9), Next::Backoff),
+            (Ended::Code(0), Next::Failed),
+            (Ended::Code(64), Next::Failed),
+            (Ended::Code(78), Next::Failed),
+            (Ended::Code(3), Next::Requested),
+            (Ended::Code(79), Next::Failed),
+            (Ended::Code(75), Next::Locked),
+            (Ended::Code(1), Next::Failed),
+            (Ended::Signal(9), Next::Failed),
         ];
         for (ended, next) in cases {
             assert_eq!(after(ended, Run::Trial), next, "{ended}");
@@ -117,15 +118,15 @@ mod tests {
     }
 
     #[test]
-    fn a_restricted_daemon_is_not_restricted_again_and_quits_with_its_code() {
+    fn a_restricted_current_daemon_quits_with_its_code_on_a_refusal() {
         let cases = [
             (Ended::Code(0), Next::Quit(0)),
             (Ended::Code(78), Next::Quit(78)),
-            (Ended::Code(3), Next::RespawnNow),
+            (Ended::Code(3), Next::Requested),
             (Ended::Code(79), Next::Quit(79)),
-            (Ended::Code(75), Next::Backoff),
-            (Ended::Code(1), Next::Backoff),
-            (Ended::Signal(9), Next::Backoff),
+            (Ended::Code(75), Next::Locked),
+            (Ended::Code(1), Next::Failed),
+            (Ended::Signal(9), Next::Failed),
         ];
         for (ended, next) in cases {
             assert_eq!(after(ended, Run::Restricted), next, "{ended}");

@@ -958,13 +958,6 @@ replace = '''
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
-id = """page front end: every pico's sessions are kept as one's"""
-file = 'plugins/ui/page/src/service/front-end.ts'
-find = 'EntriesLive(keyPrefix)'
-replace = 'EntriesLive("/")'
-catcher = { test = 'plugins/ui/desktop/src/deleted-session.large.test.ts', harness = 'vitest-large', title = 'leaves the device database of the desktop window as it is deleted, or with its child session once the window starts again when it was closed, while an archived session and those of another home stay' }
-
-[[mutant]]
 id = 'page Daemon: a subscription that failed does not start again on the next connection'
 file = 'plugins/ui/page/src/service/daemon.ts'
 find = '''
@@ -1568,13 +1561,6 @@ Entries,
             Lines,
             Tabs,'''
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
-
-[[mutant]]
-id = 'page front end: every home has the same drafts'
-file = 'plugins/ui/page/src/service/front-end.ts'
-find = 'DraftStore.layer(keyPrefix)'
-replace = 'DraftStore.layer("")'
-catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go and names its own tabs, one by the draft it shows" }
 
 [[mutant]]
 id = "page device db: it does not open on a phone while the page before still writes"
@@ -3800,6 +3786,7 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'places.of(id, content.current).keep(kept)'
 replace = 'places.of(id, identityOf(entry.tab ?? { feature: "", props: {} })).keep(kept)'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own" }
+
 [[mutant]]
 id = 'page drafts: the images attached to an edit go to the field'
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
@@ -3813,3 +3800,17 @@ file = 'plugins/ui/page/src/service/front-end.ts'
 find = 'LinesLive.pipe(Layer.provide(held)),'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "gives the plugins it loads the lines of the window" }
+
+[[mutant]]
+id = """page front end: every pico's sessions are kept as one's"""
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = 'EntriesLive(keyPrefix)'
+replace = 'EntriesLive("/")'
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "keeps the drafts and the sessions of each key prefix apart on one device database, as a phone with several picos does" }
+
+[[mutant]]
+id = 'page front end: every home has the same drafts'
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = 'DraftStore.layer(keyPrefix)'
+replace = 'DraftStore.layer("")'
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "keeps the drafts and the sessions of each key prefix apart on one device database, as a phone with several picos does" }

@@ -256,7 +256,18 @@ describe("the phone's stack of pages", () => {
   it.effect("starts on the session list when the stored stack cannot be read", () =>
     Effect.gen(function* () {
       const store = yield* KeyValueStore.KeyValueStore;
-      for (const damaged of ["{", '{"feature":"acme/todo/list"}', '[{"props":{}}]', ""]) {
+      const page = (id: string) => `{"id":"${id}","tab":{"feature":"acme/todo/list","props":{}}}`;
+      for (const damaged of [
+        "{",
+        '{"feature":"acme/todo/list"}',
+        '[{"props":{}}]',
+        "",
+        `[${page("page-1")},${page("page-1")}]`,
+        `[${page("home")}]`,
+        `[${page("other")}]`,
+        // A number that a counter cannot go past.
+        `[${page("page-9007199254740992")}]`,
+      ]) {
         yield* store.set(stackKey, damaged);
         const phone = yield* show;
         expect([phone.title(), phone.shown().length]).toStrictEqual(["Sessions", 1]);

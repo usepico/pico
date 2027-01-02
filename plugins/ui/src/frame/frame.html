@@ -60,6 +60,7 @@
     // a picture that gets its height then would move the page by it, and the move would be kept as the reader's.
     let placing = false;
     let loaded = false;
+    let touched = false;
     const anchoring = (on) => {
       document.documentElement.style.overflowAnchor = on ? "" : "none";
     };
@@ -83,10 +84,21 @@
       // These listeners go in before the page is written, since a page that is parsed may click a link at once,
       // and WebKit fires load while the document is closed. readyState is no sign that the page has loaded: it
       // says complete while images are still on their way.
+      // A finger on the page ends the restoring: writing the scroll position stops a momentum scroll and fights a drag.
+      // The capture is on the window and goes in before the page's own scripts run, so a page cannot hide the touch.
+      addEventListener(
+        "touchstart",
+        () => {
+          touched = true;
+          wanted = scrollY;
+          anchoring(true);
+        },
+        { capture: true, passive: true },
+      );
       addEventListener("load", () => {
         loaded = true;
         measure();
-        if (scrollY === placed && wanted > 0) place();
+        if (!touched && scrollY === placed && wanted > 0) place();
         anchoring(true);
         post({ kind: "loaded" });
       });

@@ -61,19 +61,20 @@ export const written = (request: Request, built: Built) =>
             })),
           }),
         );
-        const files = [
+        const read = (entries: ReadonlyArray<readonly [string, string | Uint8Array]>) =>
+          Effect.forEach(entries, ([file, source]) =>
+            Effect.map(
+              typeof source === "string" ? fs.readFile(source) : Effect.succeed(source),
+              (bytes) => ({ path: file, bytes }),
+            ),
+          );
+        const own = [
           { path: "index.html", bytes: new TextEncoder().encode(html) },
           ...(built.bundle.shells[name] ?? []),
-          ...(yield* Effect.forEach(Object.entries(shell.files), ([file, from]) =>
-            Effect.map(
-              typeof from === "string" ? fs.readFile(from) : Effect.succeed(from),
-              (bytes) => ({
-                path: file,
-                bytes,
-              }),
-            ),
-          )),
+          ...(yield* read(Object.entries(shell.files))),
         ];
+        const code = yield* read(Object.entries(shell.code ?? {}));
+        const files = [...own, ...code];
         const dir = path.join(request.out, "page", name);
         yield* fs.makeDirectory(dir, { recursive: true });
         yield* Effect.forEach(
@@ -84,17 +85,22 @@ export const written = (request: Request, built: Built) =>
             discard: true,
           },
         );
-        return files.map((file) => ({
-          path: file.path,
-          sha256: sha256(file.bytes),
-          size: file.bytes.length,
-          type: types[path.extname(file.path)] ?? "application/octet-stream",
-        }));
+        const listed = (each: typeof files) =>
+          each.map((file) => ({
+            path: file.path,
+            sha256: sha256(file.bytes),
+            size: file.bytes.length,
+            type: types[path.extname(file.path)] ?? "application/octet-stream",
+          }));
+        return { own: listed(own), code: listed(code) };
       });
+    const desktop = yield* shellFiles("desktop");
+    const phone = yield* shellFiles("phone");
     const page = yield* Schema.encodeEffect(Page)({
       id,
       version: request.version,
-      shells: { desktop: yield* shellFiles("desktop"), phone: yield* shellFiles("phone") },
+      shells: { desktop: desktop.own, phone: phone.own },
+      code: { desktop: desktop.code, phone: phone.code },
     });
     yield* fs.writeFileString(path.join(request.out, "page", "page.json"), page);
     return id;

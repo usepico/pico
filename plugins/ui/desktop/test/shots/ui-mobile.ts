@@ -32,7 +32,9 @@ export const uiMobile: PluginShots = {
       name: "page",
       act: async (page) => {
         await page.getByRole("button", { name: "Back", exact: true }).click();
-        await page.locator(`[data-session="${session}"]`).click();
+        await page
+          .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`)
+          .click();
         // The time under a reply is when pico stored it, which differs in every run. The copy button stays.
         await page.addStyleTag({
           content: '[data-testid="conversation-ui/footer-time"] { visibility: hidden }',

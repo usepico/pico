@@ -61,8 +61,9 @@ export const FrontEnd = ({
 }) =>
   Layer.unwrap(
     Effect.map(connectionOf(pico, shell), ({ source, keyPrefix }) =>
-      Layer.merge(
+      Layer.mergeAll(
         StackStore.layer(keyPrefix),
+        Page.PlacesLive(keyPrefix),
         Page.FrontEnd({
           source,
           keyPrefix,

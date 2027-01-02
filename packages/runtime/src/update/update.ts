@@ -1,10 +1,13 @@
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { refuseBadConfig } from "../lifecycle/config.ts";
 import { lifecycle } from "../lifecycle/commands.ts";
 import { type LauncherStatus, launcherStatus } from "../lifecycle/launcher.ts";
+import { rolledBackVersion } from "@usepico/daemon/failed-starts";
+import { rollbackText } from "../lifecycle/rollback.ts";
 import { logOf } from "../lifecycle/start.ts";
 import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import { type Built, builtFrom } from "./checkout.ts";
@@ -52,10 +55,15 @@ const installed = (target: Target, built: Built) =>
     yield* lifecycle.restart.run(target);
     const after = yield* launcherStatus(target);
     if (after.running !== version) {
+      const runs = `pico-launcher runs ${after.running ?? "nothing"} instead`;
+      const record = yield* rollbackText(target.home);
+      const about = Option.isSome(record) ? yield* rolledBackVersion(record.value) : Option.none();
+      if (Option.getOrUndefined(about) === version)
+        return yield* failWith(ExitCode.failure, `${version} did not start, so ${runs}`);
       const log = yield* logOf(target.home);
       return yield* failWith(
         ExitCode.failure,
-        `${version} did not start, so pico-launcher runs ${after.running ?? "nothing"} instead; see ${log}`,
+        `${version} did not start, so ${runs}; the launcher's output is in ${log}`,
       );
     }
     yield* Console.log(`pico updated to ${version} (from ${old})`);

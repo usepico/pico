@@ -43,9 +43,9 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "go
 [[mutant]]
 id = "phone stack: stored tabs come back in the order they close"
 file = 'plugins/ui/mobile/src/page/stack/stack.ts'
-find = 'tabs.reduce<Stack>('
-replace = 'tabs.toReversed().reduce<Stack>('
-catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "comes back from stored tabs as the same pages, each tab once and the session list only at the bottom" }
+find = 'pages.reduce<Stack>('
+replace = 'pages.toReversed().reduce<Stack>('
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "comes back from stored pages with their ids, each tab once and the session list only at the bottom" }
 
 [[mutant]]
 id = "phone swipe: starts anywhere on the page"
@@ -141,7 +141,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "st
 [[mutant]]
 id = "phone pages: a page is not saved"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'store.save(next.slice(1).map(({ tab }) => tab));'
+find = 'store.save(next.slice(1));'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows the same stack when it starts again, the top page in view, with why a page whose plugin is gone shows nothing" }
 
@@ -1025,7 +1025,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/mentions.test.ts', title = 
 [[mutant]]
 id = "phone pages: the stored pages are not shown at start"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'stack = restored(loaded.tabs, newId);'
+find = 'stack = restored(loaded.pages);'
 replace = 'stack = start;'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows the same stack when it starts again, the top page in view, with why a page whose plugin is gone shows nothing" }
 
@@ -1145,8 +1145,8 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title
 [[mutant]]
 id = "phone stack store: a stack that was never saved counts as saved"
 file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
-find = '{ tabs: [], saved: false }'
-replace = '{ tabs: [], saved: true }'
+find = '{ pages: [], saved: false }'
+replace = '{ pages: [], saved: true }'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "opens on a new session when the host's stack was never saved, which is a host that was just paired, and on its list when it was" }
 
 [[mutant]]
@@ -1379,30 +1379,30 @@ catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says
 [[mutant]]
 id = "phone stack: a page already in view is not given the place"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''      goTo(opened(stack, request, newId()));
+find = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
 replace = '''      const old = topOf(stack);
-      goTo(opened(stack, request, newId()));
+      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined && topOf(stack) !== old) roots.arrive(topOf(stack).id, request.at);'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
 
 [[mutant]]
 id = "phone stack: a page new to the stack is not given the place"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''      goTo(opened(stack, request, newId()));
+find = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
 replace = '''      const before = stack;
-      goTo(opened(stack, request, newId()));
+      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined && before.includes(topOf(stack))) roots.arrive(topOf(stack).id, request.at);'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
 
 [[mutant]]
 id = "phone stack: a page under another page is not given the place"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''      goTo(opened(stack, request, newId()));
+find = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
 replace = '''      const [before, old] = [stack, topOf(stack)];
-      goTo(opened(stack, request, newId()));
+      goTo(opened(stack, request, ids.next()));
       const top = topOf(stack);
       if (request.at !== undefined && (!before.includes(top) || top === old)) roots.arrive(top.id, request.at);'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
@@ -1410,9 +1410,9 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gi
 [[mutant]]
 id = "phone stack: a page is given another place than the request's"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''      goTo(opened(stack, request, newId()));
+find = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
-replace = '''      goTo(opened(stack, request, newId()));
+replace = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, { seq: 999 });'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
 
@@ -1801,6 +1801,76 @@ find = '''    yield* keepFocus;
 '''
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "gives the message field the focus when a control that hands the focus over is pressed and goes, as a card's close button does, though a tap focuses no button" }
+
+[[mutant]]
+id = "phone places: a restored page gets an id of its own and not the id it was saved under"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = '''(stack, { id, tab }) => opened(stack, { ...tab, where: "tab", caller: null }, id),'''
+replace = '''(stack, { tab }) => opened(stack, { ...tab, where: "tab", caller: null }, `x${stack.length}`),'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "comes back from stored pages with their ids, each tab once and the session list only at the bottom" }
+
+[[mutant]]
+id = "phone places: the next id starts over after a start"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'made = Math.max(0, ...pages.map(({ id }) => Number(idPattern.exec(id)?.[1] ?? 0)));'
+replace = 'made = 0;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "go on past the highest number that saved pages use, and are not reused while the app runs" }
+
+[[mutant]]
+id = "phone places: the places of pages that are not in the stack stay at a start"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'yield* places.keepOnly(stack.map(({ id }) => id));'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/places.test.ts', title = "are gone for a page that was closed when the app ended, whose id the next page takes" }
+
+[[mutant]]
+id = "phone places: the stack is saved without the ids of its pages"
+file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
+find = 'Schema.encodeEffect(Saved)(pages)'
+replace = 'Schema.encodeEffect(Saved)(pages.map(({ tab }, n) => ({ id: `page-${n + 1}`, tab })))'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/places.test.ts', title = "start again when a closed page's content is opened again, also after the app was ended in between" }
+
+[[mutant]]
+id = "phone places: a moved draft's page is saved under another id"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '          store.save(stack.slice(1));'
+replace = '          store.save(stack.slice(1).map(({ tab }) => ({ id: "page-1", tab })));'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
+
+[[mutant]]
+id = "phone places: a saved stack with the same id twice is read"
+file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
+find = 'new Set(pages.map(({ id }) => id)).size === pages.length'
+replace = 'true'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list when the stored stack cannot be read" }
+
+[[mutant]]
+id = "phone places: a saved id that is not a page id is read"
+file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
+find = 'Schema.makeFilter((id: string) => idPattern.test(id))'
+replace = 'Schema.makeFilter((_id: string) => true)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list when the stored stack cannot be read" }
+
+[[mutant]]
+id = "phone places: the app is told it may leave before the places are written"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Effect.all([drafts.written, stack.written, places.written], {'
+replace = 'Effect.all([drafts.written, stack.written], {'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "writes the places of its pages before it answers that the app may put the page out of sight" }
+
+[[mutant]]
+id = "phone places: the pages have no place store"
+file = 'plugins/ui/mobile/src/page/service/front-end.ts'
+find = 'Page.PlacesLive(keyPrefix),'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "keeps the places of its pages in the device database, once they are written" }
+
+[[mutant]]
+id = "phone places: a saved id too long for a counter is read"
+file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
+find = 'd{0,14}'
+replace = 'd*'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list when the stored stack cannot be read" }
 
 [[mutant]]
 id = "mobile app: a page of a draft that moved is built again"
@@ -2452,3 +2522,10 @@ file = 'plugins/ui/mobile/src/app/view/bar.ts'
 find = '$.model.held ??'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the first finger when a second one lands while it is still down" }
+
+[[mutant]]
+id = "phone pages: the ids are made anew after a restart, so a new page takes the id of a closed one"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'made = Math.max(0, ...pages.map(({ id }) => Number(idPattern.exec(id)?.[1] ?? 0)));'
+replace = 'made = 0;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/places.property.test.ts', title = "keep their ids and order, and each its own place, and a new page finds none" }

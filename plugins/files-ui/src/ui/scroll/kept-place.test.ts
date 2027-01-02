@@ -2,6 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { OwnPlace } from "@usepico/files-ui/api";
 import { TabPlace } from "@usepico/ui/client";
 import { disk, dom, found, settled, show } from "../../../test/page.ts";
@@ -11,13 +12,14 @@ import { disk, dom, found, settled, show } from "../../../test/page.ts";
 const lay = (body: HTMLElement) => {
   let top = 0;
   let height = 5000;
+  let late = false;
   Object.defineProperties(body, {
     clientHeight: { value: 500, configurable: true },
     scrollHeight: { get: () => height, configurable: true },
     scrollTop: {
       get: () => top,
       set: (value: number) => {
-        top = value >= 800 ? value - 1 : value;
+        top = value >= 800 && !late ? value - 1 : value;
       },
       configurable: true,
     },
@@ -30,8 +32,19 @@ const lay = (body: HTMLElement) => {
     detached: () => {
       top = 0;
     },
+    // The browser shows the place 1 px above the value only after it has laid the text out.
+    snapLater: () => {
+      late = true;
+    },
+    quietlyShorten: (to: number) => {
+      height = to;
+      top = Math.min(top, to - 500);
+    },
     snapped: () => body.dispatchEvent(new dom.Event("scroll") as never),
     top: () => top,
+    grow: (to: number) => {
+      height = to;
+    },
     shorten: (to: number) => {
       height = to;
       top = Math.min(top, to - 500);
@@ -97,10 +110,253 @@ describe("Holding", () => {
       const body = element.querySelector("[role=region]") as unknown as HTMLElement;
       const layout = lay(body);
       layout.scrollTo(900);
+      body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
       layout.shorten(1000);
       expect(layout.top()).toBe(500);
+      yield* TestClock.adjust("200 millis");
       expect(topOf(kept)).toBe(900);
     }),
+  );
+  it.effect(
+    "keeps where the reader scrolls to in content that grew to end there, after a touch",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.scrollTo(900);
+        layout.shorten(600);
+        layout.detached();
+        body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+        layout.grow(1000);
+        expect(topOf(kept)).toBe(900);
+        layout.scrollTo(500);
+        expect(topOf(kept)).toBe(500);
+      }),
+  );
+  it.effect(
+    "keeps the stored place when a touch comes after a shrink and before its scroll event",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.scrollTo(900);
+        layout.quietlyShorten(1000);
+        body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+        layout.snapped();
+        yield* TestClock.adjust("200 millis");
+        expect(topOf(kept)).toBe(900);
+      }),
+  );
+  it.effect(
+    "keeps the restored place when the browser shows it 1 px higher soon after a scroll",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.snapLater();
+        layout.scrollTo(900);
+        layout.detached();
+        body.dispatchEvent(new dom.Event("animationstart", { bubbles: true }) as never);
+        expect(layout.top()).toBe(900);
+        layout.scrollTo(899);
+        yield* TestClock.adjust("200 millis");
+        expect(topOf(kept)).toBe(900);
+      }),
+  );
+  it.effect(
+    "keeps the pixel at which a momentum scroll stops, which it reports one pixel at a time",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        for (const top of [900, 901, 902, 903]) layout.scrollTo(top);
+        yield* TestClock.adjust("200 millis");
+        expect(topOf(kept)).toBe(903);
+      }),
+  );
+  it.effect("does not put the place back once a finger is on the page", () =>
+    Effect.gen(function* () {
+      const resized: Array<() => void> = [];
+      const real = globalThis.ResizeObserver;
+      globalThis.ResizeObserver = class extends real {
+        constructor(callback: ResizeObserverCallback) {
+          super(callback);
+          resized.push(() => callback([], this));
+        }
+      };
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          globalThis.ResizeObserver = real;
+        }),
+      );
+      const world = yield* disk;
+      yield* world.file("/w/a.txt", "one\ntwo\n");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+      let kept: Schema.Json | null = null;
+      const { element } = yield* show({ path: "/w/a.txt" }, world, [], undefined, null, undefined, {
+        last: Effect.sync(() => kept),
+        keep: (place) =>
+          Effect.sync(() => {
+            kept = place;
+          }),
+      });
+      yield* settled(() => element.querySelector("[role=region]") !== null);
+      const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+      const layout = lay(body);
+      layout.scrollTo(900);
+      // Content too short to reach the place keeps the restoring armed.
+      layout.shorten(600);
+      layout.detached();
+      body.dispatchEvent(new dom.Event("animationstart", { bubbles: true }) as never);
+      expect(layout.top()).toBe(899);
+      body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+      layout.detached();
+      for (const resize of resized) resize();
+      expect(layout.top()).toBe(0);
+    }).pipe(Effect.scoped),
+  );
+  it.effect.each([
+    { anchors: true, top: 0 },
+    { anchors: false, top: 899 },
+  ])(
+    "puts the place back after content above it changed, in a browser without scroll anchoring ($anchors)",
+    ({ anchors, top }) =>
+      Effect.gen(function* () {
+        const resized: Array<() => void> = [];
+        const real = globalThis.ResizeObserver;
+        const css = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+        globalThis.ResizeObserver = class extends real {
+          constructor(callback: ResizeObserverCallback) {
+            super(callback);
+            resized.push(() => callback([], this));
+          }
+        };
+        Object.defineProperty(globalThis, "CSS", {
+          value: { ...CSS, supports: () => anchors },
+          configurable: true,
+        });
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            globalThis.ResizeObserver = real;
+            if (css !== undefined) Object.defineProperty(globalThis, "CSS", css);
+          }),
+        );
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.scrollTo(900);
+        layout.detached();
+        body.dispatchEvent(new dom.Event("animationstart", { bubbles: true }) as never);
+        expect(layout.top()).toBe(899);
+        // A picture above the place loads, and the page moves the content down without a scroll event.
+        layout.detached();
+        for (const resize of resized) resize();
+        expect(layout.top()).toBe(top);
+        // Once the reader touches the page, a picture that loads above it does not write scrollTop under the finger.
+        body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+        layout.detached();
+        for (const resize of resized) resize();
+        expect(layout.top()).toBe(0);
+      }).pipe(Effect.scoped),
   );
 });
 

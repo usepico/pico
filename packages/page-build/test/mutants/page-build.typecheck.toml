@@ -1,0 +1,10 @@
+select = ['packages/page-build/**', '!packages/page-build/test/mutants/**']
+
+[[mutant]]
+id = 'page-build: the code of a shell may be any value'
+file = 'packages/page-build/src/shell.ts'
+find = 'readonly code?: Readonly<Record<string, string | Uint8Array>>;'
+replace = 'readonly code?: unknown;'
+catcher = { test = 'packages/page-build/test/types/shell.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error the code of a shell is paths or bytes',
+] }

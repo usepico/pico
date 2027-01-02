@@ -2,6 +2,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { finished, tempDir, writeFile } from "./runtime-process.ts";
+import { linkedCopy } from "./release.ts";
 import { type Built, builtFrom } from "./rust-binaries.ts";
 
 const repo = `${import.meta.dirname}/../../..`;
@@ -60,8 +61,7 @@ const installed = (root: string, binaries: Built, daemon: Daemon = "plain", buil
         }
       }).pipe(Effect.provide(BunFileSystem.layer));
     } else {
-      const copy = Bun.spawnSync(["cp", "-R", built, release]);
-      if (copy.exitCode !== 0) throw new Error(`copy failed: ${copy.stderr.toString()}`);
+      linkedCopy(built, release);
     }
     const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release]);
     if (stage.exitCode !== 0) throw new Error(`stage failed: ${stage.stderr.toString()}`);
@@ -93,11 +93,15 @@ const launcherStatus = (binaries: Built, home: string) => {
   const run = Bun.spawnSync([binaries.launcher, "status", "--home", home]);
   return JSON.parse(run.stdout.toString()) as {
     readonly current: string | null;
-    readonly staged: { readonly version: string; readonly attempts: number } | null;
+    readonly staged: {
+      readonly version: string;
+      readonly failures: ReadonlyArray<{ readonly restricted: boolean; readonly ended: string }>;
+    } | null;
     readonly running: string | null;
     readonly launcher: {
       readonly pid: number;
       readonly daemon: { readonly pid: number; readonly ready: boolean } | null;
+      readonly failures: ReadonlyArray<{ readonly restricted: boolean; readonly ended: string }>;
       readonly stopping: boolean;
     } | null;
     readonly exited: { readonly pid: number; readonly code: number } | null;

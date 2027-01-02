@@ -34,8 +34,9 @@ import {
   showsDraft,
   showSidebarTree,
   treeShown,
-  twoWorkspaces,
+  twoWorkspacesWith,
 } from "../test/new-session.ts";
+import { newSessionPlugins } from "../test/plugin-lists.ts";
 import { workspacesOf } from "../test/new-workspace.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
@@ -47,7 +48,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "is a draft with its own text, images, model and workspace until it is sent, one of as many as the user starts, each a row under its workspace, and all are there after a quit",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* twoWorkspaces;
+        const { home } = yield* twoWorkspacesWith(newSessionPlugins);
         const userData = yield* tempDir;
         const window = yield* launch(home.home, userData);
         yield* showSidebarTree(window);
@@ -103,7 +104,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "takes the place of a conversation, is empty again after a reload and in the Space or Panel its tab moves to, and is gone once no tab shows it, also when the user cleared its text",
     () =>
       Effect.gen(function* () {
-        const { home, script, demo } = yield* twoWorkspaces;
+        const { home, script, demo } = yield* twoWorkspacesWith(newSessionPlugins);
         yield* script("pico/loop/create", {
           id: a,
           cwd: home.dir,
@@ -169,7 +170,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "is as the user left it when the app quits right after a model, a workspace, a discard or an Undo, and the next one starts with the model chosen last",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* twoWorkspaces;
+        const { home } = yield* twoWorkspacesWith(newSessionPlugins);
         const userData = yield* tempDir;
         const png = yield* drawn(quarters(640, 400));
         let window = yield* launch(home.home, userData);
@@ -225,7 +226,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "is kept without a workspace across a quit, with its text, in a group called No workspace, and can be discarded and restored",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", newSessionPlugins);
         yield* startDaemon(home);
         const userData = yield* tempDir;
         let window = yield* launch(home.home, userData);
@@ -265,7 +266,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "is offered while there is no workspace, in the tree and in the + menu, and opens a page that asks for the workspace at its first send",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", newSessionPlugins);
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         const errors: Array<string> = [];
@@ -273,7 +274,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* showSidebarTree(window);
         const tree = window.page.getByRole("navigation", { name: "Sessions" });
         yield* promise(() => tree.getByRole("button", { name: "New session" }).waitFor());
-        yield* promise(() => tree.getByRole("button", { name: "History" }).waitFor());
+        yield* promise(() => tree.getByRole("button", { name: "Group sessions" }).waitFor());
+        yield* promise(() => tree.getByText("No sessions yet").waitFor());
         expect(
           yield* promise(() =>
             tree
@@ -282,7 +284,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
                 buttons.map((each) => each.getAttribute("aria-label") ?? each.textContent),
               ),
           ),
-        ).toStrictEqual(["New session", "Group sessions", "History"]);
+        ).toStrictEqual(["New session", "Group sessions"]);
         yield* pressNew(window);
         yield* promise(() =>
           newPage(window).section.getByRole("heading", { name: "What should we do?" }).waitFor(),

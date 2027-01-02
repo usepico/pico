@@ -996,3 +996,81 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "restart of a stopped pico with a pico.toml that a start fails on starts it restricted, names the file and the problem, and leaves the file as it was" }
+
+[[mutant]]
+id = 'runtime: start prints no rollback text'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = '''
+        yield* Console.error(
+          yield* rollbackMessage(rolledBack.value, yield* rollbackFile(target.home), file),
+        );
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
+
+[[mutant]]
+id = 'runtime: start prints a rollback that an earlier start made'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'rolledBack.value !== Option.getOrUndefined(rolledBackBefore)'
+replace = 'true'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
+
+[[mutant]]
+id = 'runtime: a launcher status without its failed starts'
+file = 'packages/runtime/src/lifecycle/launcher.ts'
+find = '''
+      failures: Schema.Array(FailedStart),
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server' }
+
+[[mutant]]
+id = 'runtime: update ends with no line naming the version that runs after a rollback'
+file = 'packages/runtime/src/update/update.ts'
+find = '`${version} did not start, so ${runs}`'
+replace = '`${version} failed`'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
+
+[[mutant]]
+id = 'runtime: the rollback record is read from another file'
+file = 'packages/runtime/src/lifecycle/rollback.ts'
+find = 'const rollbackFileName = "state/rolled-back.json";'
+replace = 'const rollbackFileName = "state/rolled-back.txt";'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
+
+[[mutant]]
+id = 'runtime: a failed start does not extend the wait for the daemon'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = '''
+    status.staged?.failures.length,
+    status.launcher?.failures.length,
+'''
+replace = '''
+'''
+catcher = { test = 'packages/runtime/src/lifecycle/start-wait.large.test.ts', harness = 'vitest-large', title = "goes on past two minutes while starts keep failing, ends with exit 1 once the restricted start of the current version failed, and ends after two minutes when a new launcher takes the home on every look and nothing starts" }
+
+[[mutant]]
+id = 'runtime: start keeps waiting after the restricted start of the current version failed'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (status.staged === null && status.launcher?.failures.some(({ restricted }) => restricted))'
+replace = 'if (false)'
+catcher = { test = 'packages/runtime/src/lifecycle/start-wait.large.test.ts', harness = 'vitest-large', title = "goes on past two minutes while starts keep failing, ends with exit 1 once the restricted start of the current version failed, and ends after two minutes when a new launcher takes the home on every look and nothing starts" }
+
+[[mutant]]
+id = 'runtime: a new launcher pid extends the wait for the daemon'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = '''
+    status.current,
+'''
+replace = '''
+    status.current,
+    status.launcher?.pid,
+'''
+catcher = { test = 'packages/runtime/src/lifecycle/start-wait.large.test.ts', harness = 'vitest-large', title = "goes on past two minutes while starts keep failing, ends with exit 1 once the restricted start of the current version failed, and ends after two minutes when a new launcher takes the home on every look and nothing starts" }
+
+[[mutant]]
+id = 'runtime: update repeats the paths after a rollback whose record it already printed'
+file = 'packages/runtime/src/update/update.ts'
+find = 'if (Option.getOrUndefined(about) === version)'
+replace = 'if (false)'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log" }

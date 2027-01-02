@@ -10,6 +10,7 @@ import { s1, s1EntriesShown } from "@usepico/conversation-ui/testing";
 import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
+import { offlinePlugins } from "../test/plugin-lists.ts";
 import { spaceTitled } from "../test/space-title.ts";
 import { firstBatch, rowsIn, rowsOfType, secondBatch } from "../test/conversation-rows.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
@@ -121,7 +122,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows the session list and every conversation it has shown, also 30 days later and after an update of pico/conversation-ui, with the content it had fetched and a word on what it had not, follows the model of a session through acme/model-ui, and once pico is back fetches only the entries it misses, the open batch and the pictures",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith('[plugins."@acme/model-ui"]\nenabled = true\n');
+        const home = yield* picoHomeWith(
+          '[plugins."@acme/model-ui"]\nenabled = true\n',
+          offlinePlugins,
+        );
         const daemon = yield* startDaemon(home);
         const script = yield* scriptOn(home.home);
         const project = `${home.dir}/demo`;

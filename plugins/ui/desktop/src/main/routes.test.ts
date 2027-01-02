@@ -1,8 +1,18 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import { openPage, respond } from "@usepico/ui-desktop/routes";
+import { builtPage } from "../../test/page.ts";
 
 type Home = Parameters<typeof respond>[1];
 
@@ -48,7 +58,12 @@ const writePage = (home: string, id: string) => {
   }));
   writeFileSync(
     join(dir, "page.json"),
-    JSON.stringify({ id, version: "v1", shells: { desktop, phone: [] } }),
+    JSON.stringify({
+      id,
+      version: "v1",
+      shells: { desktop, phone: [] },
+      code: { desktop: [], phone: [] },
+    }),
   );
 };
 
@@ -108,30 +123,32 @@ describe("respond", () => {
     );
   });
 
-  it("does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists", async () => {
+  it("serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its two files hold", async () => {
     const dir = tempHome();
     const home = at(dir);
     const id = "0123456789ab";
-    const files = ["index.html", "main.js", "preload.cjs", "package.json"];
+    const own = ["index.html", "notes.txt"];
+    const code = ["main.js", "preload.cjs", "package.json"];
     const desktop = join(dir, "page", id, "desktop");
     mkdirSync(desktop, { recursive: true });
-    for (const name of files) writeFileSync(join(desktop, name), name);
+    for (const name of [...own, ...code]) writeFileSync(join(desktop, name), name);
+    const listed = (paths: string[]) =>
+      paths.map((path) => ({ path, type: "text/plain", sha256: "", size: 1 }));
     writeFileSync(
       join(dir, "page", id, "page.json"),
       JSON.stringify({
         id,
         version: "v1",
-        shells: {
-          desktop: files.map((path) => ({ path, type: "text/plain", sha256: "", size: 1 })),
-          phone: [],
-        },
+        shells: { desktop: listed(own), phone: [] },
+        code: { desktop: listed(code), phone: [] },
       }),
     );
     writeCurrent(dir, id);
-    expect(await answer(home, `/${id}/index.html`)).toMatchObject({ status: 200 });
-    expect(await answer(home, `/${id}/main.js`)).toStrictEqual(none);
-    expect(await answer(home, `/${id}/preload.cjs`)).toStrictEqual(none);
-    expect(await answer(home, `/${id}/package.json`)).toStrictEqual(none);
+    expect(await answer(home, `/${id}/notes.txt`)).toMatchObject({
+      status: 200,
+      body: "notes.txt",
+    });
+    for (const name of code) expect(await answer(home, `/${id}/${name}`)).toStrictEqual(none);
     const codeOf = async (of: Home) => {
       const open = await openPage(of);
       return open._tag === "Page" ? open.code : undefined;
@@ -145,6 +162,28 @@ describe("respond", () => {
     rmSync(join(desktop, "preload.cjs"));
     expect(await codeOf(home)).toBeUndefined();
   });
+
+  it("refuses the window code of a page that pico really built, and serves its index.html and page.js", async () => {
+    const dir = tempHome();
+    mkdirSync(join(dir, "page"));
+    const home = at(dir);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const built = yield* builtPage({ hooked: false, plugins: {} });
+          symlinkSync(built.dir, join(dir, "page", built.id));
+          yield* Effect.promise(async () => {
+            for (const name of ["main.js", "preload.cjs", "package.json"]) {
+              expect(readFileSync(join(built.dir, "desktop", name)).length).toBeGreaterThan(0);
+              expect(await answer(home, `/${built.id}/${name}`)).toStrictEqual(none);
+            }
+            for (const name of ["index.html", "page.js"])
+              expect(await answer(home, `/${built.id}/${name}`)).toMatchObject({ status: 200 });
+          });
+        }),
+      ),
+    );
+  }, 60_000);
 
   it("answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run", async () => {
     const parent = tempHome();

@@ -2,7 +2,7 @@
 
 ## Terms
 
-- The host is this pico. Its key pair is in `identity.json` in the plugin's data directory, and its host id is made from the public key.
+- The host is this pico. Its key pair is in `identity.json` in the plugin's data directory, and its host id is made from the public key. `pico/devices/host` answers the host id and the host name without making a link.
 - A device is a phone or another computer that paired. Paired devices are in `devices.db` in the same directory.
 - An offer is the link `usepico://pair?offer=…`. It holds the host's public key, a one-use secret and the routes. It holds no private key and not the token in `server.json`. `OfferLink` in `@usepico/devices/api` reads and writes it.
 - A route says how a device reaches this pico, such as a relay's address.

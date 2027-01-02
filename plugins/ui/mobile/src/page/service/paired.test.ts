@@ -56,7 +56,7 @@ describe("the phone app and the pico it is paired with", () => {
         yield* pairedWith(phone, pico);
         const token = tokenIn(phone.keychain.saved);
         const store = yield* deviceStore;
-        const tabs = [{ feature: "acme/todo/list", props: {} }];
+        const tabs = [{ id: "page-1", tab: { feature: "acme/todo/list", props: {} } }];
         yield* Effect.gen(function* () {
           const app = yield* launched(phone.shell, store);
           app.stack.save(tabs);
@@ -77,7 +77,7 @@ describe("the phone app and the pico it is paired with", () => {
         const app = yield* launched(phone.shell, store);
         expect((yield* app.which.now)._tag).toBe("Unpaired");
         expect(yield* app.until(isDisconnected)).toStrictEqual(unpaired);
-        expect((yield* app.stack.load).tabs).toStrictEqual(tabs);
+        expect((yield* app.stack.load).pages).toStrictEqual(tabs);
         expect(relay.dialed.size).toBe(size);
       }).pipe(Effect.scoped),
   );

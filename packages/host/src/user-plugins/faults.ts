@@ -12,11 +12,12 @@ const Phase = Schema.Literals(["module", "setup"]);
 type Phase = typeof Phase.Type;
 
 // The state of the daemon a launcher started: the user plugin it is running code of, and the user
-// plugins that ended a daemon of this launcher. A start by another launcher is a start the user asked
-// for, and holds none of it.
+// plugins that ended a daemon of this launcher and version. A start by another launcher, or of
+// another version, such as the old one after a rollback, holds none of it.
 const Record = Schema.fromJsonString(
   Schema.Struct({
     launcher: Schema.String,
+    version: Schema.String,
     loading: Schema.NullOr(Schema.Struct({ package: Schema.String, phase: Phase })),
     off: Schema.Array(Schema.Struct({ package: Schema.String, reason: Schema.String })),
   }),
@@ -160,15 +161,18 @@ export const openFaults = (options: {
   readonly home: string;
   readonly release: string;
   readonly launcher: string | undefined;
+  readonly version: string;
   readonly folders: ReadonlyArray<UserFolder>;
 }) =>
   Effect.gen(function* () {
-    const { home, release, launcher, folders } = options;
+    const { home, release, launcher, version, folders } = options;
     if (launcher === undefined || folders.length === 0) return inert;
     const earlier = earlierRecord(home);
-    const kept = earlier?.launcher === launcher ? earlier : undefined;
+    const kept =
+      earlier?.launcher === launcher && earlier.version === version ? earlier : undefined;
     let record: Record = {
       launcher,
+      version,
       loading: null,
       off: [
         ...(kept?.off ?? []),
@@ -191,7 +195,7 @@ export const openFaults = (options: {
     // True when the plugin is off from now on, and so the end brings pico back with it off.
     const blame = (pkg: string, reason: string): boolean =>
       !record.off.some((off) => off.package === pkg) &&
-      save({ launcher, loading: null, off: [...record.off, { package: pkg, reason }] });
+      save({ launcher, version, loading: null, off: [...record.off, { package: pkg, reason }] });
     // A frame in a plugin that is off names nobody: its code does not run, and a file of it that a
     // loading plugin imports is the loading plugin's doing.
     const framed = (stack: string | undefined) =>

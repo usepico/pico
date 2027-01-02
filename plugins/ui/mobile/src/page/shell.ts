@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { PhonePage } from "@usepico/page-build/phone-page";
+import { ShellPage } from "@usepico/page-build/shell-page";
 import { PageStatus, type Pages } from "./service/pages.ts";
 import type { Shell } from "./service/which-pico.ts";
 
@@ -56,7 +56,7 @@ const pages: Pages = {
     Effect.mapError(messageOf),
   ),
   begin: (page) =>
-    Effect.flatMap(Schema.encodeEffect(Schema.fromJsonString(PhonePage))(page), (manifest) =>
+    Effect.flatMap(Schema.encodeEffect(Schema.fromJsonString(ShellPage))(page), (manifest) =>
       call(() => Native.beginPage({ manifest })),
     ).pipe(
       Effect.map(({ missing }) => missing),

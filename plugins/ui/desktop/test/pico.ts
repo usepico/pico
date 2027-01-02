@@ -260,14 +260,57 @@ const scripted = (body: unknown, at: number): Reply => {
   return [said(text === "" ? toolDone : replyTo(text))];
 };
 
-// A home of the release, whose pico/pi-providers calls the fake through the login file saved for it, with
-// extraToml as pico.toml and each fixture that extraToml names in user/plugins/. requests holds what
-// the fake was asked, and titleRequests the requests for a session's title.
 // Turns palette-ui off, so that Mod+T and the + of a Panel show the window's dropdown, which is what a test of
 // the dropdown needs.
 export const paletteOff = '[plugins."@usepico/palette-ui"]\nenabled = false\n';
 
-export const picoHomeWith = (extraToml = "") =>
+// A list of first-party plugins by the name of their folder in plugins/, such as "conversation-ui".
+export type PluginList = ReadonlyArray<string>;
+
+const listFile = (home: string) => `${home}/test-plugin-list.json`;
+
+const Manifest = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));
+
+const ListJson = Schema.fromJsonString(Schema.Array(Schema.String));
+
+// The package name of each first-party plugin of the release: the folders of plugins/ that hold a package.json.
+const firstPartyOf = (release: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const names = new Map<string, string>();
+    for (const folder of yield* fs.readDirectory(`${release}/plugins`)) {
+      const manifest = `${release}/plugins/${folder}/package.json`;
+      if (!(yield* fs.exists(manifest))) continue;
+      const { name } = yield* Schema.decodeEffect(Manifest)(yield* fs.readFileString(manifest));
+      names.set(folder, name);
+    }
+    return names;
+  });
+
+// The pico.toml that turns off every first-party plugin that the list leaves out, and the packages it keeps on.
+const onlyListed = (release: string, list: PluginList) =>
+  Effect.gen(function* () {
+    const all = yield* firstPartyOf(release);
+    const unknown = list.filter((folder) => !all.has(folder));
+    if (unknown.length > 0)
+      return yield* Effect.die(
+        `not first-party plugins: ${unknown.join(", ")}; the release has ${[...all.keys()].join(", ")}`,
+      );
+    const kept = list.map((folder) => all.get(folder) ?? folder);
+    return {
+      kept,
+      toml: [...all.values()]
+        .map((name) => `[plugins."${name}"]\nenabled = ${kept.includes(name)}\n`)
+        .join("\n"),
+    };
+  });
+
+// A home of the release, whose pico/pi-providers calls the fake through the login file saved for it, with
+// extraToml as pico.toml and each fixture that extraToml names in user/plugins/. requests holds what
+// the fake was asked, and titleRequests the requests for a session's title.
+// `only` starts these first-party plugins and turns every other one off, also one added to the repo later.
+// startDaemon then fails unless each listed plugin reports on.
+export const picoHomeWith = (extraToml = "", only?: PluginList) =>
   Effect.gen(function* () {
     const release = yield* FirstParty;
     const dir = yield* tempDir;
@@ -282,7 +325,12 @@ export const picoHomeWith = (extraToml = "") =>
       for (const each of ["package.json", "src"])
         yield* fs.copy(`${fixtures}/${folder}/${each}`, `${home}/user/plugins/${folder}/${each}`);
     }
-    yield* writeFile(`${home}/user/pico.toml`, extraToml);
+    if (only === undefined) yield* writeFile(`${home}/user/pico.toml`, extraToml);
+    else {
+      const { kept, toml } = yield* onlyListed(release, only);
+      yield* writeFile(`${home}/user/pico.toml`, `${extraToml}\n${toml}`);
+      yield* writeFile(listFile(home), yield* Schema.encodeEffect(ListJson)(kept));
+    }
     yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/pi-providers/authFile": auth });
     return {
       dir,
@@ -317,6 +365,24 @@ export const updateUi = <A extends { readonly dir: string; readonly release: str
   });
 
 const readyLine = /^pico-daemon ready$/mu;
+
+// The packages a home was made to keep on by picoHomeWith's list, none for a home without one. The list
+// lives in the home so that every start of it is checked, however the caller got the home.
+const listedIn = (home: string) =>
+  Effect.gen(function* () {
+    const file = Bun.file(listFile(home));
+    if (!(yield* Effect.promise(() => file.exists()))) return [];
+    return yield* Schema.decodeEffect(ListJson)(yield* Effect.promise(() => file.text()));
+  }).pipe(Effect.orDie);
+
+const offListed = (report: string, listed: ReadonlyArray<string>) =>
+  listed.flatMap((name) => {
+    const row = report
+      .split("\n")
+      .find((line) => line.startsWith(`${name} `) || line.startsWith(`${name}\t`));
+    if (row === undefined) return [`${name} is not in the report`];
+    return /^\S+ +\S+ +on$/u.test(row) ? [] : [row];
+  });
 
 // The daemon on the home until stop or the end of the scope, with its report of each plugin.
 export const startDaemon = (home: {
@@ -360,6 +426,9 @@ export const startDaemon = (home: {
         `the daemon exited ${child.exitCode} before it was ready: ${out.stderr}`,
       );
     const stdout = out.stdout;
+    const off = offListed(stdout, yield* listedIn(home.home));
+    if (off.length > 0)
+      return yield* Effect.die(`a plugin of the test's list is not on:\n${off.join("\n")}`);
     return {
       report: stdout,
       pid: child.pid,

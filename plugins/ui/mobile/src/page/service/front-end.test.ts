@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import { SessionId } from "@usepico/transcript/api";
 import { daemonPlugin } from "@usepico/daemon/plugin";
 import { Drafts, UiPlugin } from "@usepico/ui/client";
@@ -128,12 +130,12 @@ describe("the phone app and the pico of its home", () => {
         const b = yield* picoHome;
         const file = `${a.home}/pico-home.json`;
         const store = yield* deviceStore;
-        const tabs = [{ feature: "acme/todo/list", props: {} }];
+        const tabs = [{ id: "page-1", tab: { feature: "acme/todo/list", props: {} } }];
         const loaded = (serverDir: string) =>
           Effect.scoped(
             Effect.gen(function* () {
               yield* mirrored(serverDir, file);
-              return (yield* (yield* onFile(file, store)).stack.load).tabs;
+              return (yield* (yield* onFile(file, store)).stack.load).pages;
             }),
           );
         yield* Effect.scoped(
@@ -143,7 +145,7 @@ describe("the phone app and the pico of its home", () => {
             app.stack.save(tabs);
             yield* app.stack.load.pipe(
               Effect.tap(() => Effect.yieldNow),
-              Effect.repeat({ until: (held) => held.tabs.length > 0, times: 1_000 }),
+              Effect.repeat({ until: (held) => held.pages.length > 0, times: 1_000 }),
             );
             yield* startServer(b.home, b.serverDir, plugins);
             yield* mirrored(b.serverDir, file);
@@ -172,13 +174,31 @@ describe("the phone app and the pico of its home", () => {
         yield* startServer(home, serverDir, plugins);
         yield* mirrored(serverDir, file);
         const app = yield* onFile(file, yield* deviceStore);
-        const tabs = [{ feature: "acme/todo/list", props: {} }];
+        const tabs = [{ id: "page-1", tab: { feature: "acme/todo/list", props: {} } }];
         yield* app.stack.written;
         app.stack.save([]);
         app.stack.save(tabs);
         yield* app.stack.written;
-        expect((yield* app.stack.load).tabs).toStrictEqual(tabs);
+        expect((yield* app.stack.load).pages).toStrictEqual(tabs);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the places of its pages in the device database, once they are written", () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      const file = `${home}/pico-home.json`;
+      yield* startServer(home, serverDir, plugins);
+      yield* mirrored(serverDir, file);
+      const store = yield* deviceStore;
+      const app = yield* onFile(file, store);
+      const tab = app.places.of("page-1", "acme/todo/item {}");
+      yield* tab.keep({ top: 900 });
+      expect(yield* tab.last).toStrictEqual({ top: 900 });
+      yield* app.places.written;
+      const rows = yield* Context.get(store, SqlClient.SqlClient)<{ readonly tab: string }>`
+        SELECT tab FROM device_tab_places`;
+      expect(rows.map((row) => row.tab)).toStrictEqual(["page-1"]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("keeps the drafts of its plugins over a reload of its page", () =>

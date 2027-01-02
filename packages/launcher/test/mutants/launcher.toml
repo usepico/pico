@@ -56,9 +56,11 @@ file = 'packages/launcher/src/launcher.rs'
 find = '''
         if let Some(code) = self.quit {
             return Break(code);
-        }'''
-replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that_ignores_sigterm_is_killed_after_the_stop_grace' }
+        }
+        let up_for = match life {'''
+replace = '''
+        let up_for = match life {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_that_arrives_with_the_daemon_s_exit_wins' }
 
 [[mutant]]
 id = 'a daemon without a ready line is left running'
@@ -73,12 +75,10 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_with
 [[mutant]]
 id = 'a restart starts the delays over'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Next::RespawnNow => self.spawn(false),'
+find = 'Next::Requested => {'
 replace = '''
-            Next::RespawnNow => {
-                self.backoff = Backoff::default();
-                self.spawn(false)
-            }'''
+Next::Requested => {
+                self.backoff = Backoff::default();'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_keeps_the_crash_count' }
 
 [[mutant]]
@@ -86,7 +86,7 @@ id = 'a stable run that ends in a restart keeps the delays growing'
 file = 'packages/launcher/src/launcher.rs'
 find = 'self.backoff.ran_for(up_for, &self.timing);'
 replace = '''
-        if !matches!(exit::after(ended, Run::Normal), Next::RespawnNow) {
+        if !matches!(exit::after(ended, Run::Normal), Next::Requested) {
             self.backoff.ran_for(up_for, &self.timing);
         }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stable_run_that_ends_with_exit_3_starts_the_delays_over' }
@@ -101,8 +101,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'crashes_back_
 [[mutant]]
 id = 'a runtime that cannot start ends the launcher'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Continue(self.retry_later(&why))'
-replace = 'Break(exit::FAILURE)'
+find = 'return Continue(self.retry_later(&why));'
+replace = 'return Break(exit::FAILURE);'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
 
 [[mutant]]
@@ -115,12 +115,10 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'output_writte
 [[mutant]]
 id = 'a restart waits for the old daemon output'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Next::RespawnNow => self.spawn(false),'
+find = 'Next::Requested => {'
 replace = '''
-            Next::RespawnNow => {
-                self.output.drain(self.timing.stop_grace);
-                self.spawn(false)
-            }'''
+Next::Requested => {
+                self.output.drain(self.timing.stop_grace);'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_respawns_at_once_while_a_grandchild_holds_the_old_output' }
 
 [[mutant]]
@@ -159,25 +157,23 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launch_log_
 [[mutant]]
 id = 'a staged version is never tried'
 file = 'packages/launcher/src/launcher.rs'
-find = 'let pick = match &mut state.staged {'
-replace = 'let pick = match &mut None::<Staged> {'
+find = 'let (version, attempt, failures) = match &state.staged {'
+replace = 'let (version, attempt, failures) = match &None::<Staged> {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
-id = 'a trial spawn counts no attempt'
+id = 'a failed start of a trial is not recorded'
 file = 'packages/launcher/src/launcher.rs'
-find = '''
-            staged.attempts += 1;
-'''
-replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts' }
+find = 'staged.failures.push(failure);'
+replace = 'let _ = failure;'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_fails_every_start_is_started_normally_twice_then_restricted_and_rolled_back' }
 
 [[mutant]]
-id = 'a staged version gets a fourth attempt'
+id = 'a trial whose restricted start failed is not rolled back'
 file = 'packages/launcher/src/launcher.rs'
-find = 'staged.attempts >= MAX_ATTEMPTS'
-replace = 'staged.attempts > MAX_ATTEMPTS'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts' }
+find = '.take_if(|staged| failure::next_start(&staged.failures) == Start::Exhausted);'
+replace = '.take_if(|_| false);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_whose_restricted_start_failed_is_rolled_back_when_the_launcher_starts' }
 
 [[mutant]]
 id = 'a spawn leaves version directories no slot names on disk'
@@ -196,20 +192,23 @@ find = '''
                 self.log(
                     &rolled_back.version,
                     &Entry::RolledBack {
-                        attempts: rolled_back.attempts,
+                        attempts: rolled_back.failures.len(),
                     },
                 );
 '''
 replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_with_no_attempts_left_is_rolled_back_when_the_launcher_starts' }
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_whose_restricted_start_failed_is_rolled_back_when_the_launcher_starts' }
 
 [[mutant]]
 id = 'the running version is not recorded'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-    state.running = Some(pick.version.clone());
+    state.running = Some(version.clone());
+    Some((
 '''
-replace = ''
+replace = '''
+    Some((
+'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
@@ -224,36 +223,27 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stopped_lau
 [[mutant]]
 id = 'a stable trial is never promoted'
 file = 'packages/launcher/src/launcher.rs'
-find = 'match self.promote(&running.version, attempt) {'
+find = 'match self.promote(&running.version) {'
 replace = 'match Ok::<bool, Error>(false) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
 id = 'a trial is promoted as soon as it is ready'
 file = 'packages/launcher/src/launcher.rs'
-find = 'running.promote_at = running.attempt.map(|_| at + self.timing.stable_after);'
-replace = 'running.promote_at = running.attempt.map(|_| at);'
+find = 'running.promote_at = running.trial.then(|| at + self.timing.stable_after);'
+replace = 'running.promote_at = running.trial.then(|| at);'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
 id = 'a trial is promoted though a newer version was staged'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-        if state.staged != Some(trial) {
+        if state.staged.as_ref().map(|staged| &staged.version) != Some(version) {
             return Ok(false);
         }
 '''
-replace = '''
-        let _ = trial;
-'''
+replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn' }
-
-[[mutant]]
-id = 'a trial is promoted though its version was staged again'
-file = 'packages/launcher/src/launcher.rs'
-find = 'if state.staged != Some(trial) {'
-replace = 'if state.staged.as_ref().map(|staged| &staged.version) != Some(&trial.version) {'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted' }
 
 [[mutant]]
 id = 'a promotion leaves older versions on disk'
@@ -275,9 +265,9 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_vers
 [[mutant]]
 id = 'a staged version runs as if it were current'
 file = 'packages/launcher/src/launcher.rs'
-find = '(Some(_), _) => Run::Trial,'
-replace = '(Some(_), _) => Run::Normal,'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending_the_launcher' }
+find = '(true, _) => Run::Trial,'
+replace = '(true, _) => Run::Normal,'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'on_trial_exit_3_respawns_at_once_and_costs_no_try_while_exit_0_and_64_are_failures' }
 
 [[mutant]]
 id = 'a launcher takes its lock before the launch.json lock'
@@ -314,48 +304,38 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_th
 id = 'a failed promotion is not retried'
 file = 'packages/launcher/src/launcher.rs'
 find = 'running.promote_at = Some(now + delay);'
-replace = 'running.attempt = None;'
+replace = 'running.trial = false;'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_promotion_that_cannot_be_written_is_retried' }
 
 [[mutant]]
-id = 'current waits a backoff after the third failed attempt'
+id = 'a rollback waits for a backoff'
 file = 'packages/launcher/src/launcher.rs'
-find = '''
-        if is_last(attempt) {
-            return self.roll_back_now();
-        }
-'''
-replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff' }
+find = 'if trial && next == Some(Start::Exhausted) {'
+replace = 'if false && next == Some(Start::Exhausted) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_restricted_start_failed_current_starts_at_once_with_a_fresh_backoff' }
 
 [[mutant]]
 id = 'current inherits the backoff of a rolled-back trial'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
         self.backoff = Backoff::default();
-        self.spawn(false)'''
-replace = '''
-        self.spawn(false)'''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff' }
+        self.spawn()'''
+replace = '        self.spawn()'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_restricted_start_failed_current_starts_at_once_with_a_fresh_backoff' }
 
 [[mutant]]
 id = 'a trial is promoted while it is being stopped'
 file = 'packages/launcher/src/launcher.rs'
-find = 'let (Life::Up { .. }, Some(attempt)) = (&running.life, running.attempt)'
-replace = 'let Some(attempt) = running.attempt'
+find = '&& let (Life::Up { .. }, true) = (&running.life, running.trial)'
+replace = '&& let true = running.trial'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace' }
 
 [[mutant]]
-id = 'a third attempt that cannot start waits a backoff before current starts'
+id = 'a restricted start that cannot start waits a backoff before current starts'
 file = 'packages/launcher/src/launcher.rs'
-find = '''
-                if is_last(attempt) {
-                    self.output.note(format!("pico-launcher: {why}"));
-                    return self.roll_back_now();
-                }
-'''
-replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_third_attempt_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff' }
+find = 'Some(failures) if failure::next_start(&failures) == Start::Exhausted => {'
+replace = 'Some(failures) if failure::next_start(&failures) == Start::Exhausted && false => {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_restricted_start_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff' }
 
 [[mutant]]
 id = 'a pick that changes no slot leaves unnamed version directories on disk'
@@ -377,19 +357,20 @@ id = 'a superseded trial loses its trial exit handling'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
                     if promoted {
-                        running.attempt = None;
-                    }
-'''
-replace = '''
-                    let _ = promoted;
-                    running.attempt = None;
-'''
+                        self.failures.clear();
+                        self.record(Some(DaemonFacts {
+                            pid: running.daemon.pid(),
+                            ready: true,
+                        }));
+                        running.trial = false;
+                    }'''
+replace = 'running.trial = false;'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_trial' }
 
 [[mutant]]
 id = 'a launcher writes no record before its first daemon'
 file = 'packages/launcher/src/launcher.rs'
-find = 'if let Err(error) = record::write(&home, Record::Running { pid, daemon: None }) {'
+find = 'if let Err(error) = record::write(&home, running) {'
 replace = 'if let Err(error) = Ok::<(), launch_json::Error>(()) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
 
@@ -422,9 +403,17 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follow
 id = 'an exited daemon stays in the record'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-        self.record(None);
+                self.record(None);
+                if let Some(code) = self.quit {
+                    return Break(code);
+                }
+                let next = failures.as_deref().map(failure::next_start);
 '''
 replace = '''
+                if let Some(code) = self.quit {
+                    return Break(code);
+                }
+                let next = failures.as_deref().map(failure::next_start);
 '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
 
@@ -440,18 +429,6 @@ id = 'a stopping launcher keeps reporting its ready daemon'
 file = 'packages/launcher/src/launcher.rs'
 find = 'if let Err(error) = record::write(&self.home, Record::Stopping { pid }) {'
 replace = 'if let Err(error) = Ok::<(), launch_json::Error>(()) {'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }
-
-[[mutant]]
-id = 'a stopping launcher reports itself running again once its daemon exits'
-file = 'packages/launcher/src/launcher.rs'
-find = '''
-    fn record(&mut self, daemon: Option<DaemonFacts>) {
-        if self.quit.is_some() {
-            return;
-        }'''
-replace = '''
-    fn record(&mut self, daemon: Option<DaemonFacts>) {'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }
 
 [[mutant]]
@@ -478,29 +455,217 @@ replace = 'release.display()'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
 
 [[mutant]]
-id = 'a version on trial is picked restricted after a refusal'
-file = 'packages/launcher/src/launcher.rs'
-find = 'restricted && pick.attempt.is_none()'
-replace = 'restricted'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_staged_while_the_refused_one_ran_starts_normally_on_trial_not_restricted' }
-
-[[mutant]]
 id = 'a restricted daemon that exits 79 counts as a normal one'
 file = 'packages/launcher/src/launcher.rs'
-find = '(None, true) => Run::Restricted,'
-replace = '(None, true) => Run::Normal,'
+find = '(false, true) => Run::Restricted,'
+replace = '(false, true) => Run::Normal,'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_second_79_ends_the_launcher' }
 
 [[mutant]]
-id = 'a refused daemon is started again without restricted'
+id = 'a refused start waits out the backoff before the restricted start'
 file = 'packages/launcher/src/launcher.rs'
-find = 'self.spawn(true)'
-replace = 'self.spawn(false)'
+find = 'if next == Some(Start::Restricted) && code == Some(failure::REFUSED) {'
+replace = 'if false {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_second_79_ends_the_launcher' }
 
 [[mutant]]
-id = 'the spawn after a backoff is restricted'
+id = 'a stop does not start the count over'
 file = 'packages/launcher/src/launcher.rs'
-find = 'if Instant::now() >= until => self.spawn(false),'
-replace = 'if Instant::now() >= until => self.spawn(true),'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'only_the_spawn_right_after_a_refusal_is_restricted' }
+find = '''
+        launcher.forget_failures();
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_on_trial_starts_the_count_over_and_the_next_start_is_normal' }
+
+[[mutant]]
+id = 'exit 3 does not start the count over'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+Next::Requested => {
+                self.forget_failures();'''
+replace = 'Next::Requested => {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_on_trial_starts_the_count_over' }
+
+[[mutant]]
+id = 'a good run of the current version does not clear its failed starts'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                    self.forget_failures();
+                    return wait_then_spawn(self, ended.text());'''
+replace = '''
+                    return wait_then_spawn(self, ended.text());'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'one_exit_of_the_current_version_is_followed_by_a_normal_start_and_a_good_run_forgets_it' }
+
+[[mutant]]
+id = 'the last lines of a start are not recorded'
+file = 'packages/launcher/src/launcher.rs'
+find = 'let lines = tail.settle(OUTPUT_IDLE, self.timing.stop_grace);'
+replace = 'let lines: Vec<String> = Vec::new();'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
+
+[[mutant]]
+id = 'the problems of a refused start are not recorded'
+file = 'packages/launcher/src/launcher.rs'
+find = '.map_or(Detail::Lines(lines), Detail::Problems)'
+replace = '.map_or(Detail::Lines(lines.clone()), |_| Detail::Lines(lines))'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
+
+[[mutant]]
+id = 'an older refusal is not cleared before a start'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        failure::clear_refusal(&self.home);
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_crash_records_no_problems_from_an_older_refusal' }
+
+[[mutant]]
+id = 'a restricted daemon is not handed the failed starts'
+file = 'packages/launcher/src/launcher.rs'
+find = 'failure::hand_over(&self.home, restricted.then_some(&failures[..]))'
+replace = 'failure::hand_over(&self.home, None)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_restricted_daemon_is_handed_how_the_normal_starts_ended_and_a_normal_one_is_not' }
+
+[[mutant]]
+id = 'a rollback writes no record'
+file = 'packages/launcher/src/launcher.rs'
+find = 'if let (Some(rolled_back), Some(current)) = (&rolled_back, &current) {'
+replace = 'if false && let (Some(rolled_back), Some(current)) = (&rolled_back, &current) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads' }
+
+[[mutant]]
+id = 'the rollback note points at a record that was not written'
+file = 'packages/launcher/src/launcher.rs'
+find = 'let record = if record_written {'
+replace = 'let record = if true {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_whose_record_cannot_be_written_still_happens_and_does_not_point_at_the_record' }
+
+[[mutant]]
+id = 'a start that printed no ready line is recorded without saying so'
+file = 'packages/launcher/src/launcher.rs'
+find = '"printed no ready line within {}; pico-launcher killed it"'
+replace = '"exited within {}; pico-launcher killed it"'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_that_prints_no_ready_line_is_killed_and_failed_like_any_other_end' }
+
+[[mutant]]
+id = 'the record of the launcher lists no failed starts'
+file = 'packages/launcher/src/launcher.rs'
+find = 'failures: self.failures.clone(),'
+replace = 'failures: Vec::new(),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'a record keeps no stdout line of a start'
+file = 'packages/launcher/src/daemon.rs'
+find = '''
+                    reader.0.push(piece, line_start);
+                    forwarder.write(io::stdout().lock(), piece);'''
+replace = '                    forwarder.write(io::stdout().lock(), piece);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
+
+[[mutant]]
+id = 'a record keeps no stderr line of a start'
+file = 'packages/launcher/src/daemon.rs'
+find = '''
+                    reader.0.push(piece, line_start);
+                    forwarder.write(io::stderr().lock(), piece)'''
+replace = '                    forwarder.write(io::stderr().lock(), piece)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
+
+[[mutant]]
+id = 'the rollback record is named as another file'
+file = 'packages/launcher/src/home.rs'
+find = 'self.state().join("rolled-back.json")'
+replace = 'self.state().join("rolled-back.txt")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads' }
+
+[[mutant]]
+id = 'the refusal file is named as another file'
+file = 'packages/launcher/src/home.rs'
+find = 'self.state().join("start-refused.json")'
+replace = 'self.state().join("start-refused.txt")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
+
+[[mutant]]
+id = 'the hand-over file is named as another file'
+file = 'packages/launcher/src/home.rs'
+find = 'self.state().join("failed-starts.json")'
+replace = 'self.state().join("failed-starts.txt")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_restricted_daemon_is_handed_how_the_normal_starts_ended_and_a_normal_one_is_not' }
+
+[[mutant]]
+id = 'a private file is readable by others'
+file = 'packages/launcher/src/private_file.rs'
+find = '.mode(0o600)'
+replace = '.mode(0o644)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads' }
+
+[[mutant]]
+id = 'a failed start of a superseded trial is charged to the newer version'
+file = 'packages/launcher/src/launcher.rs'
+find = '.filter(|staged| staged.version == *version)'
+replace = '.filter(|_| true)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_start_of_a_superseded_trial_is_not_charged_to_the_newer_version' }
+
+[[mutant]]
+id = 'a stop during the wait for a dead daemon output is judged after its failure is recorded'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+let lines = tail.settle(OUTPUT_IDLE, self.timing.stop_grace);
+                if signals::stop_requested() {'''
+replace = '''
+let lines = tail.settle(OUTPUT_IDLE, self.timing.stop_grace);
+                if false {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_while_the_launcher_waits_for_a_dead_daemon_s_output_keeps_the_trial_and_shows_no_daemon' }
+
+[[mutant]]
+id = 'a crash takes the problems of an older refusal'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+detail: (code == Some(failure::REFUSED))'''
+replace = '''
+detail: (true)'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refusal_left_behind_by_a_start_that_did_not_exit_79_explains_nothing' }
+
+[[mutant]]
+id = 'a promoted version keeps the failed starts of the version before it'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                        self.failures.clear();
+                        self.record(Some(DaemonFacts {'''
+replace = '''
+                        self.record(Some(DaemonFacts {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_promoted_version_does_not_show_the_failed_starts_of_the_version_before_it' }
+
+[[mutant]]
+id = 'the ended daemon stays in the record until launch.json can be locked'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        self.record(None);
+        if let Some(code) = self.quit {
+            return Break(code);
+        }
+        let up_for = match life {'''
+replace = '''
+        if let Some(code) = self.quit {
+            return Break(code);
+        }
+        let up_for = match life {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_exit_3_the_record_shows_no_daemon_even_while_launch_json_is_held' }
+
+[[mutant]]
+id = 'a launcher that cannot write its record looks at its stop only after the daemon exit is handled'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        self.record(None);
+        if let Some(code) = self.quit {
+            return Break(code);
+        }
+        let up_for'''
+replace = '''
+        if let Some(code) = self.quit {
+            return Break(code);
+        }
+        self.record(None);
+        let up_for'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_that_cannot_update_its_record_when_the_daemon_exits_0_exits_1_not_0' }

@@ -75,7 +75,7 @@ const Transcript = Schema.Struct({
 });
 type Transcript = typeof Transcript.Type;
 
-const PhonePage = Schema.Struct({
+const PageList = Schema.Struct({
   id: Schema.String,
   files: Schema.Array(
     Schema.Struct({ path: Schema.String, sha256: Schema.String, size: Schema.Finite }),
@@ -394,7 +394,7 @@ describe("a release", () => {
         yield* daemon.ready;
         const listed = yield* called(home, "pico/daemon/page", {});
         if (listed._tag !== "Success") return yield* Effect.die(listed);
-        const page = yield* Schema.decodeUnknownEffect(PhonePage)(listed.output);
+        const page = yield* Schema.decodeUnknownEffect(PageList)(listed.output);
         for (const name of uiPackages) {
           const path = `plugin.${name.replace("/", "+")}.js`;
           const entry = page.files.find((file) => file.path === path);
@@ -409,6 +409,58 @@ describe("a release", () => {
             bytes.length,
             new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
           ]).toStrictEqual([entry?.size, entry?.sha256]);
+        }
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "gives a desktop the files of its page, each as listed, and none of the window's code, which its home keeps in the page's folder",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* spawned({
+          runtime: runtimeOf(shared()),
+          args: ["--home", home, "daemon"],
+          root,
+          env: cacheIn(home),
+        });
+        yield* daemon.ready;
+        const listed = yield* called(home, "pico/daemon/page", { shell: "desktop" });
+        if (listed._tag !== "Success") return yield* Effect.die(listed);
+        const page = yield* Schema.decodeUnknownEffect(PageList)(listed.output);
+        const paths = page.files.map((file) => file.path);
+        expect(paths).toEqual(expect.arrayContaining(["index.html", "page.js"]));
+        const windowCode = ["main.js", "preload.cjs", "package.json"];
+        expect(paths.filter((path) => windowCode.includes(path))).toStrictEqual([]);
+        for (const file of page.files) {
+          const given = yield* called(home, "pico/daemon/page-file", {
+            id: page.id,
+            path: file.path,
+            shell: "desktop",
+          });
+          if (given._tag !== "Success") return yield* Effect.die(given);
+          const { base64 } = yield* Schema.decodeUnknownEffect(
+            Schema.Struct({ base64: Schema.String }),
+          )(given.output);
+          const bytes = Buffer.from(base64, "base64");
+          expect([
+            bytes.length,
+            new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+          ]).toStrictEqual([file.size, file.sha256]);
+        }
+        for (const path of windowCode) {
+          expect(
+            (yield* fileText(`${home}/page/${page.id}/desktop/${path}`)).length,
+          ).toBeGreaterThan(0);
+          for (const shell of ["desktop", "phone"])
+            expect(
+              yield* called(home, "pico/daemon/page-file", { id: page.id, path, shell }),
+            ).toStrictEqual({
+              _tag: "Success",
+              output: { _tag: "Refused", reason: "no such file" },
+            });
         }
       }).pipe(Effect.scoped),
     120_000,

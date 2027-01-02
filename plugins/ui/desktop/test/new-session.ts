@@ -6,21 +6,25 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Window } from "./electron.ts";
 import { panels, pickSidebar, promise, settled, textIn } from "./layout-window.ts";
-import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
+import { type PluginList, picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
 const tree = "Sessions";
 
-export const twoWorkspaces = Effect.gen(function* () {
-  const home = yield* picoHomeWith();
-  const daemon = yield* startDaemon(home);
-  const script = yield* scriptOn(home.home);
-  const create = (name: string) =>
-    Effect.map(
-      script("pico/workspaces/create", { name, projects: [`${home.dir}/${name}`] }),
-      (created) => (created as { readonly id: string }).id,
-    );
-  return { home, daemon, script, demo: yield* create("demo"), site: yield* create("site") };
-});
+// `only` is picoHomeWith's list; without it every first-party plugin runs.
+export const twoWorkspacesWith = (only?: PluginList) =>
+  Effect.gen(function* () {
+    const home = yield* picoHomeWith("", only);
+    const daemon = yield* startDaemon(home);
+    const script = yield* scriptOn(home.home);
+    const create = (name: string) =>
+      Effect.map(
+        script("pico/workspaces/create", { name, projects: [`${home.dir}/${name}`] }),
+        (created) => (created as { readonly id: string }).id,
+      );
+    return { home, daemon, script, demo: yield* create("demo"), site: yield* create("site") };
+  });
+
+export const twoWorkspaces = twoWorkspacesWith();
 
 const Sessions = Schema.Array(Schema.Struct({ id: Schema.String }));
 const Entries = Schema.Struct({

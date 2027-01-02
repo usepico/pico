@@ -20,7 +20,7 @@ import {
   showsDraft,
   sessionsOf,
   showSidebarTree,
-  twoWorkspaces,
+  twoWorkspacesWith,
 } from "../test/new-session.ts";
 import {
   alertsIn,
@@ -36,6 +36,7 @@ import {
   typedIn,
   workspacesOf,
 } from "../test/new-workspace.ts";
+import { conversationPlugins } from "../test/plugin-lists.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
@@ -46,13 +47,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "takes a home without a workspace from its first send to its first message, asks for the workspace then, keeps what was typed when the user gives up, and names the workspace after the folder of the system's dialog until the user names it",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", conversationPlugins);
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
         const tree = window.page.getByRole("navigation", { name: "Sessions" });
         yield* promise(() => tree.getByRole("button", { name: "New session" }).waitFor());
-        yield* promise(() => tree.getByRole("button", { name: "History" }).waitFor());
+        yield* promise(() => tree.getByRole("button", { name: "Group sessions" }).waitFor());
+        yield* promise(() => tree.getByText("No sessions yet").waitFor());
         expect(
           yield* promise(() =>
             tree
@@ -61,8 +63,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
                 buttons.map((each) => each.getAttribute("aria-label") ?? each.textContent),
               ),
           ),
-        ).toStrictEqual(["New session", "Group sessions", "History"]);
-        yield* promise(() => tree.getByText("No sessions yet").waitFor());
+        ).toStrictEqual(["New session", "Group sessions"]);
         yield* pressNew(window);
         yield* promise(() =>
           newPage(window).section.getByRole("heading", { name: "What should we do?" }).waitFor(),
@@ -107,7 +108,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "sends a Windows path that the page cannot check against a platform to pico, which refuses it here with the rule that failed, and names the workspace after its last folder",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", conversationPlugins);
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
@@ -139,7 +140,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "asks for the name first and then the folder, by eye and by Tab, and names the workspace after the folder until the user has typed a name",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", conversationPlugins);
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
@@ -228,7 +229,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "takes the draft of the page whose menu it was made from, with its text, images and model, by the keyboard alone, and leaves the draft as it was when the user gives up",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* twoWorkspaces;
+        const { home } = yield* twoWorkspacesWith(conversationPlugins);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
         yield* pressNew(window);
@@ -294,7 +295,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "takes keys that come faster than the menu closes: Escape gives up with the focus back on the button of the menu, and no other key reaches the menu again or the message field",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* twoWorkspaces;
+        const { home } = yield* twoWorkspacesWith(conversationPlugins);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
         yield* pressNew(window);
@@ -328,7 +329,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "is made once however often the user presses Create, and the form with what was typed stays until pico answers, whatever the keys and however many workspaces come meanwhile",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", conversationPlugins);
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         const between = yield* betweenPico(window);
@@ -393,7 +394,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "is not made while pico is stopped, and one press makes it once pico is back, with what was typed",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", conversationPlugins);
         const daemon = yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
@@ -425,7 +426,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "that pico made before the connection was lost is not made again: the form says that it may be there, and the tree lists it once the connection is back",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* twoWorkspaces;
+        const { home } = yield* twoWorkspacesWith(conversationPlugins);
         const proxy = yield* droppingProxy(home.home);
         const window = yield* launch(proxy.home, yield* tempDir);
         yield* showSidebarTree(window);
@@ -455,7 +456,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "is made again after a lost answer only by a new press: an Enter that stays down in a field or on Create acts once",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* twoWorkspaces;
+        const { home } = yield* twoWorkspacesWith(conversationPlugins);
         const window = yield* launch(home.home, yield* tempDir);
         const between = yield* betweenPico(window);
         yield* showSidebarTree(window);

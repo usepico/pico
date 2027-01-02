@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import type { Element } from "happy-dom";
 import { browser, viewport } from "../test/pictures.ts";
-import { diskOver, quiet, settled, showPictures } from "../test/page.ts";
+import { diskOver, keepsNothingOf, quiet, settled, sha256Of, showPictures } from "../test/page.ts";
 import {
   cutPng,
   dock,
@@ -35,6 +35,37 @@ describe("a picture in a text whose file changes", () => {
       yield* settled(() => imgs(element)[0]?.getAttribute("src") !== before);
       expect(element.textContent).not.toContain("contains errors");
     }),
+  );
+
+  it.effect(
+    "asks for what follows the bytes it drew when a picture grows, and draws the file's bytes",
+    () =>
+      Effect.gen(function* () {
+        const { screen, live, world } = yield* withDock;
+        const { element } = yield* showPictures(
+          [{ path: dock, alt: "Dock" }],
+          world,
+          keepsNothingOf(dock, world.kept),
+        );
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        const before = imgs(element)[0]?.getAttribute("src");
+        const grown = Uint8Array.from([...png, 1, 2, 3]);
+        yield* world.file(dock, grown);
+        yield* world.state(dock, picture(dock, grown.length, "v2"));
+        yield* settled(() => imgs(element)[0]?.getAttribute("src") !== before);
+        expect(world.reads.map(({ known }) => known)).toStrictEqual([
+          undefined,
+          { hash: sha256Of(png), length: png.length },
+        ]);
+        const drawn = live.get(imgs(element)[0]?.getAttribute("src") ?? "");
+        expect(
+          new Uint8Array(
+            yield* Effect.promise(async () => (await drawn?.arrayBuffer()) ?? new ArrayBuffer(0)),
+          ),
+        ).toStrictEqual(grown);
+      }),
   );
 
   it.effect(

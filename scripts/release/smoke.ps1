@@ -368,10 +368,10 @@ try {
     Open-App $home_ $next
     if (Get-ChildItem -LiteralPath $home_ -Force -Filter '.install-*') { Fail 'an installer left its temporary directory in the home' }
 
-    # The wait for the daemon that never answers is two minutes, so only one shell runs it.
+    # `usepico start` waits through every failed start of the hung version before the launcher rolls it back, which takes minutes, so only one shell runs it.
     if ($case.hang) {
       Write-Host "== $($case.name): $hung stages and hangs on every command, and the $next binaries come back with the hung pico stopped"
-      Expect-Refused $shellExe $home_ (Join-Path $packages 'hung') 'pico did not start'
+      Expect-Refused $shellExe $home_ (Join-Path $packages 'hung') ", not $hung"
       Expect-Hashes $home_ $hashesNext "the upgrade to $hung that hangs"
       $after = Running $home_
       if (-not $after -or $after -eq $hung) { Fail "pico runs $after after the recovery, not the version it had" }

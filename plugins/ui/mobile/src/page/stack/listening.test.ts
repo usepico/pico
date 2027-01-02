@@ -15,7 +15,7 @@ describe("what the phone's stack tells the app while it starts", () => {
       Effect.gen(function* () {
         const loading = yield* Deferred.make<void>();
         const slow = StackStore.of({
-          load: Effect.as(Deferred.await(loading), { tabs: [], saved: true }),
+          load: Effect.as(Deferred.await(loading), { pages: [], saved: true }),
           save: () => {},
           written: Effect.void,
         });

@@ -5,7 +5,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Drafts, type ShownTabs } from "@usepico/ui/client";
-import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { type OpenRequest, PlaceStore, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { keepFocus } from "@usepico/ui-page/focus";
 import { makeTabRoots } from "@usepico/ui-page/roots";
@@ -20,6 +20,7 @@ import { keepPresses } from "./press.ts";
 import { makeSlide } from "./slide.ts";
 import {
   back,
+  makeIds,
   movedDraft,
   opened,
   type Page,
@@ -66,17 +67,13 @@ export const showStack = (
     yield* keepFocus;
     const store = yield* StackStore;
     const drafts = yield* Drafts;
+    const places = yield* PlaceStore;
     const { plugins } = yield* Plugins;
     const run = yield* FiberSet.makeRuntime<never, unknown, never>();
     const slide = makeSlide();
     const menu = makeMenu(header);
 
-    // Ids are never reused, so a closed page's content cannot come back under a new page.
-    let made = 0;
-    const newId = () => {
-      made += 1;
-      return `page-${made}`;
-    };
+    const ids = makeIds();
 
     let stack: Stack = start;
     let swipe: Swipe = none;
@@ -195,7 +192,7 @@ export const showStack = (
           tabTitles.show(page.id, page.tab);
         }
       giveTouchesToTop(before);
-      store.save(next.slice(1).map(({ tab }) => tab));
+      store.save(next.slice(1));
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       showBar();
       if (next.includes(old))
@@ -214,7 +211,7 @@ export const showStack = (
     };
 
     const open = (request: OpenRequest) => {
-      goTo(opened(stack, request, newId()));
+      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);
     };
 
@@ -263,7 +260,11 @@ export const showStack = (
     keepPresses(container, run);
 
     const loaded = yield* store.load;
-    stack = restored(loaded.tabs, newId);
+    ids.after(loaded.pages);
+    stack = restored(loaded.pages);
+    // The places of pages that are not in the restored stack go before any page is drawn, since a closed
+    // page's id is given again after a restart.
+    yield* places.keepOnly(stack.map(({ id }) => id));
     for (const page of stack) {
       container.append(elementOf(page));
       yield* roots.show(page.id, page.tab);
@@ -299,7 +300,7 @@ export const showStack = (
             tabTitles.show(id, tab);
             yield* roots.follow(id, tab);
           }
-          store.save(stack.slice(1).map(({ tab }) => tab));
+          store.save(stack.slice(1));
           tell();
         }),
       ),

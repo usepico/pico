@@ -34,12 +34,9 @@ describe("the desktop app's main process with window code in the page", () => {
       JSON.stringify({
         id,
         version: "1",
-        shells: {
-          desktop: [
-            file("index.html", "<p>the page</p>"),
-            file("main.js", listed.main),
-            file("preload.cjs", listed.preload),
-          ],
+        shells: { desktop: [file("index.html", "<p>the page</p>")], phone: [] },
+        code: {
+          desktop: [file("main.js", listed.main), file("preload.cjs", listed.preload)],
           phone: [],
         },
       }),
@@ -219,7 +216,7 @@ describe("the desktop app's main process with window code in the page", () => {
       dir: appDir,
       platform: "linux",
     });
-    const [{ webPreferences: { preload = "" } = {} } = {}] = electron.windows;
+    const preload = electron.partitions[0]?.preload ?? "";
     expect(preload.startsWith(appDir)).toBe(false);
     expect(readFileSync(preload, "utf8")).toBe(own.preload);
   });

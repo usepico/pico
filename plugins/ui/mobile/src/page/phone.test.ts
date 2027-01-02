@@ -6,15 +6,18 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as Component from "effect/ui/Component";
 import * as Feature from "effect/ui/Feature";
+import * as Mount from "effect/ui/Mount";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Dialog from "effect/ui/kit/Dialog";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Query from "effect/ui/Query";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Icons, Tabs, Theme, UiPlugin } from "@usepico/ui/client";
+import { Icons, TabPlace, Tabs, Theme, UiPlugin } from "@usepico/ui/client";
 import type { ImportEntry } from "@usepico/ui-page/front-end";
 import { launchPhone } from "@usepico/ui-mobile/phone";
 import { deviceDbAt } from "@usepico/ui-page/testing";
@@ -194,6 +197,59 @@ it.effect("tells the plugins it runs which pages it has", () =>
     yield* settled(() => textOf("pages").startsWith("Pages: pico"));
     expect(textOf("pages")).toBe("Pages: pico/workspaces-ui/tree");
   }).pipe(Effect.scoped),
+);
+
+// A session list that keeps the place of its tab as soon as it is drawn.
+const KeepsPlace = Mount.make("test/KeepsPlace", { args: {} }, () =>
+  Effect.gen(function* () {
+    const place = yield* TabPlace;
+    yield* place.keep({ top: 7 });
+    return Component.noop;
+  }).pipe(Effect.scoped),
+);
+const KeepingView = Html.component({
+  name: "KeepingList",
+  props: SessionList.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p.onMount(KeepsPlace({})).children("keeping"),
+});
+const keeping = UiPlugin.define(UiPlugin.api("pico/workspaces-ui", { features: [SessionList] }), {
+  features: SessionList.toLayer(KeepingView),
+});
+
+it.effect(
+  "writes the places of its pages before it answers that the app may put the page out of sight",
+  () =>
+    Effect.gen(function* () {
+      const database = yield* Layer.build(deviceDbAt());
+      const store = Context.get(database, KeyValueStore.KeyValueStore);
+      yield* store.set(
+        "/pico/ui/started",
+        json({
+          page: "aaaaaaaaaaaa",
+          plugins: [
+            { package: "@acme/listing", name: "pico/workspaces-ui", status: { _tag: "On" } },
+          ],
+        }),
+      );
+      const phone = yield* phoneShell(Effect.succeed("{"));
+      launchPhone({
+        shell: phone.shell,
+        content,
+        importEntry: () => Effect.succeed({ default: keeping }),
+        store: Layer.succeedContext(database),
+      });
+      yield* settled(() => textOf("pages") === "keeping");
+      yield* phone.leave;
+      expect(yield* phone.askedInstalled).toBe(false);
+      const rows = yield* Context.get(database, SqlClient.SqlClient)<{ readonly tab: string }>`
+        SELECT tab FROM device_tab_places`;
+      expect(rows.map((row) => row.tab)).toStrictEqual(["home"]);
+    }).pipe(Effect.scoped),
 );
 
 it.effect("draws the icons of the plugins that change them", () =>

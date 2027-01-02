@@ -130,6 +130,10 @@ export const Holding = Mount.make(
       };
       aiming(first.aimed);
 
+      // Where the browser keeps what the reader sees in place while content above it changes height, the place
+      // stays reached once it is. Where it does not, as in iOS, a picture that loads above the place moves it, so
+      // the place is put back until the reader scrolls or touches the page.
+      const anchoring = CSS.supports("overflow-anchor", "auto");
       let armed = true;
       let rest: number | null = null;
       const keep = (top: number, at: Block | null = null) => {
@@ -158,16 +162,52 @@ export const Holding = Mount.make(
         if (!armed || goal === null || node.clientHeight === 0) return;
         if (Math.abs(node.scrollTop - Math.min(goal, reach())) > 1) {
           node.scrollTop = goal;
+          // A follow of an earlier scroll would keep the browser's 1 px snap of this place as the reader's.
+          moving = false;
+          latest += 1;
         }
         rest = node.scrollTop;
-        if (goal <= reach()) armed = false;
+        if (goal <= reach() && anchoring) armed = false;
+      };
+      // iOS ends a momentum scroll in steps of 1 px, which the guard in onScroll takes for snapping, so the
+      // place of the reader's last pixels is read once the scroll has stopped.
+      const fork = Effect.runForkWith(services);
+      let moving = false;
+      let latest = 0;
+      const stopped = () => {
+        moving = false;
+        const top = node.scrollTop;
+        if (node.clientHeight > 0 && rest !== null && top !== rest && Math.abs(top - rest) <= 1)
+          keep(Math.round(top), blockIn(node));
+      };
+      const follow = () => {
+        moving = true;
+        latest += 1;
+        const mine = latest;
+        fork(
+          Effect.sleep("150 millis").pipe(
+            Effect.andThen(Effect.sync(() => (mine === latest ? stopped() : undefined))),
+          ),
+        );
       };
       const onScroll = () => {
         const top = node.scrollTop;
         if (node.clientHeight === 0) return;
-        if (rest !== null && Math.abs(top - rest) <= 1) return;
+        if (rest !== null && Math.abs(top - rest) <= 1) {
+          if (moving) follow();
+          return;
+        }
         if (wanted !== null && top < wanted && top >= reach() - 1) return;
         keep(Math.round(top), blockIn(node));
+        follow();
+      };
+      // A finger on the page ends the restoring, since writing scrollTop stops a momentum scroll and fights a drag.
+      // Where the page stands is then the place to guard, and the stored place stays until the reader scrolls.
+      const onTouch = () => {
+        armed = false;
+        wanted = Math.round(node.scrollTop);
+        rest = node.scrollTop;
+        block = blockIn(node);
       };
       const onScrolled = (event: Event) => {
         const top = Scrolled.topOf(event);
@@ -192,6 +232,7 @@ export const Holding = Mount.make(
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           node.addEventListener("scroll", onScroll, { passive: true });
+          node.addEventListener("touchstart", onTouch, { passive: true });
           node.addEventListener(Scrolled.name, onScrolled);
           node.addEventListener("animationstart", onAttached);
           watching.observe(node);
@@ -201,7 +242,9 @@ export const Holding = Mount.make(
         }),
         () =>
           Effect.sync(() => {
+            latest = -1;
             node.removeEventListener("scroll", onScroll);
+            node.removeEventListener("touchstart", onTouch);
             node.removeEventListener(Scrolled.name, onScrolled);
             node.removeEventListener("animationstart", onAttached);
             watching.disconnect();

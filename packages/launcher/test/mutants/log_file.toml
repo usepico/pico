@@ -11,3 +11,12 @@ file = 'packages/launcher/src/log_file.rs'
 find = 'for target in [libc::STDOUT_FILENO, libc::STDERR_FILENO] {'
 replace = 'for target in [libc::STDOUT_FILENO] {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'with_a_log_file_the_launcher_appends_its_own_and_its_daemon_s_output_there' }
+
+[[mutant]]
+id = 'the launcher log is created readable by others'
+file = 'packages/launcher/src/log_file.rs'
+find = '''
+std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);'''
+replace = '''
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_launcher_log_is_private_from_the_moment_it_is_created' }

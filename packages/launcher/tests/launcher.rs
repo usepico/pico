@@ -1283,7 +1283,7 @@ fn a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff() {
     assert_eq!(
         launcher_status(&sandbox),
         (
-            json!({"pid": launcher.child.id(), "daemon": null, "stopping": false}),
+            json!({"pid": launcher.child.id(), "daemon": null, "failures": [], "stopping": false}),
             Value::Null
         )
     );
@@ -1368,7 +1368,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     sandbox.plan("v2", &["await=up ready"]);
     assert_eq!(
         sandbox.slots(),
-        json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 0}, "running": "v1", "launcher": true})
+        json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "failures": []}, "running": "v1", "launcher": true})
     );
     sleep(Duration::from_millis(200));
     assert_eq!(trail(&sandbox.log()), [("v1", "spawn", None)]);
@@ -1381,7 +1381,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     );
     assert_eq!(
         sandbox.slots(),
-        json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 1}, "running": "v2", "launcher": true})
+        json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "failures": []}, "running": "v2", "launcher": true})
     );
 
     let released = SystemTime::now();
@@ -1423,7 +1423,7 @@ fn a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn()
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
         sandbox.slots(),
-        json!({"current": "v1", "previous": null, "staged": {"version": "v3", "attempts": 0}, "running": "v2", "launcher": true})
+        json!({"current": "v1", "previous": null, "staged": {"version": "v3", "failures": []}, "running": "v2", "launcher": true})
     );
     assert_eq!(sandbox.versions(), ["v1", "v2", "v3"]);
 
@@ -1456,7 +1456,8 @@ fn a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_tri
 }
 
 #[test]
-fn a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts() {
+fn a_staged_version_that_fails_every_start_is_started_normally_twice_then_restricted_and_rolled_back()
+ {
     let sandbox = Sandbox::new("roll-back");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
@@ -1483,6 +1484,7 @@ fn a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts() {
             .filter(|line| line.event == "exit")
             .all(|line| line.ended.as_deref() == Some("code=1"))
     );
+    assert_eq!(restricted_spawns(&sandbox, "v3"), [false, false, true]);
     sandbox.wait_versions(&["v1"]);
     assert_eq!(
         sandbox.slots(),
@@ -1495,7 +1497,130 @@ fn a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts() {
 }
 
 #[test]
-fn on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending_the_launcher() {
+fn a_rollback_whose_record_cannot_be_written_still_happens_and_does_not_point_at_the_record() {
+    let sandbox = Sandbox::new("rollback-no-record");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["exit=1"]);
+    fs::create_dir_all(sandbox.home.join("state/rolled-back.json")).unwrap();
+    let launcher = sandbox.launch(&["--backoff-ms", "50"]);
+
+    sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
+    let out = wait_for("the rollback note", WAIT, || {
+        Some(launcher.stderr()).filter(|err| err.contains("was rolled back to v1"))
+    });
+    assert!(!out.contains("what each start printed"), "{out}");
+    assert!(
+        out.contains("rolled-back.json"),
+        "the write error is named: {out}"
+    );
+}
+
+#[test]
+fn a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads() {
+    let sandbox = Sandbox::new("rollback-record");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["exit=1"]);
+    let _launcher = sandbox.launch(&["--backoff-ms", "50"]);
+    sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
+
+    let path = sandbox.home.join("state/rolled-back.json");
+    let record: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(
+        (&record["version"], &record["rolledBackTo"]),
+        (&json!("v3"), &json!("v1"))
+    );
+    let starts: Vec<_> = record["failures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|start| {
+            (
+                start["restricted"].clone(),
+                start["ended"].clone(),
+                start["code"].clone(),
+            )
+        })
+        .collect();
+    let ended = json!("exited with code 1 before it was ready");
+    assert_eq!(
+        starts,
+        [
+            (json!(false), ended.clone(), json!(1)),
+            (json!(false), ended.clone(), json!(1)),
+            (json!(true), ended, json!(1)),
+        ]
+    );
+    let lines = record["failures"][0]["lines"].as_array().unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.as_str().unwrap().starts_with("fake-daemon ")),
+        "{lines:?}"
+    );
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(
+        fs::metadata(sandbox.home.join("state/launch.json"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn a_later_rollback_replaces_the_record() {
+    let sandbox = Sandbox::new("rollback-replaced");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    for name in ["v2", "v3"] {
+        sandbox.stage(&sandbox.candidate(name, &format!("print={name}")), &[]);
+        sandbox.plan(name, &["exit=1"]);
+        let mut launcher = sandbox.launch(&["--backoff-ms", "50"]);
+        wait_for("the rollback", WAIT, || {
+            let text = fs::read_to_string(sandbox.home.join("state/rolled-back.json")).ok()?;
+            let record: Value = serde_json::from_str(&text).ok()?;
+            (record["version"] == name).then_some(())
+        });
+        wait_for("the ready line", WAIT, || {
+            Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+        });
+        launcher.signal(libc::SIGTERM);
+        assert_eq!(launcher.exit_code(), 0);
+    }
+}
+
+#[test]
+fn a_record_is_written_before_launch_json_drops_the_staged_version() {
+    let sandbox = Sandbox::new("record-first");
+    sandbox.install("v1", &["ready"]);
+    sandbox.install("v3", &["ready"]);
+    let state = sandbox.home.join("state");
+    fs::create_dir_all(&state).unwrap();
+    let exited = |restricted: bool| json!({"restricted": restricted, "at": "2027-01-01T00:00:00.000Z", "ended": "exited with code 1 before it was ready", "code": 1, "lines": ["boom"]});
+    let failures = json!([exited(false), exited(false), exited(true)]);
+    sandbox.write_launch_json(
+        &json!({"current": "v1", "staged": {"version": "v3", "failures": failures}, "running": "v3"}).to_string(),
+    );
+    fs::write(state.join("rolled-back.json"), "stale").unwrap();
+    let _launcher = sandbox.launch(&[]);
+    sandbox.wait_log("the v1 spawn", |log| log.len() == 2);
+
+    let record: Value =
+        serde_json::from_str(&fs::read_to_string(state.join("rolled-back.json")).unwrap()).unwrap();
+    assert_eq!(record["failures"], failures);
+    assert_eq!(record["version"], "v3");
+}
+
+#[test]
+fn on_trial_exit_3_respawns_at_once_and_costs_no_try_while_exit_0_and_64_are_failures() {
     let sandbox = Sandbox::new("trial-exits");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
@@ -1503,17 +1628,20 @@ fn on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending
     sandbox.plan("v3", &["exit=3", "ready exit=0", "exit=64"]);
     let mut launcher = sandbox.launch(&["--backoff-ms", "300"]);
 
-    let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
+    let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 10);
     let ended: Vec<_> = log
         .iter()
         .filter_map(|line| line.ended.as_deref())
         .collect();
-    assert_eq!(ended, ["code=3", "code=0", "code=64"]);
+    assert_eq!(ended, ["code=3", "code=0", "code=64", "code=64"]);
     assert_eq!(
-        trail(&log)[6..],
+        trail(&log)[8..],
         [("v3", "rolled-back", Some(3)), ("v1", "spawn", None)]
     );
-    assert_delays(&launcher, &restart_delays(&log)[1..], &[300]);
+    assert_eq!(
+        restricted_spawns(&sandbox, "v3"),
+        [false, false, false, true]
+    );
     assert!(launcher.running());
 }
 
@@ -1526,8 +1654,24 @@ fn daemon_args(sandbox: &Sandbox, version: &str) -> Vec<String> {
         .collect()
 }
 
+fn failed_json(restricted: bool) -> String {
+    json!({"restricted": restricted, "at": "2027-01-01T00:00:00.000Z", "ended": "exited with code 1 before it was ready", "code": 1, "lines": ["boom"]}).to_string()
+}
+
+// Whether each spawn of a version was restricted, read from the launch log since a rolled back
+// version's directory is gone.
+fn restricted_spawns(sandbox: &Sandbox, version: &str) -> Vec<bool> {
+    launch_log_text(sandbox)
+        .lines()
+        .filter(|line| {
+            line.contains(&format!("version={version} ")) && line.contains("event=spawn")
+        })
+        .map(|line| line.contains("restricted=true"))
+        .collect()
+}
+
 fn launch_log_text(sandbox: &Sandbox) -> String {
-    fs::read_to_string(sandbox.home.join("state/launch.log")).unwrap()
+    fs::read_to_string(sandbox.home.join("state/launch.log")).unwrap_or_default()
 }
 
 #[test]
@@ -1576,21 +1720,23 @@ fn only_the_spawn_right_after_a_refusal_is_restricted() {
 }
 
 #[test]
-fn a_version_on_trial_that_exits_79_is_tried_three_times_without_restricted_and_rolled_back() {
+fn a_version_on_trial_that_exits_79_is_started_restricted_at_once_and_rolled_back_when_that_fails()
+{
     let sandbox = Sandbox::new("trial-refused");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
     sandbox.plan("v3", &["exit=79"]);
-    let launcher = sandbox.launch(&["--backoff-ms", "300"]);
+    let launcher = sandbox.launch(&["--backoff-ms", "60000"]);
 
-    let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
+    let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 6);
     assert_eq!(
-        trail(&log)[6..],
-        [("v3", "rolled-back", Some(3)), ("v1", "spawn", None)]
+        trail(&log)[4..],
+        [("v3", "rolled-back", Some(2)), ("v1", "spawn", None)]
     );
-    assert!(!launch_log_text(&sandbox).contains("restricted"));
-    assert_delays(&launcher, &restart_delays(&log), &[300, 600]);
+    assert_eq!(restricted_spawns(&sandbox, "v3"), [false, true]);
+    assert!(launch_log_text(&sandbox).contains("attempt=2 restricted=true"));
+    assert!(announced_delays(&launcher.stderr()).is_empty());
 }
 
 #[test]
@@ -1615,12 +1761,17 @@ fn a_version_staged_while_the_refused_one_ran_starts_normally_on_trial_not_restr
 }
 
 #[test]
-fn a_trial_with_no_attempts_left_is_rolled_back_when_the_launcher_starts() {
+fn a_trial_whose_restricted_start_failed_is_rolled_back_when_the_launcher_starts() {
     let sandbox = Sandbox::new("roll-back-at-start");
     sandbox.install("v1", &["ready"]);
     sandbox.install("v3", &["ready"]);
     sandbox.write_launch_json(
-        r#"{"current":"v1","previous":null,"staged":{"version":"v3","attempts":3},"running":"v3"}"#,
+        &format!(
+            r#"{{"current":"v1","previous":null,"staged":{{"version":"v3","failures":[{},{},{}]}},"running":"v3"}}"#,
+            failed_json(false),
+            failed_json(false),
+            failed_json(true)
+        ),
     );
     let _launcher = sandbox.launch(&[]);
 
@@ -1633,7 +1784,7 @@ fn a_trial_with_no_attempts_left_is_rolled_back_when_the_launcher_starts() {
 }
 
 #[test]
-fn a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_the_trial() {
+fn a_killed_launcher_shows_no_running_version_and_costs_the_trial_no_try() {
     let sandbox = Sandbox::new("killed-trial");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
@@ -1650,7 +1801,7 @@ fn a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_th
     assert!(sandbox.launch_json().contains(r#""running":"v2""#));
     assert_eq!(
         sandbox.slots(),
-        json!({"current": "v1", "previous": null, "staged": {"version": "v2", "attempts": 1}, "running": null, "launcher": false})
+        json!({"current": "v1", "previous": null, "staged": {"version": "v2", "failures": []}, "running": null, "launcher": false})
     );
 
     let _second = sandbox.launch(&[]);
@@ -1659,7 +1810,7 @@ fn a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_th
         .into_iter()
         .filter(|(_, event, _)| *event == "spawn")
         .collect();
-    assert_eq!(spawns, [("v2", "spawn", Some(1)), ("v2", "spawn", Some(2))]);
+    assert_eq!(spawns, [("v2", "spawn", Some(1)), ("v2", "spawn", Some(1))]);
 }
 
 #[test]
@@ -1764,21 +1915,115 @@ fn stage_of_the_current_version_changes_nothing_and_puts_its_release_back_if_tha
 }
 
 #[test]
-fn staging_the_staged_version_again_keeps_its_attempts() {
+fn staging_the_staged_version_again_keeps_its_failed_starts() {
     let sandbox = Sandbox::new("restage");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
     sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     sandbox.write_launch_json(
-        r#"{"current":"v1","previous":null,"staged":{"version":"v2","attempts":2},"running":"v1"}"#,
+        &format!(
+            r#"{{"current":"v1","previous":null,"staged":{{"version":"v2","failures":[{}]}},"running":"v1"}}"#,
+            failed_json(false)
+        ),
     );
 
     let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     assert_eq!((code, stdout.as_str()), (0, "v2 is already staged\n"));
     assert_eq!(
         sandbox.status()["staged"],
-        json!({"version": "v2", "attempts": 2})
+        json!({"version": "v2", "failures": [serde_json::from_str::<Value>(&failed_json(false)).unwrap()]})
     );
+}
+
+// scripts/release/install.sh reads the staged version out of this text with sed, so the order of
+// the keys is part of what status prints.
+#[test]
+fn status_prints_the_staged_version_before_its_failed_starts_for_install_sh_to_read() {
+    let sandbox = Sandbox::new("install-sh-reads");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.write_launch_json(&format!(
+        r#"{{"current":"v1","previous":null,"staged":{{"version":"v2","failures":[{}]}},"running":null}}"#,
+        failed_json(false)
+    ));
+    let output = sandbox.cli("status", &[]);
+    let status = String::from_utf8(output.stdout).unwrap();
+
+    let script = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release/install.sh"),
+    )
+    .unwrap();
+    let key = r#""staged":{"version":""#;
+    assert!(
+        script.contains(&format!("'{key}'")),
+        "install.sh no longer reads {key}"
+    );
+    let sed = Command::new("sh")
+        .arg("-c")
+        .arg(r#"printf '%s' "$1" | sed -n "s/.*$2\([^\"]*\)\".*/\1/p""#)
+        .arg("sh")
+        .arg(&status)
+        .arg(key)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(sed.stdout).unwrap().trim(),
+        "v2",
+        "{status}"
+    );
+}
+
+#[test]
+fn after_exit_3_the_record_shows_no_daemon_even_while_launch_json_is_held() {
+    let sandbox = Sandbox::new("exit-3-record");
+    sandbox.install("v1", &["ready await=go exit=3", "ready"]);
+    sandbox.set_current("v1");
+    let launcher = sandbox.launch(&[]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+
+    let held = File::create(sandbox.home.join("state/launch.json.lock")).unwrap();
+    held.lock().unwrap();
+    fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
+    wait_for(
+        "a record without the ended daemon",
+        Duration::from_secs(3),
+        || {
+            let text = fs::read_to_string(sandbox.home.join("state/launcher.json")).ok()?;
+            let record: Value = serde_json::from_str(&text).ok()?;
+            record["daemon"].is_null().then_some(())
+        },
+    );
+    drop(held);
+}
+
+#[test]
+fn a_promoted_version_does_not_show_the_failed_starts_of_the_version_before_it() {
+    let sandbox = Sandbox::new("promote-forgets");
+    sandbox.install("v1", &["exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let launcher = sandbox.launch(&["--backoff-ms", "1500", "--stable-ms", "300"]);
+    sandbox.wait_log("the first v1 exit", |log| log.len() == 2);
+    let (between, _) = launcher_status(&sandbox);
+    assert_eq!(
+        between["failures"].as_array().unwrap().len(),
+        1,
+        "{between}"
+    );
+
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready"]);
+    sandbox.wait_log("the promotion", |log| {
+        trail(log).contains(&("v2", "promoted", None))
+    });
+    let after = wait_for("the cleared failures", Duration::from_secs(10), || {
+        let (status, _) = launcher_status(&sandbox);
+        (status["failures"] == json!([])).then_some(status)
+    });
+    assert_eq!(after["failures"], json!([]), "{after}");
+    drop(launcher);
 }
 
 #[test]
@@ -1793,7 +2038,7 @@ fn a_release_a_killed_stage_put_in_place_and_did_not_record_is_staged_as_it_is()
     assert!(sandbox.version_dir("v2").join("plan").exists());
     assert_eq!(
         sandbox.status()["staged"],
-        json!({"version": "v2", "attempts": 0})
+        json!({"version": "v2", "failures": []})
     );
 }
 
@@ -1809,14 +2054,14 @@ fn a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_sl
     assert_eq!((code, stdout.as_str()), (0, "staged v3\n"));
     assert_eq!(
         sandbox.status()["staged"],
-        json!({"version": "v3", "attempts": 0})
+        json!({"version": "v3", "failures": []})
     );
     assert_eq!(sandbox.versions(), ["v0", "v1", "v3"]);
 
     sandbox.stage(&sandbox.candidate("v0", "print=v0"), &[]);
     assert_eq!(
         sandbox.status()["staged"],
-        json!({"version": "v0", "attempts": 0})
+        json!({"version": "v0", "failures": []})
     );
     sandbox.stage(&sandbox.candidate("v4", "print=v4"), &[]);
     assert_eq!(sandbox.versions(), ["v0", "v1", "v4"]);
@@ -1828,7 +2073,10 @@ fn a_version_a_dead_launcher_ran_is_removed_when_a_new_stage_replaces_it() {
     sandbox.install("v1", &["ready"]);
     sandbox.install("v2", &["ready"]);
     sandbox.write_launch_json(
-        r#"{"current":"v1","previous":null,"staged":{"version":"v2","attempts":1},"running":"v2"}"#,
+        &format!(
+            r#"{{"current":"v1","previous":null,"staged":{{"version":"v2","failures":[{}]}},"running":"v2"}}"#,
+            failed_json(false)
+        ),
     );
 
     let (code, stdout, stderr) = sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
@@ -1885,12 +2133,12 @@ fn status_without_launch_json_reports_the_record_of_the_launcher_holding_the_loc
 
     fs::write(
         state.join("launcher.json"),
-        r#"{"pid":41,"state":"running","daemon":{"pid":42,"ready":true}}"#,
+        r#"{"pid":41,"state":"running","daemon":{"pid":42,"ready":true},"failures":[]}"#,
     )
     .unwrap();
     assert_eq!(
         sandbox.status(),
-        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": {"pid": 41, "daemon": {"pid": 42, "ready": true}, "stopping": false}, "exited": null})
+        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": {"pid": 41, "daemon": {"pid": 42, "ready": true}, "failures": [], "stopping": false}, "exited": null})
     );
     assert_eq!(
         fs::read_dir(&state)
@@ -1926,7 +2174,7 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
     assert_eq!(
         booting,
         (
-            json!({"pid": pid, "daemon": {"pid": first, "ready": false}, "stopping": false}),
+            json!({"pid": pid, "daemon": {"pid": first, "ready": false}, "failures": [], "stopping": false}),
             Value::Null
         )
     );
@@ -1938,7 +2186,7 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
     assert_eq!(
         ready,
         (
-            json!({"pid": pid, "daemon": {"pid": first, "ready": true}, "stopping": false}),
+            json!({"pid": pid, "daemon": {"pid": first, "ready": true}, "failures": [], "stopping": false}),
             Value::Null
         )
     );
@@ -1959,12 +2207,23 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
             ("exit".to_owned(), Some(first))
         ]
     );
+    let (between, exited) = launcher_status(&sandbox);
+    assert_eq!(exited, Value::Null);
     assert_eq!(
-        launcher_status(&sandbox),
-        (
-            json!({"pid": pid, "daemon": null, "stopping": false}),
-            Value::Null
-        )
+        (&between["pid"], &between["daemon"], &between["stopping"]),
+        (&json!(pid), &Value::Null, &json!(false))
+    );
+    assert_eq!(
+        between["failures"].as_array().unwrap().len(),
+        1,
+        "{between}"
+    );
+    assert!(
+        between["failures"][0]["ended"]
+            .as_str()
+            .unwrap()
+            .contains("after it was ready"),
+        "{between}"
     );
 
     let second = wait_for("the second daemon to be ready", WAIT, || {
@@ -2006,7 +2265,7 @@ fn a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_i
     assert_eq!(
         launcher_status(&sandbox),
         (
-            json!({"pid": pid, "daemon": null, "stopping": true}),
+            json!({"pid": pid, "daemon": null, "failures": [], "stopping": true}),
             Value::Null
         )
     );
@@ -2105,6 +2364,27 @@ fn a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporti
 }
 
 #[test]
+fn a_launcher_that_cannot_update_its_record_when_the_daemon_exits_0_exits_1_not_0() {
+    let sandbox = Sandbox::new("record-unwritable-0");
+    sandbox.install("v1", &["ready await=quit exit=0"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "100"]);
+    wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    let state = sandbox.home.join("state");
+    let record = state.join("launcher.json");
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o444)).unwrap();
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o555)).unwrap();
+    fs::write(sandbox.version_dir("v1").join("quit"), "").unwrap();
+    let code = launcher.exit_code();
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o644)).unwrap();
+
+    assert_eq!(code, 1, "{}", launcher.stderr());
+}
+
+#[test]
 fn status_reports_the_code_a_launcher_quit_with_until_the_next_launcher_takes_the_lock() {
     let sandbox = Sandbox::new("record-78");
     sandbox.install("v1", &["exit=78", "ready"]);
@@ -2185,7 +2465,7 @@ fn stage_gives_up_with_75_while_another_process_holds_launch_json() {
 }
 
 #[test]
-fn the_launcher_counts_an_attempt_only_once_it_holds_launch_json() {
+fn the_launcher_starts_a_trial_only_once_it_holds_launch_json() {
     let sandbox = Sandbox::new("launcher-locked");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
@@ -2196,22 +2476,22 @@ fn the_launcher_counts_an_attempt_only_once_it_holds_launch_json() {
     let _launcher = sandbox.launch(&[]);
     sleep(Duration::from_millis(300));
     assert!(sandbox.log().is_empty());
-    assert!(sandbox.launch_json().contains(r#""attempts":0"#));
+    assert!(sandbox.launch_json().contains(r#""failures":[]"#));
 
     let released = SystemTime::now();
     drop(held);
     let log = sandbox.wait_log("the spawn", |log| !log.is_empty());
     assert!(log[0].at >= released - Duration::from_millis(5), "{log:?}");
-    assert_eq!(sandbox.status()["staged"]["attempts"], 1);
+    assert_eq!(sandbox.status()["running"], "v2");
 }
 
 #[test]
-fn stage_racing_a_launcher_that_counts_attempts_loses_no_write() {
+fn stage_racing_a_launcher_that_records_failed_starts_loses_no_write() {
     let sandbox = Sandbox::new("race");
     sandbox.install("v1", &["exit=3"]);
     sandbox.set_current("v1");
-    let mut command = sandbox.command(&[]);
-    command.env("FAKE_DAEMON_PLAN", "exit=3");
+    let mut command = sandbox.command(&["--backoff-ms", "5", "--backoff-max-ms", "5"]);
+    command.env("FAKE_DAEMON_PLAN", "exit=1");
     let _launcher = Launcher::start(command, &sandbox.root);
     let reading = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     let reader = std::thread::spawn({
@@ -2311,7 +2591,7 @@ fn a_stage_that_cannot_write_launch_json_keeps_the_slots_and_can_run_again() {
     assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
     assert_eq!(
         sandbox.status()["staged"],
-        json!({"version": "v2", "attempts": 0})
+        json!({"version": "v2", "failures": []})
     );
 }
 
@@ -2348,7 +2628,7 @@ fn stage_moves_the_release_in_only_while_it_holds_launch_json() {
 }
 
 #[test]
-fn a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted() {
+fn a_trial_whose_version_was_staged_again_meanwhile_is_promoted_as_the_same_release() {
     let sandbox = Sandbox::new("restaged-trial");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
@@ -2364,11 +2644,10 @@ fn a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted() {
     wait_for("the ready line", WAIT, || {
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
-    sleep(Duration::from_millis(3500));
-    assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
+    let log = sandbox.wait_log("the promotion", |log| log.len() == 2);
     assert_eq!(
-        sandbox.slots(),
-        json!({"current": "v1", "previous": null, "staged": {"version": "v2", "attempts": 0}, "running": "v2", "launcher": true})
+        trail(&log),
+        [("v2", "spawn", Some(1)), ("v2", "promoted", None)]
     );
 }
 
@@ -2437,7 +2716,7 @@ fn status_never_shows_a_killed_launcher_s_running_version_as_the_new_launcher_s(
     let status: Value = serde_json::from_slice(&output.stdout).unwrap();
     if !status["launcher"].is_null() {
         assert_eq!(status["running"], "v2", "{status}");
-        assert_eq!(status["staged"]["attempts"], 2, "{status}");
+        assert_eq!(status["staged"]["failures"], json!([]), "{status}");
     } else {
         assert_eq!(status["running"], Value::Null, "{status}");
     }
@@ -2458,7 +2737,7 @@ fn version_directories_no_slot_names_are_removed_when_the_launcher_starts() {
 }
 
 #[test]
-fn after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff() {
+fn after_the_restricted_start_failed_current_starts_at_once_with_a_fresh_backoff() {
     let sandbox = Sandbox::new("roll-back-now");
     sandbox.install("v1", &["exit=1", "ready"]);
     sandbox.set_current("v1");
@@ -2524,7 +2803,7 @@ fn a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace(
     );
     assert_eq!(
         sandbox.launch_json(),
-        "{\"current\":\"v1\",\"previous\":null,\"staged\":{\"version\":\"v2\",\"attempts\":1},\"running\":null}\n"
+        "{\"current\":\"v1\",\"previous\":null,\"staged\":{\"version\":\"v2\",\"failures\":[]},\"running\":null}\n"
     );
 }
 
@@ -2542,7 +2821,7 @@ fn a_sweep_cut_short_by_a_crash_is_finished_when_the_next_launcher_starts() {
 }
 
 #[test]
-fn a_third_attempt_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff() {
+fn a_restricted_start_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff() {
     let sandbox = Sandbox::new("spawn-fail-roll-back");
     sandbox.install("v1", &["exit=1", "ready"]);
     sandbox.set_current("v1");
@@ -2854,6 +3133,423 @@ fn a_second_stage_waits_for_the_first() {
     assert!(
         sandbox
             .launch_json()
-            .contains(r#""staged":{"version":"v3","attempts":0}"#)
+            .contains(r#""staged":{"version":"v3","failures":[]}"#)
     );
+}
+
+const FAST: [&str; 4] = ["--backoff-ms", "30", "--backoff-max-ms", "30"];
+
+#[test]
+fn the_current_version_that_exits_before_ready_is_started_normally_twice_then_restricted_then_normally_again()
+ {
+    let sandbox = Sandbox::new("current-crashes");
+    sandbox.install("v1", &["exit=1"]);
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&FAST);
+
+    wait_for("four spawns", WAIT, || {
+        Some(restricted_spawns(&sandbox, "v1")).filter(|spawns| spawns.len() >= 4)
+    });
+    assert_eq!(
+        restricted_spawns(&sandbox, "v1")[..4],
+        [false, false, true, false]
+    );
+}
+
+#[test]
+fn the_current_version_that_exits_after_ready_before_the_stable_time_fails_like_one_that_never_was_ready()
+ {
+    let sandbox = Sandbox::new("current-early-exits");
+    sandbox.install("v1", &["ready sleep=200 exit=1"]);
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&[FAST.as_slice(), &["--stable-ms", "5000"]].concat());
+
+    wait_for("three spawns", WAIT, || {
+        Some(restricted_spawns(&sandbox, "v1")).filter(|spawns| spawns.len() >= 3)
+    });
+    assert_eq!(restricted_spawns(&sandbox, "v1")[..3], [false, false, true]);
+}
+
+#[test]
+fn one_exit_of_the_current_version_is_followed_by_a_normal_start_and_a_good_run_forgets_it() {
+    let sandbox = Sandbox::new("current-one-crash");
+    sandbox.install(
+        "v1",
+        &[
+            "exit=1",
+            "ready sleep=400 exit=1",
+            "exit=1",
+            "exit=1",
+            "exit=1",
+        ],
+    );
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&[FAST.as_slice(), &["--stable-ms", "200"]].concat());
+
+    wait_for("five spawns", WAIT, || {
+        Some(restricted_spawns(&sandbox, "v1")).filter(|spawns| spawns.len() >= 5)
+    });
+    assert_eq!(
+        restricted_spawns(&sandbox, "v1")[..5],
+        [false, false, false, false, true]
+    );
+}
+
+#[test]
+fn a_restricted_start_of_the_current_version_that_is_refused_ends_the_launcher_with_79() {
+    let sandbox = Sandbox::new("current-refused-restricted");
+    sandbox.install("v1", &["exit=1", "exit=1", "exit=79"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&FAST);
+    assert_eq!(launcher.exit_code(), 79);
+    assert_eq!(restricted_spawns(&sandbox, "v1"), [false, false, true]);
+}
+
+#[test]
+fn a_held_home_costs_the_trial_no_try_and_repeats_the_same_kind_of_start() {
+    let sandbox = Sandbox::new("trial-75");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["exit=79", "exit=75", "exit=75", "ready"]);
+    let _launcher = sandbox.launch(&FAST);
+
+    let log = sandbox.wait_log("four v2 spawns", |log| Sandbox::spawns(log).len() == 4);
+    assert_eq!(restricted_spawns(&sandbox, "v2"), [false, true, true, true]);
+    assert!(log.iter().all(|line| line.event != "rolled-back"));
+}
+
+#[test]
+fn a_trial_that_prints_no_ready_line_is_killed_and_failed_like_any_other_end() {
+    let sandbox = Sandbox::new("trial-no-ready");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["sleep=60000"]);
+    let _launcher = sandbox.launch(&[FAST.as_slice(), &["--ready-timeout-ms", "300"]].concat());
+    sandbox.wait_log("the rollback", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+
+    let record: Value = serde_json::from_str(
+        &fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap(),
+    )
+    .unwrap();
+    let ended: Vec<_> = record["failures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|start| start["ended"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        ended,
+        ["printed no ready line within 300ms; pico-launcher killed it"; 3]
+    );
+}
+
+#[test]
+fn a_refused_start_records_its_problems_and_a_crash_records_its_last_lines() {
+    let sandbox = Sandbox::new("record-details");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["refuse=tool_x_is_in_both exit=79", "exit=1"]);
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the rollback", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+
+    let record: Value = serde_json::from_str(
+        &fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        record["failures"][0]["problems"],
+        json!(["tool x is in both"])
+    );
+    assert_eq!(record["failures"][0]["code"], 79);
+    assert!(record["failures"][0].get("lines").is_none());
+    assert!(record["failures"][1].get("problems").is_none());
+    let lines = record["failures"][1]["lines"].as_array().unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.as_str().unwrap().ends_with("on stdout"))
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.as_str().unwrap().ends_with("on stderr"))
+    );
+    assert!(
+        record["failures"][1]["lines"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("fake-daemon ")
+    );
+}
+
+#[test]
+fn a_restricted_daemon_is_handed_how_the_normal_starts_ended_and_a_normal_one_is_not() {
+    let sandbox = Sandbox::new("hand-over");
+    sandbox.install("v1", &["exit=1", "exit=1", "ready", "await=never"]);
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&FAST);
+    let file = sandbox.home.join("state/failed-starts.json");
+    let handed: Value = wait_for("the hand-over", WAIT, || {
+        serde_json::from_str(&fs::read_to_string(&file).ok()?).ok()
+    });
+    let ended: Vec<_> = handed["failures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|start| start["ended"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ended, ["exited with code 1 before it was ready"; 2]);
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn a_stop_on_trial_starts_the_count_over_and_the_next_start_is_normal() {
+    let sandbox = Sandbox::new("trial-stop-resets");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["exit=1", "exit=1", "ready"]);
+    let mut first = sandbox.launch(&FAST);
+    wait_for("the restricted start to be ready", WAIT, || {
+        Some(first.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    assert_eq!(
+        sandbox.status()["staged"]["failures"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    first.signal(libc::SIGTERM);
+    assert_eq!(first.exit_code(), 0);
+    assert_eq!(sandbox.status()["staged"]["failures"], json!([]));
+    sandbox.plan("v2", &["ready"]);
+    let _second = sandbox.launch(&FAST);
+    wait_for("the second launcher's start", WAIT, || {
+        Some(restricted_spawns(&sandbox, "v2")).filter(|spawns| spawns.len() == 4)
+    });
+    assert_eq!(
+        restricted_spawns(&sandbox, "v2"),
+        [false, false, true, false]
+    );
+}
+
+#[test]
+fn a_trial_is_promoted_after_a_stable_restricted_run_and_the_next_start_is_normal() {
+    let sandbox = Sandbox::new("trial-restricted-promoted");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["exit=1", "exit=1", "ready"]);
+    let mut first = sandbox.launch(&[FAST.as_slice(), &["--stable-ms", "300"]].concat());
+    sandbox.wait_log("the promotion", |log| {
+        log.iter().any(|line| line.event == "promoted")
+    });
+    assert_eq!(
+        sandbox.slots(),
+        json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
+    );
+
+    first.signal(libc::SIGTERM);
+    assert_eq!(first.exit_code(), 0);
+    sandbox.plan("v2", &["ready"]);
+    let _second = sandbox.launch(&FAST);
+    wait_for("the next start", WAIT, || {
+        Some(restricted_spawns(&sandbox, "v2")).filter(|spawns| spawns.len() == 4)
+    });
+    assert_eq!(
+        restricted_spawns(&sandbox, "v2"),
+        [false, false, true, false]
+    );
+}
+
+#[test]
+fn a_launcher_killed_in_the_middle_of_a_failing_trial_goes_on_from_the_failed_starts_it_had_recorded()
+ {
+    let sandbox = Sandbox::new("trial-sigkill");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["exit=1", "ready", "exit=1"]);
+    let mut first = sandbox.launch(&FAST);
+    wait_for("the second start to be ready", WAIT, || {
+        Some(first.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    first.signal(libc::SIGKILL);
+    wait_for("the launcher to die", WAIT, || {
+        first.child.try_wait().unwrap()
+    });
+    assert_eq!(
+        sandbox.status()["staged"]["failures"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let _second = sandbox.launch(&FAST);
+    sandbox.wait_log("the end of the trial", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+    assert_eq!(sandbox.status()["staged"], Value::Null);
+}
+
+#[test]
+fn exit_3_on_trial_starts_the_count_over() {
+    let sandbox = Sandbox::new("trial-exit-3-resets");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["exit=1", "exit=3", "exit=1", "ready"]);
+    let _launcher = sandbox.launch(&FAST);
+
+    wait_for("four spawns", WAIT, || {
+        Some(restricted_spawns(&sandbox, "v2")).filter(|spawns| spawns.len() == 4)
+    });
+    assert_eq!(restricted_spawns(&sandbox, "v2"), [false; 4]);
+}
+
+#[test]
+fn a_crash_records_no_problems_from_an_older_refusal() {
+    let sandbox = Sandbox::new("stale-refusal");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["exit=1"]);
+    fs::write(
+        sandbox.home.join("state/start-refused.json"),
+        r#"{"problems":[{"plugins":[],"message":"an older refusal"}]}"#,
+    )
+    .unwrap();
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the rollback", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+
+    let text = fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap();
+    assert!(!text.contains("an older refusal"), "{text}");
+    assert!(!sandbox.home.join("state/start-refused.json").exists());
+}
+
+#[test]
+fn a_failed_start_of_a_superseded_trial_is_not_charged_to_the_newer_version() {
+    let sandbox = Sandbox::new("superseded-failure");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["await=go exit=1"]);
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the v2 spawn", |log| !log.is_empty());
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["ready"]);
+    fs::write(sandbox.version_dir("v2").join("go"), "").unwrap();
+
+    let log = sandbox.wait_log("the v3 spawn", |log| Sandbox::spawns(log).len() == 2);
+    assert_eq!(trail(&log)[2], ("v3", "spawn", Some(1)));
+    assert_eq!(sandbox.status()["staged"]["failures"], json!([]));
+}
+
+#[test]
+fn a_refusal_keeps_every_problem_whole_in_the_record() {
+    let sandbox = Sandbox::new("refusal-whole");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["refuse-many=12x40 exit=79", "exit=1"]);
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the rollback", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+
+    let record: Value = serde_json::from_str(
+        &fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap(),
+    )
+    .unwrap();
+    let problems = record["failures"][0]["problems"].as_array().unwrap();
+    assert_eq!(problems.len(), 12);
+    assert!(
+        problems
+            .iter()
+            .enumerate()
+            .all(|(n, problem)| problem.as_str().unwrap() == format!("problem {n} ").repeat(40)),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_refusal_left_behind_by_a_start_that_did_not_exit_79_explains_nothing() {
+    let sandbox = Sandbox::new("refusal-left");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["refuse=left_over exit=1"]);
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the rollback", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+
+    let text = fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap();
+    assert!(!text.contains("left over"), "{text}");
+    assert!(text.contains(r#""lines""#), "{text}");
+}
+
+#[test]
+fn the_launcher_log_is_private_from_the_moment_it_is_created() {
+    let sandbox = Sandbox::new("log-private");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let file = sandbox.root.join("launcher.log");
+    let _launcher = sandbox.launch(&["--log-file", file.to_str().unwrap()]);
+    wait_for("the daemon's output in the log file", WAIT, || {
+        fs::read_to_string(&file)
+            .is_ok_and(|log| log.contains("pico-daemon ready\n"))
+            .then_some(())
+    });
+
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn a_stop_while_the_launcher_waits_for_a_dead_daemon_s_output_keeps_the_trial_and_shows_no_daemon()
+{
+    let sandbox = Sandbox::new("stop-in-settle");
+    sandbox.install("v1", &["ready"]);
+    sandbox.install("v3", &["ready heartbeat exit=1"]);
+    sandbox.write_launch_json(
+        &json!({"current": "v1", "staged": {"version": "v3", "failures": [json!({"restricted": false, "at": "2027-01-01T00:00:00.000Z", "ended": "exited with code 1 before it was ready", "code": 1, "lines": ["boom"]}), json!({"restricted": false, "at": "2027-01-01T00:00:00.000Z", "ended": "exited with code 1 before it was ready", "code": 1, "lines": ["boom"]})]}})
+            .to_string(),
+    );
+    let mut launcher = sandbox.launch(&["--stop-grace-ms", "6000"]);
+
+    let log = sandbox.wait_log("the exit", |log| {
+        log.iter().any(|line| line.event == "exit")
+    });
+    assert_eq!(log[0].attempt, Some(3));
+    wait_for("the record to drop the daemon", WAIT, || {
+        sandbox.status()["launcher"]["daemon"]
+            .is_null()
+            .then_some(())
+    });
+    launcher.signal(libc::SIGTERM);
+
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        sandbox.slots(),
+        json!({"current": "v1", "previous": null, "staged": {"version": "v3", "failures": []}, "running": null, "launcher": false})
+    );
+    assert!(!sandbox.home.join("state/rolled-back.json").exists());
 }

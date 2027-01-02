@@ -4,8 +4,9 @@ A page is what pico's windows and the phone app load: pico's front end and the p
 
 ## In the home
 
-- `page/<id>/page.json` lists the files of each shell with path, sha256 and size. A directory for each shell holds everything that shell's `index.html` loads.
-- A shell's `files` may hold bytes as well as paths. The desktop shell brings its window code that way: `main.js` and `preload.cjs` in `page/<id>/desktop/`. The same window code must give the same bytes in any release.
+- `page/<id>/page.json` lists the files of each shell with path, sha256 and size, under `shells`. A directory for each shell holds everything that shell's `index.html` loads.
+- A shell's `files` may hold bytes as well as paths. Its `code` holds the files of the shell's own program, in the same forms, and page.json lists them apart, under `code`: a page never loads them and no client is given them. The desktop shell brings its window code that way: `main.js`, `preload.cjs` and `package.json` in `page/<id>/desktop/`. The same window code must give the same bytes in any release.
+- A reader that serves a shell's files, as `pico/daemon/page-file` and the desktop app do, serves only what `shells` lists. A page is whole only when the files of both lists are there.
 - `page/current.json` holds the page and the plugins of the last start that became ready.
 - The page before the current one stays, for the windows that still have it. Older pages are removed.
 

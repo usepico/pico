@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { tempDir } from "@usepico/kernel/testing";
 import { SessionId } from "@usepico/transcript/api";
@@ -26,6 +27,8 @@ import {
 } from "../../../test/stack.ts";
 
 registerStackHooks();
+
+const decodeJson = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 
 describe("the phone's stack of pages and the drafts that move", () => {
   it.effect(
@@ -58,7 +61,10 @@ describe("the phone's stack of pages and the drafts that move", () => {
         yield* Context.get(first.context, DraftStore).written;
         // The stack the page saved before it followed.
         const kv = yield* KeyValueStore.KeyValueStore;
-        yield* kv.set(stackKey, `[{"feature":"acme/todo/item","props":{"id":"${old}"}}]`);
+        yield* kv.set(
+          stackKey,
+          `[{"id":"page-1","tab":{"feature":"acme/todo/item","props":{"id":"${old}"}}}]`,
+        );
         yield* first.close;
 
         const second = yield* showWith<Drafts | DraftStore>(real());
@@ -121,6 +127,7 @@ describe("the phone's stack of pages and the drafts that move", () => {
     () =>
       Effect.gen(function* () {
         const phone = yield* show;
+        const kv = yield* KeyValueStore.KeyValueStore;
         const [old, fresh] = ["01KDVDNA006WS0A7AS7VS1T4T1", "01KDVDNA006WS0A7AS7VS1T4T2"];
         yield* phone.open(item("other"));
         yield* phone.open(item(old));
@@ -132,6 +139,10 @@ describe("the phone's stack of pages and the drafts that move", () => {
         expect(document.activeElement === edit()).toBe(true);
         yield* phone.drafts.move(SessionId.make(old), SessionId.make(fresh));
         yield* stored((json) => json.includes(fresh) && !json.includes(old));
+        expect(decodeJson((yield* kv.get(stackKey)) ?? "[]")).toStrictEqual([
+          { id: "page-1", tab: { feature: "acme/todo/item", props: { id: "other" } } },
+          { id: "page-2", tab: { feature: "acme/todo/item", props: { id: fresh } } },
+        ]);
         expect(phone.told.at(-1)?.near.map(({ props }) => props)).toStrictEqual([
           { id: fresh },
           { id: "other" },

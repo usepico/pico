@@ -8,6 +8,7 @@ import type { Locator } from "playwright";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import { firstBatch, rowWithSeq, secondBatch } from "../test/conversation-rows.ts";
 import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import { conversationPlugins } from "../test/plugin-lists.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 interface Request {
@@ -80,7 +81,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "does not cross the connection when the conversation opens, crosses once for a batch when that batch opens, and for a batch opened while pico is down once pico is back, where the batch says until then that it waits for pico",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", conversationPlugins);
         const daemon = yield* startDaemon(home);
         const script = yield* scriptOn(home.home);
         const project = `${home.dir}/demo`;
@@ -157,7 +158,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "sends a long notice as its first line only, fetches the rest once when it opens, and keeps it when pico stops, where a notice never opened says it waits for pico",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith("", conversationPlugins);
         const daemon = yield* startDaemon(home);
         const script = yield* scriptOn(home.home);
         const project = `${home.dir}/demo`;

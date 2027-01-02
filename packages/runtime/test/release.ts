@@ -58,3 +58,11 @@ export const sharedRelease = () => {
   });
   return () => `${dir}/release`;
 };
+
+// A copy of a built release made of hard links, so that it holds no second copy of the files. A
+// test replaces a file of the copy, never writes through it, or the shared release changes too.
+// -P is needed: GNU cp -Rl otherwise follows the release's symlinks, which form cycles.
+export const linkedCopy = (release: string, copy: string) => {
+  const made = Bun.spawnSync(["cp", "-RPl", release, copy]);
+  if (made.exitCode !== 0) throw new Error(`cp failed: ${made.stderr.toString()}`);
+};

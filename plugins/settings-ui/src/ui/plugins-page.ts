@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 import { Plugins } from "../api.ts";
 import { barView } from "./bar-view.ts";
 import { commit, focus, type Keeping, take } from "./commit.ts";
-import { commandsOver, kept, poll, rows, Wait } from "./data.ts";
+import { backNotice, commandsOver, kept, poll, rows, Wait } from "./data.ts";
 import { pluginsRecord } from "./model/stored.ts";
 import { pluginChanges, pluginsPane } from "./plugins-view.ts";
 import { rootView } from "./root-view.ts";
@@ -61,9 +61,8 @@ const viewOver = (
     init: initial,
     update: {
       Polled: ($, heard) => {
-        const { model, back } = polled($.model, heard);
-        const next = put($, { ...model, chosen: prunedChoices(model) });
-        return back ? next.run(Wait.make({ what: "back" })) : next;
+        const model = polled($.model, heard);
+        return put($, { ...model, chosen: prunedChoices(model) });
       },
       Kept: ($) => {
         const next = restartKept($.model);
@@ -123,7 +122,8 @@ const viewOver = (
       NoticeEnded: ($, { what }) => put($, noticeEnded($.model, what)),
       FailedToLoad: ($, { failures: failed }) => $.set({ ...$.model, failures: failed }),
     },
-    subscriptions: () => [
+    subscriptions: ({ model }) => [
+      model.restart === "back" && Subscription.make("back-notice", "back", () => backNotice),
       Subscription.make("poll", poll(link)),
       Subscription.make("rows", rows(link)),
       Subscription.make("kept", kept),

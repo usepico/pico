@@ -41,6 +41,6 @@ pico writes `user/plugins/tsconfig.json` at each start. An editor that opens the
 
 ## A plugin that ends the daemon
 
-A user plugin that ends the daemon is off alone until the user starts pico again with `usepico restart`, with `usepico stop` and `usepico start`, or with `usepico update`. That covers `process.exit`, an error or rejection that nothing catches and whose stack names the plugin's folder, and a daemon killed or stuck while the plugin loads. `state/plugin-faults.json` records it.
+A user plugin that ends the daemon is off alone, at the next normal start of the same version of pico, until the user starts pico again with `usepico restart`, with `usepico stop` and `usepico start`, or with `usepico update`. That covers `process.exit`, an error or rejection that nothing catches and whose stack names the plugin's folder, and a daemon killed or stuck while the plugin loads. `state/plugin-faults.json` records it.
 
 In a restricted start, which a daemon started as `usepico daemon --restricted` is, no folder in `user/plugins/` is type-checked, imported or given a page half, and `pico.toml` is not read. Each folder is off for the reason of the restricted start. Each folder's `package.json` is still read, for its package name.

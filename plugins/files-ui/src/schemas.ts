@@ -9,6 +9,24 @@ export const ContentHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/
 );
 export type ContentHash = typeof ContentHash.Type;
 
+export const HeldBytes = Schema.Struct({
+  hash: ContentHash,
+  length: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+export type HeldBytes = typeof HeldBytes.Type;
+
+// The member that holds data comes first: a union decodes to the first member that fits, and one that has
+// only hash would drop from and data.
+export const ReadAnswer = Schema.Union([
+  Schema.Struct({
+    hash: ContentHash,
+    from: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    data: Schema.Uint8ArrayFromBase64,
+  }),
+  Schema.Struct({ hash: ContentHash }),
+]);
+export type ReadAnswer = typeof ReadAnswer.Type;
+
 export const Dimensions = Schema.Struct({
   width: Schema.Finite.check(Schema.isGreaterThan(0)),
   height: Schema.Finite.check(Schema.isGreaterThan(0)),

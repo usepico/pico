@@ -13,7 +13,7 @@ import { ContentHash, Dimensions, FileState, readLimit } from "../../schemas.ts"
 import { describing } from "../kept/described.ts";
 import { keepDrawn, objectUrl } from "./object-url.ts";
 import { Offline } from "../queries.ts";
-import { reading } from "../kept/reading.ts";
+import { reading, type Screen } from "../kept/reading.ts";
 
 // An entry outlives the view that asked for it by this long, which carries a picture over the moment when
 // an edit of its document gives the block it stands in another key and so another view.
@@ -71,9 +71,9 @@ const pixelsOf = (
 ) =>
   Stream.callback<Drawn, string>((queue) =>
     Effect.gen(function* () {
-      let screen: ContentHash | null = null;
+      let screen: Screen | null = null;
       const emit = (item: Drawn) => {
-        screen = item._tag === "Drawn" ? item.hash : null;
+        screen = null;
         Queue.offerUnsafe(queue, item);
       };
       const outer = yield* Effect.scope;
@@ -103,6 +103,7 @@ const pixelsOf = (
               hash,
               ...(size === undefined ? {} : { dimensions: size }),
             });
+            screen = { hash, data };
             const old = held;
             held = scope;
             adopted = true;

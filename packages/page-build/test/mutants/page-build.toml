@@ -326,30 +326,34 @@ catcher = { test = 'packages/host/src/check.test.ts', title = 'names the plugins
 [[mutant]]
 id = "page-build: page.json lists no file of the phone"
 file = 'packages/page-build/src/written.ts'
-find = 'phone: yield* shellFiles("phone")'
+find = 'phone: phone.own'
 replace = 'phone: []'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "has a directory for the phone beside the desktop's, as whole as that one, listed in page.json, with the same plugins in its index.html and each plugin's module beside it" }
 
 [[mutant]]
 id = "page-build: a kept page is whole without its phone files"
 file = 'packages/page-build/src/index.ts'
-find = 'shellNames.flatMap((shell) => page.shells[shell].map((file) => ({ shell, file }))),'
-replace = 'page.shells.desktop.map((file) => ({ shell: "desktop" as const, file })),'
+find = '''
+        [...page.shells[shell], ...page.code[shell]].map((file) => ({ shell, file })),
+'''
+replace = '''
+        page.shells.desktop.map((file) => ({ shell: "desktop" as const, file })),
+'''
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one without the phone's page.js" }
 
 [[mutant]]
-id = "phone page: a file is read from where the caller says"
-file = 'packages/page-build/src/phone-page.ts'
+id = "shell page: a file is read from where the caller says"
+file = 'packages/page-build/src/shell-page.ts'
 find = 'const listed = page.files.find((file) => file.path === path);'
 replace = 'const listed = { path };'
-catcher = { test = 'packages/page-build/src/phone-page.test.ts', title = 'are refused with a type when the path climbs out of the page, is absolute or is not listed, and nothing outside the page is read' }
+catcher = { test = 'packages/page-build/src/shell-page.test.ts', title = "are refused with a type when the path climbs out of the page, is absolute, is not listed or is the other shell's, and nothing outside the page is read" }
 
 [[mutant]]
-id = "phone page: a page id that is not twelve hex digits names a directory"
-file = 'packages/page-build/src/phone-page.ts'
+id = "shell page: a page id that is not twelve hex digits names a directory"
+file = 'packages/page-build/src/shell-page.ts'
 find = 'if (!Schema.is(PageId)(id)) return undefined;'
 replace = ''
-catcher = { test = 'packages/page-build/src/phone-page.test.ts', title = 'are refused with a type when the path climbs out of the page, is absolute or is not listed, and nothing outside the page is read' }
+catcher = { test = 'packages/page-build/src/shell-page.test.ts', title = "are refused with a type when the path climbs out of the page, is absolute, is not listed or is the other shell's, and nothing outside the page is read" }
 
 [[mutant]]
 id = "page-build: a page has one shell"
@@ -375,6 +379,48 @@ catcher = { test = 'packages/page-build/src/build.test.ts', title = "builds the 
 [[mutant]]
 id = 'page-build: a shell file given as bytes is read as a path'
 file = 'packages/page-build/src/written.ts'
-find = 'typeof from === "string" ? fs.readFile(from) : Effect.succeed(from)'
-replace = 'fs.readFile(String(from))'
+find = 'typeof source === "string" ? fs.readFile(source) : Effect.succeed(source)'
+replace = 'fs.readFile(String(source))'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = "shell page: the files of the phone answer for every shell"
+file = 'packages/page-build/src/shell-page.ts'
+find = 'files: page.shells[shell]'
+replace = 'files: page.shells.phone'
+catcher = { test = 'packages/page-build/src/shell-page.test.ts', title = "are listed with their sha256 and size, and each answers with exactly the bytes listed" }
+
+[[mutant]]
+id = "shell page: a file is read from the phone's directory whatever the shell"
+file = 'packages/page-build/src/shell-page.ts'
+find = '`${home}/page/${id}/${shell}/${listed.path}`'
+replace = '`${home}/page/${id}/phone/${listed.path}`'
+catcher = { test = 'packages/page-build/src/shell-page.test.ts', title = "are listed with their sha256 and size, and each answers with exactly the bytes listed" }
+
+[[mutant]]
+id = "shell page: a page the home does not have is a file it does not list"
+file = 'packages/page-build/src/shell-page.ts'
+find = 'if (page === undefined) return { _tag: "NoSuchPage" } satisfies ShellFile;'
+replace = 'if (page === undefined) return { _tag: "NoSuchFile" } satisfies ShellFile;'
+catcher = { test = 'packages/page-build/src/shell-page.test.ts', title = "are refused with a type when the path climbs out of the page, is absolute, is not listed or is the other shell's, and nothing outside the page is read" }
+
+[[mutant]]
+id = "page-build: the window's code is listed with the page's own files"
+file = 'packages/page-build/src/written.ts'
+find = 'return { own: listed(own), code: listed(code) };'
+replace = 'return { own: listed(files), code: listed(code) };'
+catcher = { test = 'packages/page-build/src/shell-page.test.ts', title = "leave out the files of the window's program, which stay in the page's directory" }
+
+[[mutant]]
+id = "page-build: page.json lists no file of the window's code"
+file = 'packages/page-build/src/written.ts'
+find = 'return { own: listed(own), code: listed(code) };'
+replace = 'return { own: listed(own), code: [] };'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = "page-build: a kept page is whole without its window code"
+file = 'packages/page-build/src/index.ts'
+find = '[...page.shells[shell], ...page.code[shell]]'
+replace = 'page.shells[shell]'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one whose desktop program is cut" }

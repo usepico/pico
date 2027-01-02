@@ -43,6 +43,18 @@ impl Home {
         self.state().join("launch.log")
     }
 
+    pub fn start_refused(&self) -> PathBuf {
+        self.state().join("start-refused.json")
+    }
+
+    pub fn failed_starts(&self) -> PathBuf {
+        self.state().join("failed-starts.json")
+    }
+
+    pub fn rollback(&self) -> PathBuf {
+        self.state().join("rolled-back.json")
+    }
+
     pub fn versions(&self) -> PathBuf {
         self.root.join("versions")
     }

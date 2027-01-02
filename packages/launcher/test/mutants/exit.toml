@@ -1,22 +1,22 @@
 [[mutant]]
 id = 'a daemon exit 78 is restarted'
 file = 'packages/launcher/src/exit.rs'
-find = '(Ok(code @ (OK | USAGE | CONFIG)), _) => Next::Quit(code),'
-replace = '(Ok(code @ (OK | USAGE)), _) => Next::Quit(code),'
+find = '(Ok(code @ (OK | USAGE | CONFIG)), Run::Normal | Run::Restricted) => Next::Quit(code),'
+replace = '(Ok(code @ (OK | USAGE)), Run::Normal | Run::Restricted) => Next::Quit(code),'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_0_64_and_78_end_the_launcher_with_the_same_code' }
 
 [[mutant]]
 id = 'a daemon exit 64 is restarted'
 file = 'packages/launcher/src/exit.rs'
-find = '(Ok(code @ (OK | USAGE | CONFIG)), _) => Next::Quit(code),'
-replace = '(Ok(code @ (OK | CONFIG)), _) => Next::Quit(code),'
+find = '(Ok(code @ (OK | USAGE | CONFIG)), Run::Normal | Run::Restricted) => Next::Quit(code),'
+replace = '(Ok(code @ (OK | CONFIG)), Run::Normal | Run::Restricted) => Next::Quit(code),'
 catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::each_daemon_exit_maps_to_what_the_launcher_does_next' }
 
 [[mutant]]
 id = 'a daemon exit 3 waits out the backoff'
 file = 'packages/launcher/src/exit.rs'
-find = '(Ok(RESTART), _) => Next::RespawnNow,'
-replace = '(Ok(RESTART), _) => Next::Backoff,'
+find = '(Ok(RESTART), _) => Next::Requested,'
+replace = '(Ok(RESTART), _) => Next::Failed,'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_respawns_at_once_with_the_current_version_read_again' }
 
 [[mutant]]
@@ -43,43 +43,41 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_laun
 [[mutant]]
 id = 'a trial that exits 0 ends the launcher'
 file = 'packages/launcher/src/exit.rs'
-find = '''
-            (Ok(OK | USAGE | CONFIG), Run::Trial) => Next::Backoff,
-'''
-replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending_the_launcher' }
+find = '(Ok(code @ (OK | USAGE | CONFIG)), Run::Normal | Run::Restricted) => Next::Quit(code),'
+replace = '(Ok(code @ (OK | USAGE | CONFIG)), _) => Next::Quit(code),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'on_trial_exit_3_respawns_at_once_and_costs_no_try_while_exit_0_and_64_are_failures' }
 
 [[mutant]]
 id = 'a trial that exits 78 ends the launcher'
 file = 'packages/launcher/src/exit.rs'
-find = '(Ok(OK | USAGE | CONFIG), Run::Trial) => Next::Backoff,'
-replace = '(Ok(OK | USAGE), Run::Trial) => Next::Backoff,'
-catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::on_trial_only_exit_3_respawns_at_once_and_nothing_quits' }
-
-[[mutant]]
-id = 'a first daemon exit 79 waits out the backoff'
-file = 'packages/launcher/src/exit.rs'
-find = '(Ok(START_REFUSED), Run::Normal) => Next::RespawnRestricted,'
-replace = '(Ok(START_REFUSED), Run::Normal) => Next::Backoff,'
-catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::each_daemon_exit_maps_to_what_the_launcher_does_next' }
+find = '(Ok(code @ (OK | USAGE | CONFIG)), Run::Normal | Run::Restricted) => Next::Quit(code),'
+replace = '(Ok(code @ (OK | USAGE | CONFIG)), Run::Normal | Run::Restricted | Run::Trial) => Next::Quit(code),'
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::on_trial_only_a_restart_and_a_held_home_are_not_failures_and_nothing_quits' }
 
 [[mutant]]
 id = 'a restricted daemon that exits 79 is not the end of the launcher'
 file = 'packages/launcher/src/exit.rs'
 find = '(Ok(START_REFUSED), Run::Restricted) => Next::Quit(START_REFUSED),'
-replace = '(Ok(START_REFUSED), Run::Restricted) => Next::Backoff,'
-catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::a_restricted_daemon_is_not_restricted_again_and_quits_with_its_code' }
+replace = '(Ok(START_REFUSED), Run::Restricted) => Next::Failed,'
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::a_restricted_current_daemon_quits_with_its_code_on_a_refusal' }
 
 [[mutant]]
 id = 'the start refused exit code is 80'
 file = 'packages/launcher/src/exit.rs'
 find = 'pub const START_REFUSED: u8 = 79;'
 replace = 'pub const START_REFUSED: u8 = 80;'
-catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::each_daemon_exit_maps_to_what_the_launcher_does_next' }
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::a_restricted_current_daemon_quits_with_its_code_on_a_refusal' }
 
 [[mutant]]
-id = 'a daemon on trial that exits 79 is restricted'
+id = 'a restricted trial that exits 79 ends the launcher'
 file = 'packages/launcher/src/exit.rs'
-find = '(Ok(START_REFUSED), Run::Normal) => Next::RespawnRestricted,'
-replace = '(Ok(START_REFUSED), Run::Normal | Run::Trial) => Next::RespawnRestricted,'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_on_trial_that_exits_79_is_tried_three_times_without_restricted_and_rolled_back' }
+find = '(Ok(START_REFUSED), Run::Restricted) => Next::Quit(START_REFUSED),'
+replace = '(Ok(START_REFUSED), Run::Restricted | Run::Trial) => Next::Quit(START_REFUSED),'
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::on_trial_only_a_restart_and_a_held_home_are_not_failures_and_nothing_quits' }
+
+[[mutant]]
+id = 'a held home is a failed start'
+file = 'packages/launcher/src/exit.rs'
+find = '(Ok(LOCKED), _) => Next::Locked,'
+replace = ''
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::on_trial_only_a_restart_and_a_held_home_are_not_failures_and_nothing_quits' }

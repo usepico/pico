@@ -37,11 +37,11 @@ ${aliveFunction}case $cmd in
     running=
     alive && running=$(cat "$state/running" 2>/dev/null)
     staged=null
-    [ -s "$state/staged" ] && staged="{\\"version\\":\\"$(cat "$state/staged")\\",\\"attempts\\":0}"
+    [ -s "$state/staged" ] && staged="{\\"version\\":\\"$(cat "$state/staged")\\",\\"failures\\":[]}"
     runningjson=null
     launcher=null
     [ -n "$running" ] && runningjson="\\"$running\\""
-    alive && launcher="{\\"pid\\":$(cat "$state/launcher"),\\"daemon\\":null,\\"stopping\\":false}"
+    alive && launcher="{\\"pid\\":$(cat "$state/launcher"),\\"daemon\\":null,\\"failures\\":[],\\"stopping\\":false}"
     printf '{"current":"%s","previous":null,"staged":%s,"running":%s,"launcher":%s,"exited":null}\\n' "$current" "$staged" "$runningjson" "$launcher"
     ;;
   stage)

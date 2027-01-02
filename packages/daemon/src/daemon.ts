@@ -19,7 +19,8 @@ import { userHome } from "./homedir.ts";
 import { Restart } from "./restart.ts";
 import { checkConfig } from "./user-plugins.ts";
 import { restrictedPreset } from "./restricted-preset.ts";
-import { refuseConfig, refuseStart, restrictedReason } from "./start-refused.ts";
+import { restrictedReason } from "./failed-starts.ts";
+import { refuseConfig, refuseStart } from "./start-refused.ts";
 
 type Stop = "restart" | "launcher gone";
 

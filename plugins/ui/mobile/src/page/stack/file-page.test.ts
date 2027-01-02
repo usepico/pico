@@ -27,7 +27,11 @@ const on = (path: string, content: "text" | "binary") =>
       "pico/files-ui/watch": Stream.make(file(path, content)).pipe(Stream.concat(Stream.never)),
     },
     answers: {
-      "pico/files-ui/read": { data: new TextEncoder().encode("# plan\n"), hash: "a".repeat(64) },
+      "pico/files-ui/read": {
+        from: 0,
+        data: new TextEncoder().encode("# plan\n"),
+        hash: "a".repeat(64),
+      },
     },
   });
 

@@ -74,7 +74,12 @@ const Root = Html.component({
 });
 
 export interface Held {
-  readonly input: { readonly path: string; readonly offset?: number; readonly length: number };
+  readonly input: {
+    readonly path: string;
+    readonly offset?: number;
+    readonly length: number;
+    readonly known?: Known;
+  };
   readonly answer: (bytes: Uint8Array | DaemonFailed) => Effect.Effect<void>;
 }
 
@@ -103,10 +108,24 @@ export const entry = (name: string, size = 0, kind: "file" | "directory" = "file
 export const sha256Of = (data: Uint8Array) =>
   new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
-// What pico/files-ui/read answers for the bytes of a read that asked for known.
-const answerOf = (data: Uint8Array, known: string | undefined) => {
-  const hash = sha256Of(data);
-  return hash === known ? { hash } : { hash, data };
+interface Known {
+  readonly hash: string;
+  readonly length: number;
+}
+
+// What pico/files-ui/read answers for a read of the part `whole`, which starts at offset in the file:
+// nothing but the hash when known names the whole part, the bytes after known when known names the start of it, else all of it.
+const answerOf = (whole: Uint8Array, offset: number, known: Known | undefined) => {
+  const hash = sha256Of(whole);
+  if (
+    known === undefined ||
+    known.length > whole.length ||
+    sha256Of(whole.slice(0, known.length)) !== known.hash
+  )
+    return { hash, from: offset, data: whole };
+  return known.length === whole.length
+    ? { hash }
+    : { hash, from: offset + known.length, data: whole.slice(known.length) };
 };
 
 // A disk over the copies of one device, which a test keeps to start another window on the same device.
@@ -115,7 +134,7 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
     const states = new Map<string, SubscriptionRef.SubscriptionRef<FileState | null>>();
     const listings = new Map<string, SubscriptionRef.SubscriptionRef<Listing | null>>();
     const bytes = new Map<string, Uint8Array>();
-    const reads: Array<Held["input"] & { readonly known?: string }> = [];
+    const reads: Array<Held["input"] & { readonly known?: Known }> = [];
     const held: Array<Held> = [];
     const open = { watching: 0, listing: 0 };
     let holding = false;
@@ -146,7 +165,7 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
         ),
       );
     const daemon = Daemon.of({
-      call: ((_action: unknown, input: Held["input"] & { readonly known?: string }) =>
+      call: ((_action: unknown, input: Held["input"] & { readonly known?: Known }) =>
         Effect.gen(function* () {
           // The probe that tells whether pico is there: it fails at once, as a relative path does.
           if (input.path === "") {
@@ -165,6 +184,7 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
             const data = bytes.get(input.path) ?? new Uint8Array();
             return answerOf(
               data.slice(input.offset ?? 0, (input.offset ?? 0) + input.length),
+              input.offset ?? 0,
               input.known,
             );
           }
@@ -175,7 +195,7 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
           });
           const answer = yield* Deferred.await(gate);
           return answer instanceof Uint8Array
-            ? answerOf(answer, input.known)
+            ? answerOf(answer, input.offset ?? 0, input.known)
             : yield* Effect.fail(answer);
         })) as never,
       subscribe: ((action: { readonly name: string }, { path }: { readonly path: string }) =>

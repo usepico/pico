@@ -96,7 +96,9 @@ const isWhole = (dir: string, id: string) =>
       Schema.decodeEffect(Page),
     );
     const files = yield* Effect.forEach(
-      shellNames.flatMap((shell) => page.shells[shell].map((file) => ({ shell, file }))),
+      shellNames.flatMap((shell) =>
+        [...page.shells[shell], ...page.code[shell]].map((file) => ({ shell, file })),
+      ),
       ({ shell, file }) =>
         Effect.map(
           fs.readFile(`${dir}/${shell}/${file.path}`),

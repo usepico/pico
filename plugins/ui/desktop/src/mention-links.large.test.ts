@@ -18,7 +18,15 @@ import {
   spaces,
 } from "../test/layout-window.ts";
 import { panelWith } from "../test/panel-with.ts";
-import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
+import { mentionLinksPlugins } from "../test/plugin-lists.ts";
+import {
+  FirstParty,
+  picoHomeWith,
+  type PluginList,
+  replyTo,
+  scriptOn,
+  startDaemon,
+} from "../test/pico.ts";
 import { written } from "../test/user-plugins.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -43,9 +51,12 @@ const odd = [
 
 const chip = (label: string, type: string, id: string) => writeMention({ label, type, id });
 
-const world = (extraToml = "", plugins: Record<string, Record<string, string>> = {}) =>
+const world = (
+  plugins: Record<string, Record<string, string>> = {},
+  only: PluginList = mentionLinksPlugins,
+) =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith(extraToml);
+    const home = yield* picoHomeWith("", only);
     for (const [folder, files] of Object.entries(plugins)) yield* written(home.home, folder, files);
     const daemon = yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
@@ -350,7 +361,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       `leaves only the chip of its owner gray and inert while ${off} is off`,
       () =>
         Effect.gen(function* () {
-          const w = yield* world(`[plugins."@usepico/${off.slice(5)}"]\nenabled = false\n`);
+          const w = yield* world(
+            {},
+            mentionLinksPlugins.filter((folder) => folder !== off.slice(5)),
+          );
           const { window, project, skill } = w;
           const message = [
             chip("harbor-review", "pico/skills/skill", skill),
@@ -402,7 +416,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "opens the mention a user plugin claims for its own page, and lets a user plugin that claims a file mention in the extend stage win over pico/files-ui",
     () =>
       Effect.gen(function* () {
-        const w = yield* world("", { words, "file-override": override });
+        const w = yield* world({ words, "file-override": override });
         const { window, project } = w;
         const message = `${chip("harbor", "me/words/word", "harbor")} ${chip("plan.md", "pico/files-tools/file", `${project}/plan.md`)}`;
         const chips = yield* sending(w, message, 2);

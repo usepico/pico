@@ -14,10 +14,10 @@ it("builds the app as a loader with a copy of the window code, which the page of
     await build(out);
     const copy = (name: string) => readFileSync(join(out, "window", name));
     for (const name of ["main.js", "preload.cjs"] as const) {
-      expect(shell.files[name]).toStrictEqual(new Uint8Array(copy(name)));
+      expect(shell.code[name]).toStrictEqual(new Uint8Array(copy(name)));
       expect(copy(name).toString("utf8")).not.toContain(repository);
     }
-    expect(Buffer.from(shell.files["package.json"] ?? "").toString("utf8")).toBe(
+    expect(Buffer.from(shell.code["package.json"] ?? "").toString("utf8")).toBe(
       '{"type":"module"}\n',
     );
     expect(copy("preload.cjs").toString("utf8")).not.toMatch(/^\s*(?:import|export)\b/mu);

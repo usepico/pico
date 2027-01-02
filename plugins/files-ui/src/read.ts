@@ -1,8 +1,29 @@
 import { ActionFailed } from "@usepico/kernel-api";
 import { openFile, reasonOf } from "./disk.ts";
 import { relativeReason, resolvePath } from "./paths.ts";
+import { ContentHash, type HeldBytes, type ReadAnswer } from "./schemas.ts";
 
-export const readBytes = async (home: string, given: string, offset: number, length: number) => {
+const answerFor = (bytes: Uint8Array, offset: number, known: HeldBytes | undefined): ReadAnswer => {
+  const hasher = new Bun.CryptoHasher("sha256");
+  const prefix = known !== undefined && known.length <= bytes.length ? known : undefined;
+  if (prefix === undefined) hasher.update(bytes);
+  else hasher.update(bytes.subarray(0, prefix.length));
+  const held = prefix !== undefined && hasher.copy().digest("hex") === prefix.hash;
+  if (prefix !== undefined) hasher.update(bytes.subarray(prefix.length));
+  const hash = ContentHash.make(hasher.digest("hex"));
+  if (!held) return { hash, from: offset, data: bytes };
+  return prefix.length === bytes.length
+    ? { hash }
+    : { hash, from: offset + prefix.length, data: bytes.slice(prefix.length) };
+};
+
+export const readBytes = async (
+  home: string,
+  given: string,
+  offset: number,
+  length: number,
+  known: HeldBytes | undefined,
+) => {
   const path = resolvePath(home, given);
   if (path === undefined) throw ActionFailed.failed(`cannot read ${given}: ${relativeReason}`);
   try {
@@ -22,7 +43,7 @@ export const readBytes = async (home: string, given: string, offset: number, len
         if (bytesRead === 0) break;
         filled += bytesRead;
       }
-      return bytes.subarray(0, filled);
+      return answerFor(bytes.subarray(0, filled), offset, known);
     } finally {
       await handle.close();
     }

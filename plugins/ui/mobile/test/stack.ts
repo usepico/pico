@@ -11,7 +11,16 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import { Drafts, type ShownTabs } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
-import { type OpenRequest, type Plugin, Plugins, shownTabs } from "@usepico/ui-page/front-end";
+import {
+  Leaving,
+  type OpenRequest,
+  PlaceStore,
+  PlacesLive,
+  type Plugin,
+  Plugins,
+  shownTabs,
+} from "@usepico/ui-page/front-end";
+import { deviceDbAt } from "@usepico/ui-page/testing";
 import { showStack } from "@usepico/ui-mobile/pages";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
 import { todoOver } from "./plugins.ts";
@@ -99,7 +108,10 @@ export const item = (id: string) => ({ feature: "acme/todo/item", props: { id } 
 
 // Shows the phone's stack in a fresh document until the returned close, over the device store of the
 // caller's context, with the todo fixture and a plugin that lists the session list in its tabs.
-export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scope.Scope>) =>
+export const showWith = <R>(
+  built: Effect.Effect<Context.Context<R>, never, Scope.Scope>,
+  places?: Context.Service.Shape<typeof PlaceStore>,
+) =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<OpenRequest>();
     const sessions = yield* Queue.unbounded<string>();
@@ -150,6 +162,7 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
         Plugins.of({ plugins: Stream.make([workspaces, todo]), settled: Effect.void }),
       ),
       Effect.provideContext(drafts as Context.Context<Drafts>),
+      places === undefined ? (self) => self : Effect.provideService(PlaceStore, places),
       Scope.provide(scope),
     );
     const shown = () => [...pages.querySelectorAll<HTMLElement>(".pico-tab")];
@@ -247,6 +260,36 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
   });
 
 export const show = showWith(Layer.build(memoryDrafts()));
+
+// A phone over the places that the device database in file holds, and the drafts of memory. Closing it
+// ends what it holds, the way an app that is ended does, and a phone opened on the same file after it finds
+// the rows it wrote.
+export const showOver = (file: string, pico = "a/") =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.make();
+    yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
+    const database = yield* Layer.buildWithScope(Layer.orDie(deviceDbAt(file)), scope);
+    const store = yield* Layer.buildWithScope(
+      PlacesLive(pico, "0 millis").pipe(
+        Layer.provide(
+          Layer.succeedContext(
+            Context.add(database, Leaving, Leaving.of({ run: () => Effect.void })),
+          ),
+        ),
+      ),
+      scope,
+    );
+    const places = Context.get(store, PlaceStore);
+    const phone = yield* showWith(Layer.build(memoryDrafts()), places);
+    return {
+      ...phone,
+      places,
+      close: Effect.andThen(
+        places.written,
+        Effect.andThen(phone.close, Scope.close(scope, Exit.void)),
+      ),
+    };
+  });
 
 export const stored = (check: (json: string) => boolean) =>
   Effect.gen(function* () {

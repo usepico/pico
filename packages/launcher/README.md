@@ -22,8 +22,9 @@ pico is running: launcher pid …, daemon pid …, version …
 
 - `usepico` hands each command to the release the home runs, or else its current one, from `versions/`. [runtime](../runtime/README.md) is that release's command line.
 - When the daemon ends, its exit code decides whether it starts again at once, after a wait or not at all. `src/exit.rs` lists the codes.
-- A `daemon --restricted`, started after a refused start (79), shows as `restricted=true` in its line of `state/launch.log`.
-- A staged version runs on trial. It becomes current after it has run 60 seconds from being ready. After 3 attempts that did not, it is dropped: it is no longer staged, and the current version runs.
+- A normal start that exits 79, or a second one that ends by itself, is followed by `daemon --restricted`, shown as `restricted=true` in `state/launch.log`. A stop, a restart and exit 3 start that count over.
+- A staged version runs on trial and becomes current after it has run 60 seconds from being ready. If its restricted start fails too, it is dropped and the current version runs.
+- `state/rolled-back.json` (mode 0600) then lists each start of the dropped version: whether it was restricted, how it ended, and its problems or last lines.
 - `src/home.rs` names the files of `state/`: the versions, the launcher's process, and the locks.
 
 ## Watch out

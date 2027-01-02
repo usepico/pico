@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import type * as Effect from "effect/Effect";
-import type { PhonePage } from "@usepico/page-build/phone-page";
+import type { ShellPage } from "@usepico/page-build/shell-page";
 
 export const PageStatus = Schema.Struct({
   // The page the web view shows, or null for the page the app came with.
@@ -17,7 +17,7 @@ export type PageStatus = typeof PageStatus.Type;
 export interface Pages {
   readonly status: Effect.Effect<PageStatus, string>;
   // Starts or resumes keeping page, and answers the paths of its files that the app does not hold yet.
-  readonly begin: (page: PhonePage) => Effect.Effect<ReadonlyArray<string>, string>;
+  readonly begin: (page: ShellPage) => Effect.Effect<ReadonlyArray<string>, string>;
   // Keeps a file of the page begin started, given as base64, once its size and sha256 are the listed ones.
   readonly put: (id: string, path: string, base64: string) => Effect.Effect<void, string>;
   // Makes the page whole and ready, once every file of it is kept. Answers false while another page is on trial,

@@ -639,8 +639,13 @@ catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "answers the n
 [[mutant]]
 id = 'devices: offer has the default 5 seconds'
 file = 'plugins/devices/src/api.ts'
-find = 'timeout: Duration.seconds(10),'
-replace = ''
+find = '''
+      timeout: Duration.seconds(10),
+      output: Schema.Struct({
+        link'''
+replace = '''
+      output: Schema.Struct({
+        link'''
 catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "answers with the hostname after 5 seconds when scutil hangs, and not a timeout" }
 
 [[mutant]]
@@ -649,3 +654,41 @@ file = "plugins/devices/src/index.ts"
 find = "run `usepico pair --relay wss://relay.example` to turn on pico/relay and save the relay's address, or turn on"
 replace = "turn on"
 catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 1 with one line that says what to turn on and prints nothing when pico/relay relay is off" }
+
+[[mutant]]
+id = 'devices: the host id is made from the private key'
+file = 'plugins/devices/src/index.ts'
+find = 'hostId: hostIdOf(keyPair.publicKey),'
+replace = 'hostId: hostIdOf(keyPair.secretKey),'
+catcher = { test = 'plugins/devices/src/host.test.ts', title = "answers the host id of the key that offer's link holds and the name offer answers, the same after a restart and another for another home, and holds no secret" }
+
+[[mutant]]
+id = 'devices: the host name is not the name offer answers'
+file = 'plugins/devices/src/index.ts'
+find = 'hostName: name,'
+replace = 'hostName: "pico",'
+catcher = { test = 'plugins/devices/src/host.test.ts', title = "answers the host id of the key that offer's link holds and the name offer answers, the same after a restart and another for another home, and holds no secret" }
+
+[[mutant]]
+id = 'devices: the host call fails when no route exists, as offer does'
+file = 'plugins/devices/src/index.ts'
+find = 'Effect.map(hostName, (name) => ({'
+replace = 'Effect.map(Effect.andThen(ActionFailed.failed(noRoute), hostName), (name) => ({'
+catcher = { test = 'plugins/devices/src/host.test.ts', title = "answers with no transport, where offer fails" }
+
+[[mutant]]
+id = 'devices: the host call makes a link'
+file = 'plugins/devices/src/index.ts'
+find = 'Effect.map(hostName, (name) => ({'
+replace = 'Effect.map(Effect.andThen(store.offer, hostName), (name) => ({'
+catcher = { test = 'plugins/devices/src/host.test.ts', title = "makes no link and leaves the last one valid" }
+
+[[mutant]]
+id = 'devices: host has the default 5 seconds'
+file = 'plugins/devices/src/api.ts'
+find = '''
+      timeout: Duration.seconds(10),
+      output: Schema.Struct({ hostId'''
+replace = '''
+      output: Schema.Struct({ hostId'''
+catcher = { test = 'plugins/devices/src/host.test.ts', title = "answers with the hostname after 5 seconds when scutil hangs, and not a timeout" }

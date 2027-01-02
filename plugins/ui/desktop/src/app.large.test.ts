@@ -94,8 +94,13 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
         const [second] = yield* Effect.promise(() =>
           Promise.all([
             first.app.waitForEvent("window"),
-            first.app.evaluate(({ BrowserWindow }, url) => {
-              void new BrowserWindow({ show: false }).loadURL(url);
+            first.app.evaluate(({ BrowserWindow, webContents }, url) => {
+              const [shown] = webContents.getAllWebContents();
+              if (shown === undefined) throw new Error("the app has no page");
+              void new BrowserWindow({
+                show: false,
+                webPreferences: { session: shown.session },
+              }).loadURL(url);
             }, first.page.url()),
           ]),
         );

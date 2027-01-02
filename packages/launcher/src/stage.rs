@@ -133,7 +133,7 @@ fn place_and_record(
     }
     state.staged = Some(Staged {
         version: version.clone(),
-        attempts: 0,
+        failures: Vec::new(),
     });
     lock.write(&state)?;
     for error in versions::retire(home, &state) {

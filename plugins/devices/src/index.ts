@@ -12,6 +12,7 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
+import { hostIdOf } from "@usepico/device-channel";
 import { ServerApi } from "@usepico/server/api";
 import { DevicesApi } from "./api.ts";
 import { openDevices } from "./devices.ts";
@@ -79,6 +80,13 @@ export const devices = Plugin.define(DevicesApi, {
               );
               return { link, expiresAt, hostName: name };
             }),
+        },
+        host: {
+          run: () =>
+            Effect.map(hostName, (name) => ({
+              hostId: hostIdOf(keyPair.publicKey),
+              hostName: name,
+            })),
         },
         devices: { run: () => store.list },
         watch: { run: () => Effect.succeed(store.watch) },

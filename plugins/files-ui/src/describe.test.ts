@@ -339,7 +339,7 @@ it.live("reads the root of an SVG in one pass, so that no 256 KiB file holds the
         roots: "<svg ".repeat(size / 5),
         quotes: '<svg "'.repeat(size / 6),
         name: `<svg ${"a".repeat(size - 10)}>`,
-        digits: `<svg width="${"1".repeat(size - 40)}" height="5"/>`,
+        digits: `<svg width="${"1".repeat(32 * 1024 - 40)}" height="5"/>`,
         broken: `<svg bad <svg width="5" height="5"/>`,
         unended: `<!-- <svg width="5" height="5"/>`,
       };

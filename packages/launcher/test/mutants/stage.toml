@@ -91,7 +91,7 @@ find = '''
     }
 '''
 replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'staging_the_staged_version_again_keeps_its_attempts' }
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'staging_the_staged_version_again_keeps_its_failed_starts' }
 
 [[mutant]]
 id = 'staging the current version stages it'

@@ -1339,23 +1339,23 @@ replace = 'const lang = "ts";'
 catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "colors code in the text view in the theme's colors, light and dark, leaves other files plain, keeps the text, its lines and the marked lines, and follows a change on disk" }
 
 [[mutant]]
-id = 'files-ui: read sends the data again when known is the hash of the bytes'
-file = 'plugins/files-ui/src/index.ts'
-find = 'return hash === known ? { hash } : { hash, data };'
-replace = 'return { hash, data };'
-catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA-256 of the bytes it reads, and no data when known is the hash of those bytes" }
+id = 'files-ui: a read of a part that did not change sends an empty addition'
+file = 'plugins/files-ui/src/read.ts'
+find = 'prefix.length === bytes.length'
+replace = 'false'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers only the hash when known names the whole part" }
 
 [[mutant]]
-id = 'files-ui: read hashes the whole file and not the bytes it returns'
-file = 'plugins/files-ui/src/index.ts'
-find = 'return hash === known ? { hash } : { hash, data };'
-replace = 'return hash === known ? { hash } : { hash: known ?? hash, data };'
-catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA-256 of the bytes it reads, and no data when known is the hash of those bytes" }
+id = 'files-ui: read hashes only the start of the part when it grew'
+file = 'plugins/files-ui/src/read.ts'
+find = 'hasher.update(bytes.subarray(prefix.length));'
+replace = 'void 0;'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers only the bytes after known when the file grew, from where they start in the file" }
 
 [[mutant]]
-id = 'files-ui: a view does not ask with the hash of its copy'
+id = 'files-ui: a view does not ask with the hash and length of its copy'
 file = "plugins/files-ui/src/ui/kept/reading.ts"
-find = '...(known === undefined ? {} : { known }),'
+find = '...(base === undefined ? {} : { known: { hash: base.hash, length: base.data.length } }),'
 replace = '...{},'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows a file opened before at once, while pico has not answered, and asks with the hash of the copy" }
 
@@ -1369,7 +1369,7 @@ catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "treats a copy
 [[mutant]]
 id = 'files-ui: the bytes a view got are not kept'
 file = "plugins/files-ui/src/ui/kept/reading.ts"
-find = "copies.put(path, part, { meta: answer.hash, data: answer.data, began })"
+find = "copies.put(path, part, { meta: hash, data, began })"
 replace = "Effect.void"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy of a read whose view closes the moment the bytes arrive" }
 
@@ -1445,7 +1445,7 @@ catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "asks about wh
 [[mutant]]
 id = "files-ui: the bytes the view shows are not what is asked about"
 file = "plugins/files-ui/src/ui/content.ts"
-find = "          screen: () => hash,"
+find = "          screen: () => ({ hash, data }),"
 replace = "          screen: () => null,"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "asks about what is on screen and not about what the device holds, so a copy another page stored never confirms old content" }
 
@@ -1487,15 +1487,15 @@ catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "says pico is 
 [[mutant]]
 id = "files-ui: the copy is stored under the hash the view computed"
 file = "plugins/files-ui/src/ui/kept/reading.ts"
-find = "meta: answer.hash,"
+find = "meta: hash,"
 replace = "meta: \"\","
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy of a read whose view closes the moment the bytes arrive" }
 
 [[mutant]]
 id = "files-ui read: known accepts a string that is no hash"
 file = "plugins/files-ui/src/actions.ts"
-find = "known: Schema.optionalKey(ContentHash)"
-replace = "known: Schema.optionalKey(Schema.String)"
+find = "known: Schema.optionalKey(HeldBytes)"
+replace = "known: Schema.optionalKey(Schema.Struct({ hash: Schema.String, length: Schema.Int }))"
 catcher = { test = "plugins/files-ui/src/read.test.ts", title = "rejects a known that is not a SHA-256 in lowercase hex" }
 
 [[mutant]]
@@ -2051,18 +2051,22 @@ catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "judges a PNG a
 id = 'files-ui: a picture keeps the screen hash of the last good one after a broken version'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = '''
-        screen = item._tag === "Drawn" ? item.hash : null;'''
+        screen = null;
+        Queue.offerUnsafe(queue, item);'''
 replace = '''
-        screen = item._tag === "Drawn" ? item.hash : item._tag === "Broken" ? screen : null;'''
+        screen = item._tag === "Broken" ? screen : null;
+        Queue.offerUnsafe(queue, item);'''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture again when its file is restored to the bytes that were on screen" }
 
 [[mutant]]
 id = 'files-ui: a picture keeps the screen hash of the last good one after a failed read'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = '''
-        screen = item._tag === "Drawn" ? item.hash : null;'''
+        screen = null;
+        Queue.offerUnsafe(queue, item);'''
 replace = '''
-        screen = item._tag === "Drawn" ? item.hash : item._tag === "Failed" ? screen : null;'''
+        screen = item._tag === "Failed" ? screen : null;
+        Queue.offerUnsafe(queue, item);'''
 catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "draws a picture again when a read that failed is followed by the same bytes" }
 
 [[mutant]]
@@ -2380,15 +2384,20 @@ catcher = { test = 'plugins/files-ui/src/ui/scroll/scrolled.test.ts', title = "g
 [[mutant]]
 id = "files-ui place: a shift of 1 px after the place was restored is the reader's"
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
-find = 'if (rest !== null && Math.abs(top - rest) <= 1) return;'
+find = '''if (rest !== null && Math.abs(top - rest) <= 1) {
+          if (moving) follow();
+          return;
+        }'''
 replace = ''
 catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the place that the reader scrolled to, and not the 1 px by which the browser shows a restored place" }
 
 [[mutant]]
 id = 'files-ui place: the block in view is not kept'
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
-find = 'keep(Math.round(top), blockIn(node));'
-replace = 'keep(Math.round(top));'
+find = '''keep(Math.round(top), blockIn(node));
+        follow();'''
+replace = '''keep(Math.round(top));
+        follow();'''
 catcher = { test = 'plugins/ui/desktop/src/tab-places-pictures.large.test.ts', harness = 'vitest-large', title = "is put back at the same text after each reload, as the pictures load" }
 
 [[mutant]]
@@ -2404,6 +2413,36 @@ file = 'plugins/files-ui/src/following/follow.ts'
 find = 'if (full) lastFull = yield* millis;'
 replace = 'lastFull = yield* millis;'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry that grows, however often another entry reports a change" }
+
+[[mutant]]
+id = 'files-ui place: the pixel at which a momentum scroll stops is not read'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'Effect.andThen(Effect.sync(() => (mine === latest ? stopped() : undefined)))'
+replace = 'Effect.andThen(Effect.void)'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the pixel at which a momentum scroll stops, which it reports one pixel at a time" }
+
+[[mutant]]
+id = 'files-ui place: a browser without scroll anchoring stops restoring once the place is reached'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'if (goal <= reach() && anchoring) armed = false;'
+replace = 'if (goal <= reach()) armed = false;'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "puts the place back after content above it changed, in a browser without scroll anchoring (false)" }
+
+[[mutant]]
+id = 'files-ui place: the end of a clamped scroll is kept by the timer of an earlier scroll'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'rest !== null && top !== rest && Math.abs(top - rest) <= 1'
+replace = 'top !== rest'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not take the end of content that got shorter for the place of its reader" }
+
+[[mutant]]
+id = 'files-ui place: a touch leaves the place to guard where it was'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''        wanted = Math.round(node.scrollTop);
+        rest = node.scrollTop;
+        block = blockIn(node);'''
+replace = '''        rest = node.scrollTop;'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps where the reader scrolls to in content that grew to end there, after a touch" }
 
 [[mutant]]
 id = "files-ui place: a view that keeps its own drops those of the others"
@@ -2441,3 +2480,103 @@ file = 'plugins/files-ui/src/bytes.ts'
 find = 'hash: kept.hash, viewer: h.props.viewer }'
 replace = 'hash: kept.hash, viewer: undefined }'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-pdf.large.test.ts', harness = 'vitest-large', title = "comes back at the page and the part of it that its reader left, or went to with a link, after another tab and another file, a move to a new Space, a reload, and a restart at another width" }
+
+[[mutant]]
+id = 'files-ui place: a restore leaves the follow of an earlier scroll, which keeps the 1 px snap as the reader'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''          moving = false;
+          latest += 1;
+        }
+        rest = node.scrollTop;'''
+replace = '''        }
+        rest = node.scrollTop;'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the restored place when the browser shows it 1 px higher soon after a scroll" }
+
+[[mutant]]
+id = 'files-ui place: a touch after a shrink lets the queued scroll event be kept as the reader'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''        rest = node.scrollTop;
+        block = blockIn(node);
+      };'''
+replace = '''        block = blockIn(node);
+      };'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the stored place when a touch comes after a shrink and before its scroll event" }
+
+[[mutant]]
+id = 'files-ui place: a touch leaves the restoring armed, so a resize puts the place back under the finger'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''      const onTouch = () => {
+        armed = false;'''
+replace = '''      const onTouch = () => {'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not put the place back once a finger is on the page" }
+
+[[mutant]]
+id = 'files-ui: a read leaves out the start of the part whatever it hashes to'
+file = 'plugins/files-ui/src/read.ts'
+find = 'hasher.copy().digest("hex") === prefix.hash'
+replace = 'true'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers all of the part when known does not name its start: a file cut, replaced or rewritten" }
+
+[[mutant]]
+id = 'files-ui: a read that grew names where the added bytes start from the start of the part'
+file = 'plugins/files-ui/src/read.ts'
+find = 'from: offset + prefix.length'
+replace = 'from: prefix.length'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers only the bytes after known when the file grew, from where they start in the file" }
+
+[[mutant]]
+id = 'files-ui: a read that grew sends the whole part'
+file = 'plugins/files-ui/src/read.ts'
+find = 'data: bytes.slice(prefix.length)'
+replace = 'data: bytes'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers only the bytes after known when the file grew, from where they start in the file" }
+
+[[mutant]]
+id = 'files-ui: a page shows a join that does not hash to what pico answered'
+file = 'plugins/files-ui/src/ui/kept/reading.ts'
+find = '(yield* sha256(data)) === answer.hash'
+replace = 'true'
+catcher = { test = 'plugins/files-ui/src/grow.test.ts', title = "reads the file again in full when a view changed the bytes it was given" }
+
+[[mutant]]
+id = 'files-ui: a read answer that holds only a hash is tried first and drops the bytes'
+file = 'plugins/files-ui/src/schemas.ts'
+find = 'export const ReadAnswer = Schema.Union(['
+replace = '''export const ReadAnswer = Schema.Union([
+  Schema.Struct({ hash: ContentHash }),'''
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA-256 of the bytes it reads, with those bytes from where they start" }
+
+[[mutant]]
+id = 'files-ui: a picture asks for the whole file though the bytes it drew are on screen'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'screen = { hash, data };'
+replace = 'screen = null;'
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "asks for what follows the bytes it drew when a picture grows, and draws the file's bytes" }
+
+[[mutant]]
+id = 'files-ui: a page joins the added bytes at the start instead of after the bytes it holds'
+file = 'plugins/files-ui/src/ui/kept/reading.ts'
+find = 'data.set(added, held.data.length);'
+replace = 'data.set(added, 0);'
+catcher = { test = 'plugins/files-ui/src/grow.test.ts', title = "asks for what follows the bytes it holds, and shows the whole file" }
+
+[[mutant]]
+id = 'files-ui: a join that does not hash to the answer is not read again without known'
+file = 'plugins/files-ui/src/ui/kept/reading.ts'
+find = 'else base = undefined;'
+replace = 'else return yield* Queue.offer(queue, ReadMessage.Checked());'
+catcher = { test = 'plugins/files-ui/src/grow.test.ts', title = "reads the file again in full when a view changed the bytes it was given" }
+
+[[mutant]]
+id = 'files-ui: a full read answer names the start of the file instead of its offset'
+file = 'plugins/files-ui/src/read.ts'
+find = 'if (!held) return { hash, from: offset, data: bytes };'
+replace = 'if (!held) return { hash, from: 0, data: bytes };'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA-256 of the bytes it reads, with those bytes from where they start" }
+
+[[mutant]]
+id = 'files-ui: a known with a negative length is accepted'
+file = 'plugins/files-ui/src/schemas.ts'
+find = '  length: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),'
+replace = '  length: Schema.Int,'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "rejects a known with a negative length as invalid input" }

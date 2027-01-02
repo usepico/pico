@@ -28,6 +28,19 @@ describe("the desktop app's main process", () => {
     });
   });
 
+  it("shows its window once the page is ready to show, and not before", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: appDir,
+      platform: "darwin",
+    });
+    expect(electron.events).toStrictEqual(["ready"]);
+    electron.ready();
+    expect(electron.events).toStrictEqual(["ready", "show"]);
+  });
+
   it("hides the title bar of its window on macOS, with the system's buttons over the page, and keeps the system's title bar on Windows and Linux", async () => {
     const titleBars = [];
     for (const platform of ["darwin", "win32", "linux"] as const) {
@@ -236,9 +249,8 @@ describe("the desktop app's main process", () => {
     expect(old).toMatchObject({ enabled: false });
     expect(tips).toMatchObject({ type: "checkbox", checked: true });
     expect(separator).toStrictEqual({ type: "separator", label: "" });
-    const window = { webContents: "contents" } as unknown as Electron.BaseWindow;
-    learn?.click?.(item({}), window, "event" as unknown as Electron.KeyboardEvent);
-    expect(clicks).toStrictEqual(["event [object Object] contents"]);
+    learn?.click?.(item({}), undefined, "event" as unknown as Electron.KeyboardEvent);
+    expect(clicks).toStrictEqual(["event undefined contents"]);
   });
 
   it("closes its window from the moved close item", async () => {
@@ -266,6 +278,46 @@ describe("the desktop app's main process", () => {
     await electron.askClose();
     expect(electron.closes).toStrictEqual(["close"]);
     await expect(electron.askClose({})).rejects.toThrow();
+    expect(electron.closes).toStrictEqual(["close"]);
+  });
+
+  it("closes the window once its page has written and been closed with its unload handlers, and keeps it open when a handler cancels, writing and asking again at the next close", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: appDir,
+      platform: "darwin",
+    });
+    const unloading = () =>
+      electron.events.filter((event) => event === "write page" || event.startsWith("close view"));
+    electron.page.answer = "will-prevent-unload";
+    expect(electron.emit("close")).toBe(true);
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    expect(unloading()).toStrictEqual(["write page", "close view after beforeunload"]);
+    expect(electron.closes).toStrictEqual([]);
+    electron.page.answer = "destroyed";
+    expect(electron.emit("close")).toBe(true);
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    expect(unloading()).toStrictEqual([
+      "write page",
+      "close view after beforeunload",
+      "write page",
+      "close view after beforeunload",
+    ]);
+    expect(electron.closes).toStrictEqual(["close"]);
+  });
+
+  it("closes its window when its page closes itself, and whatever else closed the page", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: appDir,
+      platform: "darwin",
+    });
+    expect(electron.closes).toStrictEqual([]);
+    electron.page.destroy();
     expect(electron.closes).toStrictEqual(["close"]);
   });
 

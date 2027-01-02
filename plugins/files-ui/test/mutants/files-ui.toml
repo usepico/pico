@@ -2438,6 +2438,14 @@ replace = ''''''
 catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps where the reader scrolls to in content that grew to end there, after a touch" }
 
 [[mutant]]
+id = 'files-ui place: a touch leaves the restoring armed, so a picture above writes scrollTop under the finger'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''      const onTouch = () => {
+        armed = false;'''
+replace = '''      const onTouch = () => {'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "puts the place back after content above it changed, in a browser without scroll anchoring ($anchors)" }
+
+[[mutant]]
 id = "files-ui place: a view that keeps its own drops those of the others"
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'views: { ...viewsOf(last), [viewer]: view }'

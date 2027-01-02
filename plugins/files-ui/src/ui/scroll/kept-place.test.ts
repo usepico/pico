@@ -272,6 +272,11 @@ describe("Holding", () => {
         layout.detached();
         for (const resize of resized) resize();
         expect(layout.top()).toBe(top);
+        // Once the reader touches the page, a picture that loads above it does not write scrollTop under the finger.
+        body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+        layout.detached();
+        for (const resize of resized) resize();
+        expect(layout.top()).toBe(0);
       }).pipe(Effect.scoped),
   );
 });

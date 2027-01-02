@@ -94,7 +94,7 @@ const failed = (raised: unknown, version: string, home: string) => {
       `could not download ${version}: ${error.message}`,
       "check the network and run `usepico update` again; what was finished is kept",
     );
-  if (error instanceof ReleaseBlobError)
+  if (error instanceof ReleaseBlobError && !noSpace(error))
     return failWith(
       ExitCode.failure,
       `could not download ${version}: ${error.message}`,

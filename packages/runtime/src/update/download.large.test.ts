@@ -224,15 +224,16 @@ describe("usepico update", () => {
             publish(`${w.root}/dist`, version, `${w.root}/stage`);
             if (windowOpen) {
               const program = `${w.home}/app/pico.app/Contents/MacOS/pico`;
-              yield* Effect.promise(() =>
-                Bun.$`rm -f ${program} && cp /bin/sleep ${program}`
-                  .quiet()
-                  .then(() =>
-                    process.platform === "darwin"
-                      ? Bun.$`codesign --force -s - ${program}`.quiet()
-                      : undefined,
-                  ),
-              );
+              // A coreutils sleep on Linux takes its name from argv[0], so a script runs it under the program's path.
+              yield* Effect.promise(async () => {
+                await Bun.$`rm -f ${program}`.quiet();
+                if (process.platform === "darwin") {
+                  await Bun.$`cp /bin/sleep ${program} && codesign --force -s - ${program}`.quiet();
+                } else {
+                  await Bun.write(program, '#!/bin/bash\nexec -a "$0" sleep "$@"\n');
+                  await Bun.$`chmod +x ${program}`.quiet();
+                }
+              });
               yield* spawned({ args: ["300"], root: w.root, runtime: [program] });
             }
             const updated = yield* w.update();

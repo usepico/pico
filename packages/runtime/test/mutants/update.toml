@@ -576,3 +576,10 @@ file = 'packages/runtime/src/update/source.ts'
 find = 'Stream.timeoutOrElse({ duration: idle, orElse: () => Stream.fail(idled()) }),'
 replace = ''
 catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > a connection that sends nothing for a minute ends the download with an error and leaves pico as it was" }
+
+[[mutant]]
+id = 'update: removing a download that cannot be removed is not attempted'
+file = 'packages/runtime/src/update/broken.ts'
+find = 'export const removal = (path: string) => attempt(() => removePartial(path));'
+replace = 'export const removal = (path: string) => attempt(() => undefined);'
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when it begins, and what an earlier update moved aside once its version is the new one" }

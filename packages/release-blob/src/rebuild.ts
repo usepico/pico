@@ -97,10 +97,6 @@ const unpacking = (file: string, part: BlobPart): Transform => {
   });
 };
 
-// A write that the disk refuses (ENOSPC, EACCES) says nothing about the blob, so it stays the system's own error.
-const isSystemError = (error: unknown) =>
-  error instanceof Error && "code" in error && /^E[A-Z0-9]+$/u.test(String(error.code));
-
 const unpack = async (
   file: string,
   part: BlobPart,
@@ -115,7 +111,7 @@ const unpack = async (
       createWriteStream(to, { flags: "wx" }),
     );
   } catch (cause) {
-    if (cause instanceof ReleaseBlobError || isSystemError(cause)) throw cause;
+    if (cause instanceof ReleaseBlobError) throw cause;
     throw new ReleaseBlobError(
       file,
       `cannot be unpacked from the blob: ${cause instanceof Error ? cause.message : String(cause)}`,

@@ -57,7 +57,8 @@ const onTap = (node: HTMLElement, tapped: (event: PointerEvent) => void, signal:
   node.addEventListener(
     "pointerdown",
     (event) => {
-      link = linkAt(event);
+      // A tap ends the selection there is, and Safari has done that when the finger goes up.
+      link = selects() ? undefined : linkAt(event);
       since = event.timeStamp;
     },
     { signal },
@@ -65,7 +66,8 @@ const onTap = (node: HTMLElement, tapped: (event: PointerEvent) => void, signal:
   node.addEventListener(
     "pointerup",
     (event) => {
-      if (link === linkAt(event) && event.timeStamp - since < longestTap) tapped(event);
+      if (link !== undefined && link === linkAt(event) && event.timeStamp - since < longestTap)
+        tapped(event);
     },
     { signal },
   );

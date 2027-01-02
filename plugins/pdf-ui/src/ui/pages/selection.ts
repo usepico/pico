@@ -22,21 +22,26 @@ export const partOf = (layers: HTMLElement, words: string) => {
   return part;
 };
 
-// A part wakes while the pointer is on it or a selection reaches into it.
+// A part wakes while the pointer is on it or a selection reaches into it. It is no picture then, since Safari on a phone
+// finds no word in a picture.
 export const wakesText = (node: HTMLElement, signal: AbortSignal) => {
   const sleepers = () => node.querySelectorAll<HTMLElement>(`.${styles.asleep ?? ""}`);
+  const wakes = (part: HTMLElement, by: string | undefined, now: boolean) => {
+    part.classList.toggle(by ?? "", now);
+    part.role = part.matches(`.${styles.under ?? ""}, .${styles.selected ?? ""}`) ? null : "img";
+  };
   node.addEventListener(
     "pointerover",
     ({ target }) => {
       if (!(target instanceof HTMLElement) || !target.matches(`.${styles.asleep ?? ""}`)) return;
-      for (const part of sleepers()) part.classList.toggle(styles.under ?? "", part === target);
+      for (const part of sleepers()) wakes(part, styles.under, part === target);
     },
     { signal },
   );
   document.addEventListener(
     "selectionchange",
     () => {
-      for (const part of sleepers()) part.classList.toggle(styles.selected ?? "", selects(part));
+      for (const part of sleepers()) wakes(part, styles.selected, selects(part));
     },
     { signal },
   );
@@ -168,5 +173,16 @@ export const handlesOverText = (node: HTMLElement, signal: AbortSignal) => {
     },
     { signal },
   );
-  node.addEventListener("pointerdown", () => gap.remove(), { signal });
+  // Safari selects the word under a finger that stays. It finds the start of a word that begins a span only with an
+  // element before it that is no text.
+  node.addEventListener(
+    "pointerdown",
+    ({ target }) => {
+      before = null;
+      const text = target instanceof Node ? textOf(target) : null;
+      if (text === null) gap.remove();
+      else text.before(gap);
+    },
+    { signal },
+  );
 };

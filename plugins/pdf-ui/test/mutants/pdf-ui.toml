@@ -511,8 +511,8 @@ catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vit
 [[mutant]]
 id = "pdf-ui: selected text sleeps when the pointer leaves it"
 file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
-find = 'styles.selected ?? "", selects(part)'
-replace = 'styles.selected ?? "", false'
+find = 'styles.selected, selects(part)'
+replace = 'styles.selected, false'
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }
 
 [[mutant]]
@@ -611,8 +611,8 @@ catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harn
 [[mutant]]
 id = "pdf-ui: a tap that ends a selection follows the link under it"
 file = 'plugins/pdf-ui/src/ui/pages/links.ts'
-find = 'if (event.target instanceof HTMLAnchorElement || selects()) return;'
-replace = 'if (event.target instanceof HTMLAnchorElement) return;'
+find = 'link = selects() ? undefined : linkAt(event);'
+replace = 'link = linkAt(event);'
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "follows the link under the text that a finger taps, once, and leaves the text to a finger that stays or that finds a selection" }
 
 [[mutant]]
@@ -637,3 +637,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "ends the worker and lets the canvases go when the tab closes while a page is drawn or the file is parsed, and has one worker for each open PDF" }
+
+[[mutant]]
+id = "pdf-ui: text that is awake is still a picture"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = '? null : "img";'
+replace = '? "img" : "img";'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }

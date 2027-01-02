@@ -171,6 +171,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }),
             );
             yield* Effect.sleep(held);
+            // Safari has ended a selection by the time the finger goes up.
+            yield* promise(() => page.evaluate(() => getSelection()?.removeAllRanges()));
             yield* promise(() =>
               session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
             );

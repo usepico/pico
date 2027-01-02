@@ -330,9 +330,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => last.waitFor({ state: "attached", timeout: 30_000 }));
         const shown = promise(() => last.evaluate((each) => each.checkVisibility()));
         expect(yield* shown).toBe(false);
-        expect(
-          yield* promise(() => sheet("dense.pdf", 1).getByRole("img", { name: "w2999" }).count()),
-        ).toBe(1);
+        const picture = promise(() =>
+          sheet("dense.pdf", 1).getByRole("img", { name: "w2999" }).count(),
+        );
+        expect(yield* picture).toBe(1);
         yield* promise(() => sheet("dense.pdf", 1).evaluate((each) => each.scrollIntoView(false)));
         // The word is at 380 by 20 points of a page of 400 by 500.
         const box = yield* promise(() => sheet("dense.pdf", 1).boundingBox());
@@ -340,6 +341,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const at = { x: box.x + (383 / 400) * box.width, y: box.y + (479 / 500) * box.height };
         yield* promise(() => page.mouse.move(at.x, at.y));
         yield* settled(shown, (visible) => visible);
+        expect(yield* picture).toBe(0);
         const word = yield* promise(() => last.boundingBox());
         if (word === null) throw new Error("the word has no box");
         const middle = word.y + word.height / 2;

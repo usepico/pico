@@ -29,6 +29,7 @@
     "@fontsource-variable/geist-mono": "catalog:",
     "@fontsource-variable/onest": "catalog:",
     "@usepico/daemon": "workspace:*",
+    "@usepico/device-channel": "workspace:*",
     "@usepico/devices": "workspace:*",
     "@usepico/host-mark": "workspace:*",
     "@usepico/page-build": "workspace:*",

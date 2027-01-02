@@ -4,7 +4,6 @@ import * as Stream from "effect/Stream";
 import { type Draft, Drafts } from "@usepico/ui/client";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { followed, type Tab } from "@usepico/ui-page/tab";
-import { focusIn, refocus } from "./focus.ts";
 import { type Space, tabOf } from "./space.ts";
 
 // A tab of a draft that moved to another id shows the draft at its new id, in the place it had, also
@@ -29,10 +28,7 @@ export const followDrafts = (window: {
             if (Option.isNone(tab)) continue;
             panel.api.updateParameters(tab.value);
             window.titles.show(panel.id, tab.value);
-            const content = window.roots.elementOf(panel.id);
-            const had = focusIn(content);
-            yield* window.roots.show(panel.id, tab.value);
-            if (had !== undefined) yield* refocus(content, had);
+            yield* window.roots.follow(panel.id, tab.value);
             window.save();
           }
       }),

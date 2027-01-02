@@ -145,6 +145,8 @@ const sealedIn = (copy: Database) => {
 const opened = async (copy: Database) => {
   try {
     const store = new SqliteAuthCredentialStore(copy);
+    // The pool calls this before each request to ask the system keychain for a key it lacked.
+    store.unlockSealedCredentials = async () => {};
     const refreshes = new Map<string, number>();
     const storage = new AuthStorage(store, {
       copilotBillingProbe: false,

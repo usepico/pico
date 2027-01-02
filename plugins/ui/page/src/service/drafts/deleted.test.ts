@@ -28,9 +28,11 @@ const device = Effect.gen(function* () {
   const database = yield* Layer.build(deviceDbAt());
   const sql = Context.get(database, SqlClient.SqlClient);
   const open = openWindow(pico, Layer.succeedContext(database));
-  const sessionsIn = (table: string) =>
+  const sessionsIn = (table: string, column = "session") =>
     Effect.map(
-      sql.unsafe<{ readonly session: string }>(`SELECT session FROM ${table} ORDER BY session`),
+      sql.unsafe<{ readonly session: string }>(
+        `SELECT ${column} AS session FROM ${table} ORDER BY 1`,
+      ),
       (rows) => rows.map(({ session }) => session),
     );
   return {
@@ -38,8 +40,8 @@ const device = Effect.gen(function* () {
     server,
     sql,
     open,
-    drafts: sessionsIn("device_drafts"),
-    images: sessionsIn("device_draft_images"),
+    drafts: sessionsIn("device_drafts", "id"),
+    images: sessionsIn("device_draft_images", "draft"),
     sessions: sessionsIn("device_sessions"),
   };
 });

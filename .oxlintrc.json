@@ -66,6 +66,7 @@
         "plugins/ui/page/src/home.ts",
         "plugins/devices/src/host-name.ts",
         "packages/kernel/src/testing/index.ts",
+        "packages/release-blob/src/**",
         "packages/sqlite/src/database.ts"
       ],
       "rules": {

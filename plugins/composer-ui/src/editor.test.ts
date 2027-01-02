@@ -517,6 +517,24 @@ describe("the message field", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("keeps its text and undo when its draft moves to another id", () =>
+    Effect.gen(function* () {
+      const { show, drafts } = yield* window;
+      const { field, switchTo } = yield* show(a);
+      typeInto(field, "one");
+      pause(600);
+      typeInto(field, "one two");
+      yield* idle;
+      yield* drafts.move(a, b);
+      switchTo(b);
+      yield* idle;
+      expect([fieldText(field), (yield* drafts.of(b)).text]).toStrictEqual(["one two", "one two"]);
+      undone(field);
+      yield* idle;
+      expect(fieldText(field)).toBe("one");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("has nothing to undo after a send that failed, which keeps the message apart", () =>
     Effect.gen(function* () {
       const { show, daemon } = yield* window;

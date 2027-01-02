@@ -61,6 +61,11 @@ const everyApi: ReadonlyArray<readonly [string, ModelRef, string]> = [
     "aiplatform.googleapis.com",
   ],
   ["ollama-chat", { provider: "ollama-cloud", model: "beam" }, "ollama.com"],
+  [
+    "google-interactions",
+    { provider: "google-ai-ultra", model: "gemini-helium" },
+    "generativelanguage.googleapis.com",
+  ],
   ["openrouter", { provider: "openrouter", model: "aion-labs/aion-2.0" }, "openrouter.ai"],
   ["devin-agent", { provider: "devin", model: "swe-1-6" }, "server.codeium.com"],
 ];
@@ -80,6 +85,9 @@ const azureBase = Effect.acquireRelease(
 );
 
 const boom = JSON.stringify({ error: { type: "api_error", message: "boom" } });
+const propagation = JSON.stringify({
+  error: { code: 403, message: "propagation of the new permission may take a few minutes" },
+});
 const tooLong = JSON.stringify({
   error: {
     type: "invalid_request_error",
@@ -395,6 +403,23 @@ describe("one provider call sends one model request", () => {
       }),
   );
 
+  it.effect(
+    "google-interactions: a 403 that pi-ai would wait out and resend is rejected with its text after one request",
+    () =>
+      Effect.gen(function* () {
+        const { result, sent } = yield* once(
+          { provider: "google-ai-ultra", model: "gemini-helium" },
+          [status(403, {}, propagation), status(403, {}, propagation)],
+        );
+        expect(sent).toBe(1);
+        expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Rejected", status: 403 } });
+        if (result._tag !== "Error") return;
+        expect(result.error.message).toContain(
+          "propagation of the new permission may take a few minutes",
+        );
+      }),
+  );
+
   it.effect.each(apis)("%s: a prompt over the context window is an overflow", ([, ref]) =>
     Effect.gen(function* () {
       const { result, sent } = yield* once(ref, [status(400, {}, tooLong)]);
@@ -485,5 +510,41 @@ describe("a provider call", () => {
       expect(Exit.hasInterrupts(exit)).toBe(true);
       expect(fake.seen).toHaveLength(1);
     }).pipe(Effect.scoped),
+  );
+});
+
+// A keep-alive comment before the first event, between every two events and before the end.
+const withComments =
+  (answer: Answer): Answer =>
+  async (request) => {
+    const events = (await (await answer(request)).text())
+      .split("\n\n")
+      .filter((event) => event !== "");
+    return stream(
+      `: ping\n\n${events.map((event) => `${event}\n\n: OPENROUTER PROCESSING\n\n`).join("")}: ping\n\n`,
+    );
+  };
+
+describe("server-sent event comments", () => {
+  it.effect.each(apis)("%s: keep-alive comments leave a valid reply intact", ([, ref]) =>
+    Effect.gen(function* () {
+      const { result, sent } = yield* once(ref, [
+        withComments(reply([{ type: "text", text: "Hello." }])),
+      ]);
+      expect(sent).toBe(1);
+      expect(result).toMatchObject({
+        _tag: "Reply",
+        content: [{ type: "text", text: "Hello." }],
+      });
+    }),
+  );
+
+  it.effect.each(apis)("%s: an event with unreadable data still fails the call", ([, ref]) =>
+    Effect.gen(function* () {
+      const { result } = yield* once(ref, [
+        withComments(() => stream("event: message_start\ndata: {not json\n\n")),
+      ]);
+      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+    }),
   );
 });

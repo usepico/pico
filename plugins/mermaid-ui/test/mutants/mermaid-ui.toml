@@ -2,9 +2,9 @@ select = ['plugins/mermaid-ui/**', '!plugins/mermaid-ui/test/mutants/**']
 
 [[mutant]]
 id = 'mermaid-ui: no fence is claimed'
-file = 'plugins/mermaid-ui/src/ui.ts'
-find = '?.lang.toLowerCase() === "mermaid"'
-replace = '?.lang.toLowerCase() === "mermaid-not"'
+file = 'plugins/mermaid-ui/src/api.ts'
+find = 'code?.lang.toLowerCase() === "mermaid"'
+replace = 'code?.lang.toLowerCase() === "mermaid-not"'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
 
 [[mutant]]
@@ -72,3 +72,19 @@ file = 'plugins/mermaid-ui/src/ui/diagram.ts'
 find = '(diagram) => Effect.sync(() => diagram.destroy()),'
 replace = '() => Effect.void,'
 catcher = { test = 'plugins/mermaid-ui/src/diagram.test.ts', title = "stops watching the diagram's node once the fence is gone" }
+
+[[mutant]]
+id = 'mermaid-ui: the fences in list items are not listed'
+file = 'plugins/mermaid-ui/src/api.ts'
+find = 'list.items.flatMap((item) => diagramFences(item.children))'
+replace = '[]'
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with a fence in a list item is read by markdown-ui as the same blocks around the fence' }
+
+[[mutant]]
+id = 'mermaid-ui: the fences in blockquotes are not listed'
+file = 'plugins/mermaid-ui/src/api.ts'
+find = '''? diagramFences(quote.children)
+      : []'''
+replace = '''? []
+      : []'''
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with a fence in a blockquote is read by markdown-ui as the same blocks around the fence' }

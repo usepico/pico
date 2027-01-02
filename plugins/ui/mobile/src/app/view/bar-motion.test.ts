@@ -16,6 +16,8 @@ let started: Array<string> = [];
 // The glides that run: what each icon is shifted by, and how many were cancelled.
 let running: Record<string, number> = {};
 let cancelled = 0;
+// How many times an animation that is not a glide, such as the breathing of a running host, was cancelled.
+let otherCancelled = 0;
 
 beforeEach(() => {
   document.body.innerHTML =
@@ -25,10 +27,11 @@ beforeEach(() => {
   started = [];
   running = {};
   cancelled = 0;
+  otherCancelled = 0;
   globalThis.matchMedia = (() => ({ matches: reduced })) as never;
   Element.prototype.getAnimations = function (this: Element) {
     const shift = running[this.getAttribute("data-host") ?? ""];
-    return shift === undefined ? [] : ([{ cancel: () => void (cancelled += 1) }] as never);
+    return shift === undefined ? [] : ([{ cancel: () => void (otherCancelled += 1) }] as never);
   };
   globalThis.getComputedStyle = ((element: Element) => {
     const shift = running[element.getAttribute("data-host") ?? ""];
@@ -36,6 +39,7 @@ beforeEach(() => {
   }) as never;
   Element.prototype.animate = ((keyframes: Array<{ transform: string }>) => {
     started.push(keyframes[0]?.transform ?? "");
+    return { cancel: () => void (cancelled += 1) };
   }) as never;
   Element.prototype.getBoundingClientRect = function (this: Element) {
     const x = this.getAttribute("data-host");
@@ -102,5 +106,17 @@ it.effect("starts an icon that moves again from where it is seen", () =>
     yield* render;
     expect(cancelled).toBe(1);
     expect(started.at(-1)).toBe("translate(-70px, 0px)");
+  }),
+);
+
+it.effect("cancels the glide it started and nothing else of an icon that moves again", () =>
+  Effect.gen(function* () {
+    yield* render;
+    left = { a: 150, b: 100 };
+    yield* render;
+    running = { a: -20, b: 20 };
+    left = { a: 200, b: 100 };
+    yield* render;
+    expect(otherCancelled).toBe(0);
   }),
 );

@@ -2,6 +2,7 @@ select = [
   'scripts/release-package.ts',
   'scripts/release/published.ts',
   'scripts/release/nightly.ts',
+  'scripts/release/gh.ts',
   'scripts/release-version.ts',
   'scripts/release/install.sh',
   'scripts/release/install.ps1',
@@ -1032,14 +1033,14 @@ catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow
 
 [[mutant]]
 id = "release nightly: a draft version is installed"
-file = 'scripts/release/nightly.ts'
+file = 'scripts/release/gh.ts'
 find = 'source.isDraft ||'
 replace = ''
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when the newest version is a draft, lacks an asset, or has no release" }
 
 [[mutant]]
 id = "release nightly: a version missing an asset is installed"
-file = 'scripts/release/nightly.ts'
+file = 'scripts/release/gh.ts'
 find = ' || missing.length > 0'
 replace = ''
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when the newest version is a draft, lacks an asset, or has no release" }
@@ -1089,7 +1090,7 @@ catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > comp
 
 [[mutant]]
 id = "release nightly: a version asset that is not uploaded yet counts as published"
-file = 'scripts/release/nightly.ts'
+file = 'scripts/release/gh.ts'
 find = 'asset.name === name && asset.state === "uploaded"'
 replace = 'asset.name === name'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when a version asset is not uploaded yet" }
@@ -1114,3 +1115,65 @@ file = 'scripts/release/nightly.ts'
 find = 'const digest = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
 replace = 'const digest = uploaded(source, name)?.digest;'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces an installer whose digest GitHub reports as null" }
+
+[[mutant]]
+id = "setup: the WebKit packages are downloaded on every system"
+file = '.github/actions/setup/action.yml'
+find = "inputs.webkit == 'true' && runner.os == 'Linux'"
+replace = "inputs.webkit == 'true'"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > downloads the WebKit packages on Linux only, and installs WebKit on every system" }
+
+[[mutant]]
+id = "setup: WebKit is installed on Linux only"
+file = '.github/actions/setup/action.yml'
+find = """
+    - if: inputs.webkit == 'true'
+      shell: bash
+      run: bun run"""
+replace = """
+    - if: inputs.webkit == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: bun run"""
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > downloads the WebKit packages on Linux only, and installs WebKit on every system" }
+
+[[mutant]]
+id = "setup: the WebKit packages are downloaded on every Linux job"
+file = '.github/actions/setup/action.yml'
+find = "inputs.webkit == 'true' && runner.os == 'Linux'"
+replace = "runner.os == 'Linux'"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > downloads the WebKit packages on Linux only, and installs WebKit on every system" }
+
+[[mutant]]
+id = "setup: the next mirror is not used after the first one fails"
+file = '.github/actions/setup/action.yml'
+find = "sudo sed -i 1d /etc/apt/apt-mirrors.txt"
+replace = "true"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror's update times out" }
+
+[[mutant]]
+id = "setup: the step succeeds when both mirrors fail"
+file = '.github/actions/setup/action.yml'
+find = '[ "$rc" = 0 ] || {'
+replace = '[ "$rc" = 0 ] || [ 1 ] || {'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > fails with an error line when both mirrors fail" }
+
+[[mutant]]
+id = "setup: the package list is read without updating the index first"
+file = '.github/actions/setup/action.yml'
+find = 'sudo timeout --kill-after=5 "$1" apt-get update || return 1'
+replace = "true"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror serves everything" }
+
+[[mutant]]
+id = "setup: apt-get update runs without a time limit"
+file = '.github/actions/setup/action.yml'
+find = 'sudo timeout --kill-after=5 "$1" apt-get update || return 1'
+replace = 'sudo apt-get update || return 1'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror serves everything" }
+
+[[mutant]]
+id = "setup: the WebKit package download runs without a time limit"
+file = '.github/actions/setup/action.yml'
+find = 'sudo timeout --kill-after=5 "$1" apt-get install -y --no-install-recommends --download-only $packages || return 1'
+replace = 'sudo apt-get install -y --no-install-recommends --download-only $packages || return 1'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror serves everything" }

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -44,6 +45,14 @@ const release = load("release.yml") as Workflow;
 const pullRequest = load("pull-request.yml") as {
   jobs: Record<string, Omit<Job, "strategy"> & { strategy?: { matrix: { shard: number[] } } }>;
 };
+
+const setupSteps = (
+  Bun.YAML.parse(
+    readFileSync(join(workflowsDir, "..", "actions", "setup", "action.yml"), "utf8"),
+  ) as {
+    runs: { steps: ReadonlyArray<{ if?: string; run?: string }> };
+  }
+).runs.steps;
 
 const steps = Object.values(release.jobs).flatMap((job) => job.steps);
 
@@ -101,6 +110,29 @@ describe("release workflow", () => {
       "plugins/ui/desktop/src/main/**",
     ])
       expect(release.on.pull_request.paths).toContain(path);
+  });
+
+  it("packs the blob and the index of each platform after the archive and before the smoke test and the upload, and builds on a change to the module that packs them", () => {
+    const order = (release.jobs.build?.steps ?? []).map((step) => step.run ?? step.uses ?? "");
+    const archive = order.findIndex((run) => run.includes("scripts/release-package.ts"));
+    const blob = order.findIndex((run) => run.includes("scripts/release-blob.ts"));
+    const smoke = order.findIndex((run) => run.startsWith("scripts/release/smoke.sh"));
+    const upload = order.findIndex((run) => run.startsWith("actions/upload-artifact@"));
+    expect(blob).toBeGreaterThan(archive);
+    expect(smoke).toBeGreaterThan(blob);
+    expect(upload).toBeGreaterThan(blob);
+    expect(release.on.pull_request.paths).toContain("packages/release-blob/**");
+  });
+
+  it("moves the update pointer in a step of its own after nightly, so that deleting the step leaves nightly as it is", () => {
+    const run = (release.jobs.nightly?.steps ?? []).map((step) => step.run ?? "");
+    const nightly = run.findIndex((line) => line.includes("scripts/release/nightly.ts"));
+    const pointer = run.findIndex((line) => line.includes("scripts/release/pointer.ts"));
+    expect(nightly).toBeGreaterThan(-1);
+    expect(pointer).toBeGreaterThan(nightly);
+    expect(readFileSync(join(import.meta.dirname, "release", "nightly.ts"), "utf8")).not.toContain(
+      "pointer",
+    );
   });
 
   it("publishes one release with both installers and both commands in its notes", () => {
@@ -170,6 +202,140 @@ describe("release workflow", () => {
         expect(step.with?.["persist-credentials"]).toBe(false);
     }
     for (const step of steps) expect(step.run ?? "").not.toContain("${{");
+  });
+
+  it("downloads the WebKit packages on Linux only, and installs WebKit on every system", () => {
+    const download = setupSteps.filter((step) => (step.run ?? "").includes("apt-get"));
+    expect(download).toHaveLength(1);
+    expect(download[0]?.if).toBe("inputs.webkit == 'true' && runner.os == 'Linux'");
+    const install = setupSteps.filter((step) =>
+      (step.run ?? "").includes("install --with-deps webkit"),
+    );
+    expect(install).toHaveLength(1);
+    expect(install[0]?.if).toBe("inputs.webkit == 'true'");
+  });
+
+  describe("the WebKit package download step", () => {
+    const script = setupSteps.find((step) => (step.run ?? "").includes("apt-get"))?.run ?? "";
+    const stubs: Record<string, string> = {
+      sudo: 'if [ "$1" = sed ]; then exec sed -i.bak 1d "$MIRRORS"; fi\nexec "$@"',
+      timeout: 'export LIMIT="$2"\nshift 2\nexec "$@"',
+      "apt-get": [
+        'mode=update; pkgs=""; for a; do case "$a" in --download-only) mode=install;; -*) ;; install) ;; *) [ $mode = install ] && pkgs="$pkgs $a";; esac; done',
+        'first=$(head -n 1 "$MIRRORS")',
+        'echo "$mode ${LIMIT:+limited }$first$pkgs" >> "$LOG"',
+        'case " $APT_FAIL " in *" $mode@$first "*) exit 124;; esac',
+      ].join("\n"),
+      bun: [
+        'echo dryrun >> "$LOG"',
+        'case "$DRYRUN" in',
+        '  missing) printf "Missing:\\n  libfoo\\n  libbar\\n"; exit 1;;',
+        '  none) echo "All system dependencies are installed"; exit 0;;',
+        '  *) echo "unexpected"; exit 0;;',
+        "esac",
+      ].join("\n"),
+    };
+    const run = (dryrun: string, aptFail: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "setup-step-"));
+      try {
+        for (const [name, body] of Object.entries(stubs)) {
+          writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
+          chmodSync(join(dir, name), 0o755);
+        }
+        writeFileSync(join(dir, "step.sh"), script);
+        writeFileSync(join(dir, "mirrors"), "m1\nm2\nm3\n");
+        const result = spawnSync(
+          "bash",
+          ["--noprofile", "--norc", "-e", "-o", "pipefail", join(dir, "step.sh")],
+          {
+            encoding: "utf8",
+            env: {
+              PATH: `${dir}:${process.env.PATH}`,
+              MIRRORS: join(dir, "mirrors"),
+              LOG: join(dir, "log"),
+              DRYRUN: dryrun,
+              APT_FAIL: aptFail,
+            },
+          },
+        );
+        const read = (name: string) => {
+          try {
+            return readFileSync(join(dir, name), "utf8").trim().split("\n");
+          } catch {
+            return [];
+          }
+        };
+        return {
+          status: result.status,
+          out: result.stdout,
+          log: read("log"),
+          mirrors: read("mirrors"),
+        };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it.each([
+      {
+        name: "the first mirror serves everything",
+        dryrun: "missing",
+        fail: "",
+        log: ["update limited m1", "dryrun", "install limited m1 libfoo libbar"],
+        mirrors: ["m1", "m2", "m3"],
+      },
+      {
+        name: "the first mirror's update times out",
+        dryrun: "missing",
+        fail: "update@m1",
+        log: [
+          "update limited m1",
+          "update limited m2",
+          "dryrun",
+          "install limited m2 libfoo libbar",
+        ],
+        mirrors: ["m2", "m3"],
+      },
+      {
+        name: "the first mirror's download times out",
+        dryrun: "missing",
+        fail: "install@m1",
+        log: [
+          "update limited m1",
+          "dryrun",
+          "install limited m1 libfoo libbar",
+          "update limited m2",
+          "dryrun",
+          "install limited m2 libfoo libbar",
+        ],
+        mirrors: ["m2", "m3"],
+      },
+      {
+        name: "nothing is missing",
+        dryrun: "none",
+        fail: "",
+        log: ["update limited m1", "dryrun"],
+        mirrors: ["m1", "m2", "m3"],
+      },
+    ])("succeeds when $name", ({ dryrun, fail, log, mirrors }) => {
+      const result = run(dryrun, fail);
+      expect(result.status).toBe(0);
+      expect(result.log).toEqual(log);
+      expect(result.mirrors).toEqual(mirrors);
+    });
+
+    it("fails with an error line when both mirrors fail", () => {
+      const result = run("missing", "update@m1 install@m2");
+      expect(result.status).not.toBe(0);
+      expect(result.out).toContain("::error::both Ubuntu mirrors");
+    });
+
+    it("fails without trying the next mirror when the dry run output is unreadable", () => {
+      const result = run("garbage", "");
+      expect(result.status).not.toBe(0);
+      expect(result.log).toEqual(["update limited m1", "dryrun"]);
+      expect(result.mirrors).toEqual(["m1", "m2", "m3"]);
+    });
   });
 
   it("restores the cache of every mutant shard in each shard", () => {

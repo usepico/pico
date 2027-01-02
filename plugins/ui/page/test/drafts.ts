@@ -63,7 +63,7 @@ export const openDrafts = (file: string, pico = "a/") =>
       rows: Effect.map(
         sql<{
           readonly draft: string;
-        }>`SELECT session || draft AS draft FROM device_drafts`,
+        }>`SELECT (draft ->> 'session') || json_remove(draft, '$.session') AS draft FROM device_drafts`,
         (rows) => rows.map(({ draft }) => draft),
       ),
     };

@@ -15,6 +15,7 @@ on:
       - scripts/release.ts
       - scripts/release/**
       - scripts/release-*.ts
+      - packages/release-blob/**
       - plugins/ui/desktop/package.json
       - plugins/ui/desktop/scripts/**
       - plugins/ui/desktop/src/main/**
@@ -102,6 +103,9 @@ jobs:
           --binaries target/release --version "$VERSION" --repo "$REPO" --out dist
         env:
           TARGET: ${{ matrix.target }}
+      - run: bun scripts/release-blob.ts --target "$TARGET" --stage "$RUNNER_TEMP/stage" --version "$VERSION" --out dist
+        env:
+          TARGET: ${{ matrix.target }}
       - if: matrix.target == 'darwin-arm64'
         run: scripts/release/smoke.sh "$RUNNER_TEMP/stage" target/release dist "$VERSION" "$REPO"
       - if: matrix.target == 'windows-x64'
@@ -158,3 +162,5 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: git ls-remote --tags --refs origin | sed 's|.*refs/tags/||' | bun scripts/release/nightly.ts
+      # Its own step, so that handing the update pointer to a person means deleting this step and leaves nightly as it is.
+      - run: git ls-remote --tags --refs origin | sed 's|.*refs/tags/||' | bun scripts/release/pointer.ts

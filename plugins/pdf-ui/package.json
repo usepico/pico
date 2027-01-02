@@ -1,0 +1,23 @@
+{
+  "name": "@usepico/pdf-ui",
+  "private": true,
+  "description": "Shows PDF files in the file page.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./testing": "./src/testing/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/files-ui": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:",
+    "pdfjs-dist": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

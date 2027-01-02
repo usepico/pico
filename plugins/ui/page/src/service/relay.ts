@@ -1,4 +1,6 @@
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as RpcClient from "effect/rpc/RpcClient";
 import type * as Scope from "effect/Scope";
@@ -50,6 +52,47 @@ const failureOf = (
   }
 };
 
+// What a connection may take in: more than this many bytes within the window ends it.
+export interface Budget {
+  readonly bytes: number;
+  readonly within: Duration.Duration;
+}
+
+const utf8 = new TextEncoder();
+
+// The socket, read until more bytes came than the budget allows within one window. Windows are fixed: one starts at the first
+// read after the last one ended, so up to twice the budget can pass around the edge of two.
+export const budgeted = (socket: Socket.Socket, { bytes, within }: Budget): Socket.Socket =>
+  Socket.make({
+    writer: socket.writer,
+    reader: Effect.map(socket.reader, (reader) => {
+      let from = Number.NEGATIVE_INFINITY;
+      let taken = 0;
+      return {
+        ...reader,
+        pull: Effect.flatMap(reader.pull, (chunk) =>
+          Effect.flatMap(Clock.currentTimeMillis, (now) => {
+            if (now - from >= Duration.toMillis(within)) {
+              from = now;
+              taken = 0;
+            }
+            for (const frame of chunk)
+              taken += typeof frame === "string" ? utf8.encode(frame).byteLength : frame.byteLength;
+            return taken <= bytes
+              ? Effect.succeed(chunk)
+              : Effect.fail(
+                  new Socket.SocketError({
+                    reason: new Socket.SocketReadError({
+                      cause: `more than ${bytes} bytes within ${Duration.format(within)}`,
+                    }),
+                  }),
+                );
+          }),
+        ),
+      };
+    }),
+  });
+
 const dial = ({ hostKey, routes: [{ relay, serverId }] }: HostRoute, auth: AuthFrame) =>
   Effect.suspend(() => connect({ url: clientUrl(relay, serverId), hostKey, auth })).pipe(
     Effect.provide(Socket.layerWebSocketConstructorGlobal),
@@ -98,6 +141,7 @@ export interface RelayProblem {
 export const relayed = (
   route: HostRoute,
   { deviceId, token }: Pick<Credential, "deviceId" | "token">,
+  budget?: Budget,
 ): Omit<Target, "open"> & {
   readonly open: Effect.Effect<Effect.Success<Target["open"]>, RelayProblem, Scope.Scope>;
 } => ({
@@ -105,7 +149,9 @@ export const relayed = (
   open: Effect.gen(function* () {
     const closed = yield* Deferred.make<string>();
     const client = yield* dial(route, { _tag: "Resume", deviceId, token }).pipe(
-      Effect.flatMap(({ socket }) => connectOver(socket)),
+      Effect.flatMap(({ socket }) =>
+        connectOver(budget === undefined ? socket : budgeted(socket, budget)),
+      ),
       Effect.provideService(RpcClient.ConnectionHooks, {
         onConnect: Effect.void,
         onDisconnect: Deferred.succeed(closed, "the connection through the relay ended"),

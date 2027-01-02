@@ -88,7 +88,7 @@ describe("the files tools through the loop", () => {
           "Cross-file move: `CUT 1* @fn` in an edit of the source, then `PUT <1 @fn` in an edit of the destination.",
         );
         expect(description.match(/^\[[^\]]+#[0-9A-F]{4}\]$/gmu)).toStrictEqual(["[greet.py#A1B2]"]);
-        expect(grammar).toContain("start: begin_patch file_patch end_patch");
+        expect(grammar).toContain("start: begin_patch file_patch\nbegin_patch:");
         expect(grammar).toContain("hunk: put_hunk | cut_hunk | rem_hunk | mv_hunk");
         expect(grammar).toContain('rem_hunk: "REM" LF');
         expect(`${description}\n${grammar}`).not.toMatch(/grep|`REM` delete file/u);

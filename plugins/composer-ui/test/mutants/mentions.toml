@@ -308,6 +308,34 @@ replace = ''
 catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "skips a popup that another plugin lists, with a warning that names the plugin that listed it" }
 
 [[mutant]]
+id = 'composer-ui: a copy that goes beyond the message is taken over'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'if (range.toString().trim() !== inside.toString().trim()) return;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "copies a selection that goes on into the reply, or starts in text above, as the browser does" }
+
+[[mutant]]
+id = 'composer-ui: the blank space before the message is copied with it'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'inside.setStart(whole.startContainer as never, whole.startOffset);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "leaves the blank space around the message out of its copy" }
+
+[[mutant]]
+id = 'composer-ui: the blank space after the message is copied with it'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'inside.setEnd(whole.endContainer as never, whole.endOffset);'
+replace = 'void 0;'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "leaves the blank space around the message out of its copy" }
+
+[[mutant]]
+id = 'composer-ui: a copy that holds an image beside the message is taken over'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'if (range.cloneContents().querySelector("img") !== null) return;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "copies a selection that holds an image beside the message as the browser does" }
+
+[[mutant]]
 id = 'composer-ui: a copy that covers no chip is taken over'
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
 find = 'if (chips.length === 0) return;'
@@ -482,3 +510,10 @@ file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
 find = '''section.setAttribute("aria-label", group);'''
 replace = '''section.setAttribute("aria-label", "");'''
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "lists the rows with their group headings, takes Up, Down and Enter, and picks the row as a chip that the draft holds as its marker" }
+
+[[mutant]]
+id = 'composer-ui: the copy listener sits on the message, not on the document'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'doc.addEventListener("copy", listener);'
+replace = '(node as never as typeof doc).addEventListener("copy", listener);'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "gives the marker of each chip when the whole paragraph is selected from its edges" }

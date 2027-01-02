@@ -19,6 +19,8 @@ export interface BytesShown {
   // The content hash of data, which differs between two readings with different bytes. A view keys what it
   // draws from data on it, as the file's version may be the one of other bytes.
   readonly hash: ContentHash;
+  // The type of the view in the page of a file, for OwnPlace.
+  readonly viewer: string | undefined;
 }
 
 const BytesMessage = UiSchema.TaggedEnum({
@@ -84,7 +86,8 @@ export const bytes = <R = never>(
             (problem.offline
               ? note(h, "status", "Available when connected to pico")
               : note(h, "alert", `The ${noun} could not be read: ${problem.message}`)),
-          kept !== null && view(h, { file, data: kept.data, hash: kept.hash }),
+          kept !== null &&
+            view(h, { file, data: kept.data, hash: kept.hash, viewer: h.props.viewer }),
           Content.render(h, {
             key: file.path,
             props: { file, reading: "bytes", over: true },

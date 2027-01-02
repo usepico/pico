@@ -1,5 +1,5 @@
 import type { OpenRequest } from "@usepico/ui-page/front-end";
-import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import { followed, identityOf, type Tab } from "@usepico/ui-page/tab";
 
 export interface Page {
   readonly id: string;
@@ -39,3 +39,16 @@ export const restored = (tabs: ReadonlyArray<Tab>, newId: () => string): Stack =
     (stack, tab) => opened(stack, { ...tab, where: "tab", caller: null }, newId()),
     start,
   );
+
+// The stack after a draft moved to another id, and the pages whose tab changed with it; none when no page follows it.
+export const movedDraft = (stack: Stack, from: string, to: string) => {
+  const pages = stack.map((page) => ({ page, tab: followed(page.tab, from, to) }));
+  const [first, ...rest] = pages.map(({ page, tab }) =>
+    tab === undefined ? page : { id: page.id, tab },
+  );
+  if (first === undefined || pages.every(({ tab }) => tab === undefined)) return undefined;
+  return {
+    stack: [first, ...rest] satisfies Stack,
+    moved: pages.flatMap(({ page, tab }) => (tab === undefined ? [] : [{ id: page.id, tab }])),
+  };
+};

@@ -26,7 +26,7 @@ export type Target = keyof typeof targets;
 export const isTarget = (name: string): name is Target => Object.hasOwn(targets, name);
 
 // Git for Windows puts its own tar first on PATH, and only the system one restores symlinks.
-const tarProgram = () =>
+export const tarProgram = () =>
   process.platform === "win32"
     ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
     : "tar";

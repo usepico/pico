@@ -230,7 +230,11 @@ describe("a change of a draft", () => {
         // What the page hands the worker as it goes: the newest state, once.
         yield* stored;
         expect(leave().map((statement) => statement.compile()[1])).toStrictEqual([
-          ["a/", s1, '{"start":null,"text":"a sentence","images":[],"messages":[]}'],
+          [
+            "a/",
+            s1,
+            `{"session":"${s1}","start":null,"text":"a sentence","images":[],"messages":[]}`,
+          ],
         ]);
         yield* Deferred.succeed(busy, undefined);
         yield* stored;
@@ -440,7 +444,7 @@ describe("a device database that fails", () => {
   it.effect("stores the draft of a session while that of another cannot be stored", () =>
     Effect.gen(function* () {
       const { drafts, sql, stored, rows } = yield* openDrafts(yield* deviceFile);
-      yield* sql.unsafe(`CREATE TRIGGER stuck BEFORE INSERT ON device_drafts WHEN new.session = '${s1}'
+      yield* sql.unsafe(`CREATE TRIGGER stuck BEFORE INSERT ON device_drafts WHEN new.id = '${s1}'
         BEGIN SELECT RAISE(ABORT, 'the row is stuck'); END`);
       yield* drafts.update(s1, typed("hello"));
       yield* drafts.update(s2, typed("later"));
@@ -460,9 +464,12 @@ describe("a device database that fails", () => {
         yield* first.drafts.update(s1, typed("hello"));
         yield* first.drafts.update(s2, typed("later"));
         yield* first.stored;
-        for (const bad of ['{"start":null,"text":123,"images":[],"messages":[]}', "no JSON"]) {
+        for (const bad of [
+          `{"session":"${s1}","start":null,"text":123,"images":[],"messages":[]}`,
+          "no JSON",
+        ]) {
           yield* first.sql`DROP TRIGGER IF EXISTS device_drafts_updated`;
-          yield* first.sql`UPDATE device_drafts SET draft = ${bad} WHERE session = ${s1}`;
+          yield* first.sql`UPDATE device_drafts SET draft = ${bad} WHERE id = ${s1}`;
           const next = yield* openDrafts(file);
           expect((yield* allOf(next))?.map(({ session, text }) => [session, text])).toStrictEqual([
             [s2, "later"],

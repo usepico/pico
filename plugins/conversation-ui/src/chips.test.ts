@@ -5,7 +5,7 @@ import { sessionId, settled } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { writeMention } from "@usepico/mentions/api";
 import { sessionMention } from "@usepico/transcript/api";
-import type { Window } from "happy-dom";
+import type { Element, Window } from "happy-dom";
 import { daemonDouble, entry, reply, show } from "../test/conversation.ts";
 
 const dom = globalThis as unknown as Window;
@@ -78,6 +78,131 @@ it.effect(
       inner?.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
       expect(copied).toStrictEqual([["text/plain", `e ${harbor}, then\n\u{1F600} d`]]);
+    }),
+);
+
+const copyFrom = (target: Element | null | undefined) => {
+  const copied: Array<[string, string]> = [];
+  const event = new dom.Event("copy", { bubbles: true, cancelable: true });
+  Object.assign(event, {
+    clipboardData: { setData: (type: string, data: string) => copied.push([type, data]) },
+  });
+  target?.dispatchEvent(event);
+  return { copied, prevented: event.defaultPrevented };
+};
+
+const stored = `Look ${writeMention({ label: "[id].tsx", type: "acme/words/word", id: "[id].tsx" })} and ${writeMention({ label: "100%.md", type: "acme/words/word", id: "100.md" })} please`;
+
+const sentThenReplied = (last: boolean) =>
+  Effect.gen(function* () {
+    const double = yield* daemonDouble;
+    yield* double.commit([
+      entry(s1, "input", { from: "pico/server", text: "above" }, "01KDVDNAZ9GMVY4WD7SY5WV010"),
+      entry(s1, "input", { from: "pico/server", text: stored }, "01KDVDNAZ9GMVY4WD7SY5WV011"),
+      ...(last ? [] : [reply(1, [{ type: "text", text: "the reply" }])]),
+    ]);
+    const { element } = yield* show(double, s1);
+    const bubbles = () => [...element.querySelectorAll('[aria-label="User"] p')];
+    yield* settled(() => bubbles().at(-1)?.querySelectorAll("[data-mention]").length === 2);
+    const bubble = bubbles().at(-1);
+    const words = [...element.querySelectorAll("p, div, span")].filter(
+      (one) => one.children.length === 0 && one.textContent === "the reply",
+    )[0];
+    if (bubble == null) throw new Error("no bubble");
+    return { bubble, above: bubbles()[0], word: words?.firstChild };
+  });
+
+const blockAfter = (node: Element) => {
+  let at: Element = node;
+  while (at.nextElementSibling === null && at.parentElement !== null) at = at.parentElement;
+  return at.nextElementSibling;
+};
+
+it.effect(
+  "gives the marker of each chip when the message is selected as a triple-click does, to the start of the next block, with a reply after it",
+  () =>
+    Effect.gen(function* () {
+      const { bubble } = yield* sentThenReplied(false);
+      const first = bubble.firstElementChild?.firstChild;
+      const next = blockAfter(bubble);
+      if (first == null || next == null) throw new Error("no block after the message");
+      dom.getSelection().setBaseAndExtent(first, 0, next, 0);
+      expect(copyFrom(bubble.firstElementChild)).toStrictEqual({
+        copied: [["text/plain", stored]],
+        prevented: true,
+      });
+    }),
+);
+
+it.effect(
+  "gives the marker of each chip when the message is selected as a triple-click does, to the start of the next block, as the last message",
+  () =>
+    Effect.gen(function* () {
+      const { bubble } = yield* sentThenReplied(true);
+      const first = bubble.firstElementChild?.firstChild;
+      const next = blockAfter(bubble);
+      if (first == null || next == null) throw new Error("no block after the message");
+      dom.getSelection().setBaseAndExtent(first, 0, next, 0);
+      expect(copyFrom(bubble.firstElementChild)).toStrictEqual({
+        copied: [["text/plain", stored]],
+        prevented: true,
+      });
+    }),
+);
+
+it.effect("gives the marker of each chip when the whole paragraph is selected from its edges", () =>
+  Effect.gen(function* () {
+    const { bubble } = yield* sentThenReplied(false);
+    dom.getSelection().setBaseAndExtent(bubble, 0, bubble, bubble.childNodes.length);
+    expect(copyFrom(bubble)).toStrictEqual({ copied: [["text/plain", stored]], prevented: true });
+  }),
+);
+
+it.effect("leaves the blank space around the message out of its copy", () =>
+  Effect.gen(function* () {
+    const { bubble } = yield* sentThenReplied(false);
+    const [before, after] = [
+      dom.document.createTextNode(" \n"),
+      dom.document.createTextNode("\n "),
+    ];
+    bubble.before(before);
+    bubble.after(after);
+    dom.getSelection().setBaseAndExtent(before, 0, after, 2);
+    expect(copyFrom(bubble.firstElementChild)).toStrictEqual({
+      copied: [["text/plain", stored]],
+      prevented: true,
+    });
+  }),
+);
+
+it.effect("copies a selection that holds an image beside the message as the browser does", () =>
+  Effect.gen(function* () {
+    const { bubble } = yield* sentThenReplied(false);
+    const first = bubble.firstElementChild?.firstChild;
+    const picture = dom.document.createElement("img");
+    bubble.after(picture);
+    const parent = picture.parentNode;
+    if (first == null || parent == null) throw new Error("no text");
+    const at = [...parent.childNodes].indexOf(picture);
+    dom.getSelection().setBaseAndExtent(first, 0, parent, at + 1);
+    expect(copyFrom(bubble.firstElementChild).prevented).toBe(false);
+    picture.remove();
+    dom.getSelection().setBaseAndExtent(first, 0, bubble, bubble.childNodes.length);
+    expect(copyFrom(bubble.firstElementChild).prevented).toBe(true);
+  }),
+);
+
+it.effect(
+  "copies a selection that goes on into the reply, or starts in text above, as the browser does",
+  () =>
+    Effect.gen(function* () {
+      const { bubble, above, word } = yield* sentThenReplied(false);
+      const first = bubble.firstElementChild?.firstChild;
+      if (first == null || word == null || above?.firstChild == null) throw new Error("no text");
+      dom.getSelection().setBaseAndExtent(first, 0, word, 3);
+      expect(copyFrom(bubble.firstElementChild).prevented).toBe(false);
+      dom.getSelection().setBaseAndExtent(above.firstChild, 1, bubble, bubble.childNodes.length);
+      expect(copyFrom(bubble.firstElementChild).prevented).toBe(false);
     }),
 );
 

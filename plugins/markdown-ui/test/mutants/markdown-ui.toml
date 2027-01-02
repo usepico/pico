@@ -684,3 +684,17 @@ file = 'plugins/markdown-ui/src/web.ts'
 find = '!target.startsWith("#") &&'
 replace = 'true &&'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: the parse action answers no blocks'
+file = 'plugins/markdown-ui/src/index.ts'
+find = 'Effect.succeed(parse(text))'
+replace = 'Effect.succeed([])'
+catcher = { test = 'plugins/markdown-ui/src/parse-action.test.ts', title = 'parses a text into its top level blocks, a fence with its lang and text' }
+
+[[mutant]]
+id = 'markdown-ui: the parse action answers blocks of no shape'
+file = 'plugins/markdown-ui/src/plugin-api.ts'
+find = 'output: Schema.Array(Block),'
+replace = 'output: Schema.Array(Schema.Never),'
+catcher = { test = 'plugins/markdown-ui/src/parse-action.test.ts', title = 'parses a text into its top level blocks, a fence with its lang and text' }

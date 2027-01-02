@@ -46,6 +46,64 @@ describe("the phone's stack of pages", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect("listens for the sessions that the app opens before it says where the page is", () =>
+    Effect.gen(function* () {
+      const phone = yield* show;
+      yield* settled(() => phone.said.includes("atRoot"));
+      expect(phone.said.slice(0, 2)).toStrictEqual(["listens", "atRoot"]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  const session = "01KDVDNA006WS0A7AS7VS1T4T1";
+
+  it.effect("opens a session at once, and goes back when pico then says it does not have it", () =>
+    Effect.gen(function* () {
+      const answer = yield* Deferred.make<boolean>();
+      state.hasSession = () => Deferred.await(answer);
+      const phone = yield* show;
+      yield* phone.openSession(session);
+      yield* settled(() => phone.shown().length === 2);
+      phone.endSlides();
+      expect(phone.shown().length).toBe(2);
+      yield* Deferred.succeed(answer, false);
+      yield* settled(() => {
+        phone.endSlides();
+        return phone.shown().length === 1;
+      });
+      expect(phone.shown().length).toBe(1);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("keeps a session that pico has", () =>
+    Effect.gen(function* () {
+      state.hasSession = () => Effect.succeed(true);
+      const phone = yield* show;
+      yield* phone.openSession(session);
+      yield* settled(() => phone.shown().length === 2);
+      phone.endSlides();
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
+      expect(phone.shown().length).toBe(2);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("does not go back for a missing session when another page is on top by then", () =>
+    Effect.gen(function* () {
+      const answer = yield* Deferred.make<boolean>();
+      state.hasSession = () => Deferred.await(answer);
+      const phone = yield* show;
+      yield* phone.openSession(session);
+      yield* settled(() => phone.shown().length === 2);
+      phone.endSlides();
+      yield* phone.open(list);
+      expect(phone.shown().length).toBe(3);
+      yield* Deferred.succeed(answer, false);
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
+      phone.endSlides();
+      expect(phone.shown().length).toBe(3);
+      expect(phone.title()).toBe("list");
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect(
     "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element",
     () =>

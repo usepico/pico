@@ -2,6 +2,7 @@
 // while the host has no page of its own: it fetches the page of the pico and keeps it, and the page pico built shows
 // everything else. app/index.html and app/page.js are the app's own page, which has the hosts and pairs.
 import { join } from "node:path";
+import { markStyles } from "@usepico/host-mark";
 import { BAR_HEIGHT, barBottom } from "../src/bar-geometry.ts";
 import { contentSecurityPolicy, styles, viewport } from "../src/shell.ts";
 
@@ -83,6 +84,22 @@ const hosts = `
   .pico-hbar.pico-away { visibility: hidden; transform: translateY(calc(100% + 40px)); transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s 0.28s; }
   .pico-hcurrent { flex: 1; min-width: 0; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 10px; border: 0; border-radius: 30px; background: none; color: var(--foreground); font-size: 16px; font-weight: 600; text-align: left; }
   .pico-hcurrent:active { background: var(--accent); }
+  .pico-hwho { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+  .pico-hsay { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 400; color: var(--muted-foreground); }
+  .pico-hot { color: var(--primary); font-weight: 600; }
+  .pico-hicon, .pico-hmore { position: relative; }
+  .pico-badge { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: var(--primary); color: var(--primary-foreground); font-size: 11px; font-weight: 650; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--popover); pointer-events: none; }
+  .pico-hbar.pico-away .host-mark { animation: none; }
+  .pico-sheet-lists { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .pico-sheet-heading { margin: 0; padding: 10px 11px 4px; font-size: 13.5px; font-weight: 550; color: var(--muted-foreground); }
+  .pico-sheet-needs { margin: 0; padding: 0; list-style: none; }
+  .pico-row.pico-need { align-items: flex-start; padding-block: 9px; }
+  .pico-who { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+  .pico-need .pico-about { font-weight: 550; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; unicode-bidi: isolate; }
+  .pico-one { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .pico-one .pico-hsay { flex: none; max-width: 55%; font-size: 14px; }
+  .pico-hline { display: flex; }
+  .pico-hwait { flex: none; white-space: nowrap; }
   .pico-hname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pico-hcurrent .pico-hname { animation: pico-fade 0.3s; }
   @keyframes pico-fade { from { opacity: 0; } }
@@ -98,6 +115,8 @@ const hosts = `
   .pico-sheet:focus { outline: none; }
   .pico-grab { flex: none; touch-action: none; padding-top: 8px; }
   .pico-handle { display: block; width: 36px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: color-mix(in oklab, var(--foreground) 20%, transparent); }
+  .pico-grab h2.pico-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pico-sheet-layer:not(.pico-open) .host-mark { animation: none; }
   .pico-grab h2 { margin: 0; padding: 6px 11px 4px; font-size: 13.5px; font-weight: 550; color: var(--muted-foreground); }
   .pico-sheet-hosts { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
   .pico-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 14px 0 11px; border: 0; border-radius: 14px; background: none; color: var(--foreground); font-size: 16.5px; text-align: left; }
@@ -106,6 +125,7 @@ const hosts = `
   .pico-sheet-foot { flex: none; display: flex; gap: 8px; padding: 8px 4px 0; }
   .pico-sheet-foot .pico-button { flex: 1; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .pico-foot-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--muted-foreground); }
+  ${markStyles}
   @media (prefers-reduced-motion: reduce) { .pico-hcurrent .pico-hname { animation: none; } .pico-sheet, .pico-hbar, .pico-hbar.pico-away, .pico-backdrop, .pico-sheet-layer, .pico-sheet-layer.pico-open { transition: none; } }
 `;
 

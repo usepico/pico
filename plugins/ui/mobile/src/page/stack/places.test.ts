@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
+import { SessionId } from "@usepico/transcript/api";
 import {
   deviceStore,
   item,
@@ -118,5 +119,29 @@ describe("the places of the phone's pages", () => {
       yield* second.open(item("a"));
       expect(found(second)).toStrictEqual([null]);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "stay with the page of a draft that moved, which keeps its id, and are not given to the next page",
+    () =>
+      Effect.gen(function* () {
+        const [old, fresh] = ["01KDVDNA006WS0A7AS7VS1T4T1", "01KDVDNA006WS0A7AS7VS1T4T2"];
+        const device = yield* file;
+        const first = yield* showOver(device);
+        yield* first.open(item(old));
+        scrollTo(first, { top: 900 });
+        yield* first.drafts.update(SessionId.make(old), (draft) => ({ ...draft, text: "hello" }));
+        yield* first.drafts.move(SessionId.make(old), SessionId.make(fresh));
+        yield* stored((json) => json.includes(fresh) && !json.includes(old));
+        yield* first.open(item("b"));
+        expect(idsOf(first)).toStrictEqual(["home", "page-1", "page-2"]);
+        expect(found(first)).toStrictEqual([null]);
+        yield* first.close;
+
+        const second = yield* showOver(device);
+        yield* second.open(item("c"));
+        expect(idsOf(second)).toStrictEqual(["home", "page-1", "page-2", "page-3"]);
+        expect(found(second)).toStrictEqual([null]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

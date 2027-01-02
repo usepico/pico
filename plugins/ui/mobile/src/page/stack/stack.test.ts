@@ -1,6 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
-import { back, makeIds, opened, restored, type Stack, start } from "@usepico/ui-mobile/stack";
+import {
+  back,
+  makeIds,
+  movedDraft,
+  opened,
+  restored,
+  type Stack,
+  start,
+} from "@usepico/ui-mobile/stack";
 
 const chat = (session: string) => ({
   feature: "pico/conversation-ui/conversation",
@@ -95,5 +103,32 @@ describe("the ids of pages", () => {
     expect([ids.next(), ids.next()]).toStrictEqual(["page-13", "page-14"]);
     ids.after([]);
     expect(ids.next()).toBe("page-1");
+  });
+});
+
+describe("the stack after a draft moved to another id", () => {
+  const draft = (note: string, id = "D1") => ({
+    feature: "pico/conversation-ui/conversation",
+    props: { draft: id, note },
+  });
+  const withDrafts = opened(
+    opened(opened(start, asked(draft("first")), "a"), asked(chat("S2")), "b"),
+    asked(draft("second")),
+    "c",
+  );
+
+  it("names the pages that follow the draft and keeps the others as they were, each page with its id", () => {
+    const next = movedDraft(withDrafts, "D1", "D2");
+    expect(next?.moved).toStrictEqual([
+      { id: "a", tab: draft("first", "D2") },
+      { id: "c", tab: draft("second", "D2") },
+    ]);
+    expect(next?.stack.map(({ id }) => id)).toStrictEqual(["home", "a", "b", "c"]);
+    expect(next?.stack[2]?.tab).toStrictEqual(chat("S2"));
+  });
+
+  it("is nothing when no page follows the draft", () => {
+    expect(movedDraft(withDrafts, "D9", "D2")).toBeUndefined();
+    expect(movedDraft(start, "D1", "D2")).toBeUndefined();
   });
 });

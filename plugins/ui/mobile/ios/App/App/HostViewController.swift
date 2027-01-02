@@ -18,12 +18,18 @@ final class HostViewController: CAPBridgeViewController {
     // retirement clear it, and so does the name that was told.
     private(set) var root = PageRoot.loading
     private var told: String?
+    // Whether the page of this web view asked to hear openSession. The page says so after its stack is there and before it
+    // says where it is, so that a page that did not ask by then is one from before.
+    private(set) var listensOpen = false
     // Until when the host's icon and name stand over the page while the page has said nothing.
     private var quietUntil = Date.distantPast
     // When the page first said something after it loaded, since its first list is not drawn yet when it says it.
     private var spokeAt: Date?
     private var capture: CaptureDenial?
     private var closed = false
+    // Set while the host's next web view waits for this one to write what it keeps: the request to open a session belongs to
+    // the next one then.
+    var retiring = false
 
     // How long the app waits for a page to write what it keeps. The page gives up after three seconds.
     private static let limit = 5.0
@@ -112,8 +118,17 @@ final class HostViewController: CAPBridgeViewController {
         return opens
     }
 
+    // Whether a request to open a session is no longer this view's to keep or drop: the view is closed or gives way to another.
+    private var givesWay: Bool { closed || retiring }
+
+    // Whether the page in view is one pico built, which asks to hear openSession when it can take one. The app's own page,
+    // which gets the host's page, does not, and the page it gets may.
+    var fromPico: Bool { pages.showing != nil }
+
     // The web view loads another page, or the same one again.
     func pageChanged() {
+        if root != .loading, fromPico, !givesWay { screen?.dropOpen(for: hostId) }
+        listensOpen = false
         asks.pageChanged().forEach { $0() }
         root.changed()
         awaitPage()
@@ -140,12 +155,14 @@ final class HostViewController: CAPBridgeViewController {
     }
 
     func said(root now: Bool) {
+        if !listensOpen, fromPico, !givesWay { screen?.dropOpen(for: hostId) }
         spoke()
         root.said(root: now)
         screen?.refresh()
     }
 
     func started() {
+        if !listensOpen, !givesWay { screen?.dropOpen(for: hostId) }
         spoke()
         root.started()
         screen?.refresh()
@@ -157,12 +174,32 @@ final class HostViewController: CAPBridgeViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.draw + 0.05) { [weak screen] in screen?.refresh() }
     }
 
+    func listensForOpen() {
+        listensOpen = true
+    }
+
+    // Tells a listening page that a request to open a session waits. The page takes it with takeSession, and the app
+    // cannot take back what it sent, so the event carries no session.
+    func announceOpen() {
+        shell?.notifyListeners("openSession", data: [:])
+    }
+
+    // The session that the page is to open, once, and nothing when the request is moot.
+    func takeSession() -> String? {
+        guard !givesWay else { return nil }
+        return screen?.takeOpen(for: hostId)
+    }
+
     // Tells the page what the user calls this host, and its id, when that is not what it was told last. force is for a page
     // that has just asked to hear it. Never another host's: the name comes from this host's entry of the list.
     func tellName(force: Bool = false) {
-        guard !closed, let name = screen?.name(of: hostId), force || name != told else { return }
-        told = name
-        shell?.notifyListeners("host", data: ["name": name, "hostId": hostId])
+        guard !closed, let screen, let name = screen.name(of: hostId) else { return }
+        // The one number that a host's page hears of the others: how many sessions wait on them.
+        let others = screen.othersNeedYou(hostId)
+        let said = "\(name)\u{0}\(others)"
+        guard force || said != told else { return }
+        told = said
+        shell?.notifyListeners("host", data: ["name": name, "hostId": hostId, "othersNeedYou": others])
     }
 
     // Takes the web view apart, so that nothing of it stays: not its page, its timers or its process.

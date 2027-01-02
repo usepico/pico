@@ -1,14 +1,23 @@
 # @usepico/mermaid
 
-Tells the model in a root session which mermaid diagram types it can draw in a reply, so that its `mermaid` fences show as pictures.
+Tells the model in a root session which mermaid diagram types it can draw, and has a model fix a diagram that cannot draw before the reply is stored.
 
-The model reads one short part of its system prompt. A `mermaid` fence in its reply is then drawn by [mermaid-ui](../mermaid-ui/README.md), as in its picture:
+A fence with `A[send (retry)] --> B[Done]`, which [mermaid-ui](../mermaid-ui/README.md) cannot draw, is stored as `A["send (retry)"] --> B[Done]` and drawn:
 
 ![A reply with a flowchart of four steps](../mermaid-ui/docs/diagram.png)
 
 ## How it behaves
 
-- Every request of a root session holds the same text, so the provider's prompt cache stays valid.
-- A child session, started by another session through [sessions](../sessions/README.md), gets no text, since its reply is a report for its parent. While pico/sessions is off, every session counts as a root.
-- The text lists the types, shows one flowchart relation and tells the model to write `#` as `#35;` in a `sequenceDiagram`. It does not say when to draw. A user who asks for another type by name gets it.
-- It is off while mermaid-ui is off, since nothing would draw the fences.
+- The model reads a short system text with the types, one flowchart relation and `#35;` for `#` in a `sequenceDiagram`.
+- Each `mermaid` fence mermaid-ui would draw, also in a list item or quote, is tried with pele once the reply is complete. A fence that draws costs no call.
+- A fence that fails goes to a model with pele's error, at most 3 calls, 20 seconds in all. An answer equal to the text it was given ends the asking. Every byte outside the changed lines stays.
+- A fence not fixed by then keeps its text, with one warning that names the error kind, not the diagram.
+- The setting `pico/mermaid/model` names the model. None asks the session's own model.
+- A child session, started through [sessions](../sessions/README.md), gets neither the text nor a repair. While pico/sessions is off, every session is a root.
+
+## Watch out
+
+- It is off while pico/completion, pico/models, pico/settings or mermaid-ui is off, and then the system text is off too.
+- A model may leave unchanged a diagram it cannot fix without inventing a value, and it is kept. A small model may still invent one.
+- A `#` in a `sequenceDiagram` drops text without an error, so no repair sees it.
+- Interrupting the session stores the reply as written and cancels the repair.

@@ -25,6 +25,12 @@ export class SwitchHost extends Command.Service<SwitchHost>()("pico/ui-mobile/Sw
   args: { hostId: Schema.String },
 }) {}
 
+// Switches to a host and opens the session of it that waits for an answer. The app opens it on the host's page when that page is
+// ready, and only for a page that asked to hear it; a page from before shows the host.
+export class OpenSession extends Command.Service<OpenSession>()("pico/ui-mobile/OpenSession", {
+  args: { hostId: Schema.String, session: Schema.String },
+}) {}
+
 // Opens or closes the sheet of hosts, which takes every touch of the screen while it is open.
 export class SetSheet extends Command.Service<SetSheet>()("pico/ui-mobile/SetSheet", {
   args: { open: Schema.Boolean },

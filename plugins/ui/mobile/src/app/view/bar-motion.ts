@@ -13,6 +13,8 @@ const shifted = (icon: Element) => {
 // Glides each host's icon in the bar from where it is seen to where a render put it. A render that moves no icon leaves the
 // glides running, and an icon that moves again starts from where it is seen. Not with Reduce Motion.
 export const glideIcons = (root: HTMLElement) => {
+  // The glide of each icon, apart from the other animations of it: a running host's icon breathes while it moves.
+  const glides = new WeakMap<Element, Animation>();
   let places = new Map<string, { x: number; y: number }>();
   new MutationObserver(() => {
     const bar = root.querySelector(".pico-hbar");
@@ -36,11 +38,18 @@ export const glideIcons = (root: HTMLElement) => {
       moves.push({ icon, from: { x: was.x + offset.x, y: was.y + offset.y }, to: at });
     }
     for (const { icon, from, to } of moves) {
-      for (const running of icon.getAnimations()) running.cancel();
+      glides.get(icon)?.cancel();
+      glides.delete(icon);
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) continue;
-      icon.animate(
-        [{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` }, { transform: "none" }],
-        { duration: DURATION, easing: EASING },
+      glides.set(
+        icon,
+        icon.animate(
+          [
+            { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` },
+            { transform: "none" },
+          ],
+          { duration: DURATION, easing: EASING },
+        ),
       );
     }
     places = now;

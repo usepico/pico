@@ -1,5 +1,5 @@
 import type { OpenRequest } from "@usepico/ui-page/front-end";
-import { identityOf } from "@usepico/ui-page/tab";
+import { followed, identityOf } from "@usepico/ui-page/tab";
 import { idPattern, type Page } from "../service/stack-store.ts";
 
 export type { Page };
@@ -50,5 +50,18 @@ export const makeIds = () => {
     after: (pages: ReadonlyArray<Page>) => {
       made = Math.max(0, ...pages.map(({ id }) => Number(idPattern.exec(id)?.[1] ?? 0)));
     },
+  };
+};
+
+// The stack after a draft moved to another id, and the pages whose tab changed with it; none when no page follows it.
+export const movedDraft = (stack: Stack, from: string, to: string) => {
+  const pages = stack.map((page) => ({ page, tab: followed(page.tab, from, to) }));
+  const [first, ...rest] = pages.map(({ page, tab }) =>
+    tab === undefined ? page : { id: page.id, tab },
+  );
+  if (first === undefined || pages.every(({ tab }) => tab === undefined)) return undefined;
+  return {
+    stack: [first, ...rest] satisfies Stack,
+    moved: pages.flatMap(({ page, tab }) => (tab === undefined ? [] : [{ id: page.id, tab }])),
   };
 };

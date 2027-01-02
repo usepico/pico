@@ -21,7 +21,15 @@ export interface Shell {
   // the app's own page, which tells the app that it did.
   readonly leaving: Stream.Stream<void>;
   // This host as the user named it on this phone, when the page starts listening and after each rename. Never another host.
-  readonly host: Stream.Stream<{ readonly name: string; readonly hostId: string }>;
+  // othersNeedYou is how many sessions wait on the user's other hosts, a number and nothing more; an app from before sends none.
+  readonly host: Stream.Stream<{
+    readonly name: string;
+    readonly hostId: string;
+    readonly othersNeedYou?: number;
+  }>;
+  // Each session of this host that the user asked to open from the app's bar. Listening says that this page can open one, and
+  // comes after its stack is there and before it says where it is.
+  readonly openSession: Stream.Stream<string>;
   readonly pages: Pages;
 }
 

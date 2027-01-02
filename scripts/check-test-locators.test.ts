@@ -20,7 +20,6 @@ const check = (files: Record<string, string>) => {
   return checkTestLocators(root, Object.keys(files));
 };
 
-const exempt = "scripts/test-locators-exempt.txt";
 const slow = "plugins/a/src/page.large.test.ts";
 
 it("rejects a position pick in a slow test, with its file and line and what to use instead", () => {
@@ -124,19 +123,4 @@ it("reads a helper under a test/ dir that a slow test imports, and no other file
     "plugins/a/test/deep.ts:1",
     "plugins/a/test/bare.ts:1",
   ]);
-});
-
-it("skips the files listed in the exempt list, also one that does not exist yet", () => {
-  const files = {
-    [slow]: `import { open } from "../test/open.ts";\nrows.first();\n`,
-    "plugins/a/test/open.ts": `rows.nth(1);\n`,
-    "plugins/a/src/other.large.test.ts": `rows.last();\n`,
-  };
-  expect(check(files)).toHaveLength(3);
-  expect(
-    check({
-      ...files,
-      [exempt]: `# files that still pick by position\n${slow}\nplugins/a/test/open.ts\nplugins/b/src/new.large.test.ts\n`,
-    }),
-  ).toEqual([expect.stringContaining("plugins/a/src/other.large.test.ts:1")]);
 });

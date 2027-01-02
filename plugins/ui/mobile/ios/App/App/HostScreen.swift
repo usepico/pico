@@ -39,6 +39,19 @@ public final class HostScreen: UIViewController {
     var appPageOpen: Bool { cover == .screen || cover == .form }
     var sheetOpen: Bool { cover == .sheet }
     private var keyboard = false
+    // Whether the app has gone to the background. Pulling down Control Centre or an alert does not count: the count connections
+    // of the app's own page stay open then.
+    private var inBackground = false
+    // How many sessions wait on each host that is connected, as the app's own page counts them.
+    private var waiting: [String: Int] = [:]
+    // A tap on a badge, or on a row of "Needs you", that waits for the host's page: at most one, for a page that asked to hear it.
+    private struct OpenRequest {
+        let id = UUID()
+        let hostId: String
+        let session: String
+    }
+    private var openRequest: OpenRequest?
+    private static let openPatience = 20.0
     // Whether the app's own page was a screen at the last refresh, which it is told when it becomes one.
     private var screenWas = false
     private var laidOut = CGSize.zero
@@ -67,6 +80,8 @@ public final class HostScreen: UIViewController {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(resigned), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(became), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(cameToFront), name: UIApplication.willEnterForegroundNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardShown), name: UIResponder.keyboardWillShowNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardGone), name: UIResponder.keyboardWillHideNotification, object: nil)
         view.backgroundColor = .systemBackground
@@ -165,6 +180,7 @@ public final class HostScreen: UIViewController {
     // Shows what the list and the app's own page say, and tells every host whether it is in front.
     func refresh() {
         dispatchPrecondition(condition: .onQueue(.main))
+        if let request = openRequest, appPageOpen || target != request.hostId { openRequest = nil }
         if target == nil, cover == .sheet { cover = .bar }
         if let drag, cover != .bar || drag.ids.map(Optional.some) != hostIds || drag.ids[drag.landing ?? drag.index] != target {
             clearDrag()
@@ -452,6 +468,7 @@ public final class HostScreen: UIViewController {
     // web view before this one is gone, since two pages on one data store lock each other out of its database.
     private func retire(_ id: String) {
         guard let host = views[id], retiring.insert(id).inserted else { return }
+        host.retiring = true
         recent.removeAll { $0 == id }
         host.whenWritten { [weak self, host] in
             host.close()
@@ -492,6 +509,88 @@ public final class HostScreen: UIViewController {
         refresh()
     }
 
+    // MARK: Counts
+
+    var isInFront: Bool { !inBackground }
+
+    // The sessions that wait on the other hosts that are connected, which is all that a host's page is told of them.
+    func othersNeedYou(_ hostId: String) -> Int {
+        waiting.filter { $0.key != hostId }.values.reduce(0, +)
+    }
+
+    func setWaiting(_ counts: [String: Int]) {
+        guard counts != waiting else { return }
+        waiting = counts
+        for host in views.values { host.tellName() }
+    }
+
+    // What the app's own page needs to dial each host for counts. Only its web view has this.
+    func pairings() -> [[String: String]] {
+        guard !isHome, let list = store.list else { return [] }
+        return list.hosts.map { ["hostId": $0.hostId, "pairing": $0.pairing] }
+    }
+
+    // Saves that pico no longer accepts the pairing with this token. A pairing made since stays.
+    func unpair(_ id: String, token: String) throws {
+        dispatchPrecondition(condition: .onQueue(.main))
+        try store.change { $0.unpair(id, token: token) }
+        refresh()
+    }
+
+    // Switches to the host and keeps the request to open this session on its page. The page takes it with Shell.takeSession:
+    // a page that listens is told that there is one, and one that is on its way asks when it starts to listen. A request
+    // that the page has not taken is gone when another host or the Hosts screen shows, and after twenty seconds. A page that is
+    // there and does not listen (one from before) only shows its host. A switch that the keychain refuses opens nothing.
+    func openSession(_ hostId: String, _ session: String) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        openRequest = nil
+        guard store.list?.hosts.contains(where: { $0.hostId == hostId }) == true, !session.isEmpty, session.count <= 200 else { return }
+        do { try store.change { try $0.show(hostId) } } catch {
+            tell("Could not open \(name(of: hostId) ?? "the host")", error.localizedDescription)
+            return
+        }
+        endSwipe()
+        cover = .bar
+        let page = liveView(hostId)
+        // A page that pico built, does not listen and has spoken is from before. The app's own page that is getting the
+        // host's page does not count: the page it gets may listen.
+        if let page, !page.listensOpen, page.root != .loading, page.fromPico {
+            refresh()
+            return
+        }
+        let request = OpenRequest(hostId: hostId, session: session)
+        openRequest = request
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.openPatience) { [weak self] in
+            if self?.openRequest?.id == request.id { self?.openRequest = nil }
+        }
+        if page?.listensOpen == true { page?.announceOpen() }
+        refresh()
+    }
+
+    // A host's page takes the request to open a session, once. Nothing when the request is over: another host shows, the
+    // Hosts screen or the form is open, twenty seconds have passed, or it was taken.
+    func takeOpen(for hostId: String) -> String? {
+        guard let request = openRequest, request.hostId == hostId, target == hostId, !appPageOpen else { return nil }
+        openRequest = nil
+        return request.session
+    }
+
+    // The request that waits for this host's page is over: it started or spoke without asking to hear it, it was replaced by
+    // another page, or the host is gone.
+    func dropOpen(for hostId: String) {
+        if openRequest?.hostId == hostId { openRequest = nil }
+    }
+
+    @objc private func wentToBackground() {
+        inBackground = true
+        appPage?.listChanged()
+    }
+
+    @objc private func cameToFront() {
+        inBackground = false
+        appPage?.listChanged()
+    }
+
     // MARK: The list. Each change is written to the keychain first and throws when that fails, with nothing changed.
 
     // Adds the host that a pairing is for, and shows it. A host that is there already starts again on its new pairing.
@@ -527,6 +626,7 @@ public final class HostScreen: UIViewController {
     func remove(_ id: String) throws -> String {
         dispatchPrecondition(condition: .onQueue(.main))
         let removed = try store.change { try $0.remove(id) }
+        dropOpen(for: id)
         finishRemoval()
         hold(removed)
         retire(id)

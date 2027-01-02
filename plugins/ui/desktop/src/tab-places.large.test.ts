@@ -392,7 +392,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window, reload } = yield* setup;
-        yield* openFromMenu(window, 0, "me/places/panel");
+        yield* openFromMenu(window, "me/places/panel");
         const last = window.page.getByTestId("last");
         yield* settled(
           promise(() => last.innerText()),

@@ -36,7 +36,7 @@ const open = (at: string, withLine: boolean) =>
     const win = yield* launch(home.home, yield* tempDir);
     const page = win.page;
     yield* settled(panels(win), (shown) => shown.length === 1);
-    yield* openFromMenu(win, 0, "me/files-demo/demo");
+    yield* openFromMenu(win, "me/files-demo/demo");
     yield* promise(() => page.getByRole("button", { name: "Line 400", exact: true }).click());
     const region = page.locator('[role=region][aria-label="sample.csv"][tabindex="0"]');
     yield* promise(() => region.waitFor({ timeout: 30000 }));

@@ -60,7 +60,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window, frame, userData } = yield* htmlSetup("", {}, embedPlugin);
-        yield* openFromMenu(window, 0, "me/embed/panel");
+        yield* openFromMenu(window, "me/embed/panel");
         const tall = frame("tall");
         yield* promise(() => tall.locator("#tall").waitFor({ timeout: 20_000 }));
         const box = yield* promise(() =>

@@ -3687,7 +3687,7 @@ find = '''
 replace = '''
           places.set(content, place);'''
 catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "keep the content just kept when it is kept again with the same place" }
-
+[[mutant]]
 id = "page menu: a chosen entry leaves the menu open"
 file = 'plugins/ui/page/src/menu.ts'
 find = '''          row.press?.();

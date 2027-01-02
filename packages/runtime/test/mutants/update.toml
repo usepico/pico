@@ -289,46 +289,46 @@ id = "update: a finished download is fetched again"
 file = 'packages/runtime/src/update/download.ts'
 find = 'if (yield* fs.exists(finished)) {'
 replace = 'if (false) {'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > downloads the index and the changed files only, names the folder after the version last, leaves pico as it was, and a second download asks for the pointer only" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > downloads the index and the changed files only, names the folder after the version last, leaves pico as it was, and a second download asks for the pointer only" }
 
 [[mutant]]
 id = "update: a part finished before a failure is built again"
 file = 'packages/runtime/src/update/download.ts'
 find = 'if (yield* fs.exists(into)) {'
 replace = 'if (false) {'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > keeps a part that finished when a later one fails, and the next run fetches only what is left" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > keeps a part that finished when a later one fails, and the next run fetches only what is left" }
 
 [[mutant]]
 id = "update: a server that ignores the byte range is accepted"
 file = 'packages/runtime/src/update/source.ts'
 find = 'if (status !== 206)'
 replace = 'if (false)'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > refuses a changed byte, a server that ignores ranges, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > refuses a changed byte, a server that ignores ranges, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone" }
 
 [[mutant]]
 id = "update: another version's download stays"
 file = 'packages/runtime/src/update/download.ts'
 find = 'if (name === "old" || name === `${version}.partial`) continue;'
 replace = 'continue;'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when it begins, and what an earlier update moved aside once its version is the new one" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when it begins, and what an earlier update moved aside once its version is the new one" }
 
 [[mutant]]
 id = "update: a part that equals the installed one is fetched"
 file = 'packages/runtime/src/update/download.ts'
 find = 'if (differences(index, "bin", bin).length > 0) parts.push("bin");'
 replace = 'parts.push("bin");'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > downloads the index and the changed files only, names the folder after the version last, leaves pico as it was, and a second download asks for the pointer only" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > downloads the index and the changed files only, names the folder after the version last, leaves pico as it was, and a second download asks for the pointer only" }
 
 [[mutant]]
 id = "update: a change to Electron or the loader counts as window code"
 file = 'packages/runtime/src/update/window.ts'
 find = 'differing.every((path) =>'
 replace = 'differing.some((path) =>'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > an app that differs in the loader, with the window open, is refused" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > an app that differs in the loader, with the window open, is refused" }
 
 [[mutant]]
 id = "update: a second update of the home does not wait"
 file = 'packages/runtime/src/update/lock.ts'
 find = 'database.run("BEGIN EXCLUSIVE");'
 replace = 'database.run("BEGIN");'
-catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > two updates of one home at once end in one intact new version" }
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > two updates of one home at once end in one intact new version" }

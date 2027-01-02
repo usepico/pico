@@ -2364,6 +2364,27 @@ fn a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporti
 }
 
 #[test]
+fn a_launcher_that_cannot_update_its_record_when_the_daemon_exits_0_exits_1_not_0() {
+    let sandbox = Sandbox::new("record-unwritable-0");
+    sandbox.install("v1", &["ready await=quit exit=0"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "100"]);
+    wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    let state = sandbox.home.join("state");
+    let record = state.join("launcher.json");
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o444)).unwrap();
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o555)).unwrap();
+    fs::write(sandbox.version_dir("v1").join("quit"), "").unwrap();
+    let code = launcher.exit_code();
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o644)).unwrap();
+
+    assert_eq!(code, 1, "{}", launcher.stderr());
+}
+
+#[test]
 fn status_reports_the_code_a_launcher_quit_with_until_the_next_launcher_takes_the_lock() {
     let sandbox = Sandbox::new("record-78");
     sandbox.install("v1", &["exit=78", "ready"]);

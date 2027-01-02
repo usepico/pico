@@ -138,7 +138,7 @@ pub fn run(home: PathBuf, timing: Timing) -> u8 {
     let first = launcher.pick(&json);
     drop(json);
     let code = launcher.supervise(first, &events);
-    if launcher.quit.is_some() {
+    if launcher.quit == Some(exit::OK) {
         launcher.forget_failures();
     }
     launcher.clear_running();
@@ -595,6 +595,7 @@ impl Launcher {
         if signals::stop_requested() {
             self.stop(exit::OK);
         }
+        self.record(None);
         if let Some(code) = self.quit {
             return Break(code);
         }
@@ -619,7 +620,6 @@ impl Launcher {
                 until: Instant::now() + delay,
             })
         };
-        self.record(None);
         match next {
             Next::Quit(code) => Break(code),
             Next::Requested => {
@@ -630,7 +630,7 @@ impl Launcher {
             Next::Failed => {
                 let good = up_for.is_some_and(|up| up >= self.timing.stable_after);
                 if good {
-                    self.failures.clear();
+                    self.forget_failures();
                     return wait_then_spawn(self, ended.text());
                 }
                 let what = describe(ended, &life, up_for, self.timing.ready_timeout);
@@ -662,6 +662,9 @@ impl Launcher {
                     Some(self.failures.clone())
                 };
                 self.record(None);
+                if let Some(code) = self.quit {
+                    return Break(code);
+                }
                 let next = failures.as_deref().map(failure::next_start);
                 if trial && next == Some(Start::Exhausted) {
                     return self.roll_back_now();

@@ -404,9 +404,15 @@ id = 'an exited daemon stays in the record'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
                 self.record(None);
+                if let Some(code) = self.quit {
+                    return Break(code);
+                }
                 let next = failures.as_deref().map(failure::next_start);
 '''
 replace = '''
+                if let Some(code) = self.quit {
+                    return Break(code);
+                }
                 let next = failures.as_deref().map(failure::next_start);
 '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
@@ -484,7 +490,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_on_tri
 id = 'a good run of the current version does not clear its failed starts'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-                    self.failures.clear();
+                    self.forget_failures();
                     return wait_then_spawn(self, ended.text());'''
 replace = '''
                     return wait_then_spawn(self, ended.text());'''
@@ -636,7 +642,30 @@ id = 'the ended daemon stays in the record until launch.json can be locked'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
         self.record(None);
-        match next {'''
+        if let Some(code) = self.quit {
+            return Break(code);
+        }
+        let up_for = match life {'''
 replace = '''
-        match next {'''
+        if let Some(code) = self.quit {
+            return Break(code);
+        }
+        let up_for = match life {'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_exit_3_the_record_shows_no_daemon_even_while_launch_json_is_held' }
+
+[[mutant]]
+id = 'a launcher that cannot write its record looks at its stop only after the daemon exit is handled'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        self.record(None);
+        if let Some(code) = self.quit {
+            return Break(code);
+        }
+        let up_for'''
+replace = '''
+        if let Some(code) = self.quit {
+            return Break(code);
+        }
+        self.record(None);
+        let up_for'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_that_cannot_update_its_record_when_the_daemon_exits_0_exits_1_not_0' }

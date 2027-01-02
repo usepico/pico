@@ -93,7 +93,7 @@ find = '''
 if line_start && !line.is_empty() {'''
 replace = '''
 if !line.is_empty() {'''
-catcher = { test = 'failure.rs', harness = 'nextest', title = 'failure::tests::the_pieces_of_a_long_line_take_one_place_in_the_tail' }
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::the_pieces_of_a_long_line_take_one_place_in_the_tail' }
 
 [[mutant]]
 id = 'a failure list that is missing reads as empty'
@@ -102,4 +102,4 @@ find = '''
 None => Err("failures is missing".to_owned()),'''
 replace = '''
 None => Ok(Vec::new()),'''
-catcher = { test = 'failure.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }

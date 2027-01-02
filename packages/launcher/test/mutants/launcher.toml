@@ -56,9 +56,11 @@ file = 'packages/launcher/src/launcher.rs'
 find = '''
         if let Some(code) = self.quit {
             return Break(code);
-        }'''
-replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that_ignores_sigterm_is_killed_after_the_stop_grace' }
+        }
+        let up_for = match life {'''
+replace = '''
+        let up_for = match life {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_that_arrives_with_the_daemon_s_exit_wins' }
 
 [[mutant]]
 id = 'a daemon without a ready line is left running'
@@ -495,10 +497,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_sta
 [[mutant]]
 id = 'the problems of a refused start are not recorded'
 file = 'packages/launcher/src/launcher.rs'
-find = '''
-failure::take_refusal(&self.home)
-                        .map_or(Detail::Lines(lines), Detail::Problems)'''
-replace = 'Detail::Lines(lines)'
+find = '.map_or(Detail::Lines(lines), Detail::Problems)'
+replace = '.map_or(Detail::Lines(lines.clone()), |_| Detail::Lines(lines))'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
 
 [[mutant]]
@@ -542,7 +542,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follow
 id = 'a record keeps no stdout line of a start'
 file = 'packages/launcher/src/daemon.rs'
 find = '''
-                    reader.0.push(piece);
+                    reader.0.push(piece, line_start);
                     forwarder.write(io::stdout().lock(), piece);'''
 replace = '                    forwarder.write(io::stdout().lock(), piece);'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
@@ -551,7 +551,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_sta
 id = 'a record keeps no stderr line of a start'
 file = 'packages/launcher/src/daemon.rs'
 find = '''
-                    reader.0.push(piece);
+                    reader.0.push(piece, line_start);
                     forwarder.write(io::stderr().lock(), piece)'''
 replace = '                    forwarder.write(io::stderr().lock(), piece)'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }

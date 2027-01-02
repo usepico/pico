@@ -377,6 +377,9 @@ describe("usepico update --checkout", () => {
         );
         expect(updated.stderr).toContain("- Restricted start 3 ");
         expect(updated.stderr).toContain(`The record is ${home}/state/rolled-back.json.`);
+        expect(updated.stderr).toContain(
+          `The output of pico-launcher is in ${home}/logs/launcher.log.`,
+        );
         expect(
           updated.stderr.endsWith("usepico: v1 did not start, so pico-launcher runs dev instead\n"),
         ).toBe(true);

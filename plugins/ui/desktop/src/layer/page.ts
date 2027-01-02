@@ -154,7 +154,9 @@ let drawn = "";
 const render = (next: LayerState) => {
   const previous = state;
   state = next;
-  root.style.setProperty("--name-max", `${nameMax(next.windowWidth)}px`);
+  const widest = nameMax(next.windowWidth);
+  root.style.setProperty("--name-max", `${widest}px`);
+  button.classList.toggle("icon-only", widest === 0);
   for (const token of colorTokens) {
     const color = next.colors?.[token];
     if (color === undefined) root.style.removeProperty(`--${token}`);

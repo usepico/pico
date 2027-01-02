@@ -23,6 +23,7 @@ const styles = (font: string) => `
   .hosts-button[hidden] { display: none; }
   .hosts-button svg { flex: none; }
   .hosts-button > svg:last-child { color: var(--muted-foreground); }
+  .hosts-button.icon-only .name { display: none; }
   .name { display: flex; min-width: 0; max-width: var(--name-max, 230px); white-space: nowrap; }
   .computer { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .folder { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

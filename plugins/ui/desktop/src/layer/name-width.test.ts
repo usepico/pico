@@ -8,7 +8,8 @@ describe("the widest name of a host", () => {
     [820, 230],
     [650, 160],
     [480, 90],
-    [320, 90],
+    [479, 0],
+    [320, 0],
   ])("is in a window %i px wide %i px", (width, widest) => {
     expect(nameMax(width)).toBe(widest);
   });

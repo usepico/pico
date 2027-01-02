@@ -66,12 +66,10 @@ export const uiDesktop: PluginShots = {
       name: "window",
       act: async (page) => {
         await page.getByRole("button", { name: /^Chat/u }).click();
-        const tree = page.getByRole("navigation", { name: "Sessions" });
         const opener = (session: string) =>
-          tree
-            .getByTestId("workspaces-ui/session-row")
-            .filter({ has: page.locator(`[data-session="${session}"]`) })
-            .getByTestId("workspaces-ui/session-opener");
+          page
+            .getByRole("navigation", { name: "Sessions" })
+            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`);
         await opener(left).click();
         await opener(right).click({ modifiers: ["ControlOrMeta"] });
         // The dock draws a tab's content in an overlay outside its Panel, so a Panel is found by its tab's title.

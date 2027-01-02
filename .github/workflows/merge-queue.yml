@@ -10,8 +10,10 @@ permissions:
 # ahead of the PR, and the PR lands only when the required checks of pull-request.yml pass there. So the
 # jobs `checks`, `tests`, `slow-tests` and `mutants` are defined here too, under the same names. They
 # need their own file because a job with `if: github.event_name == ...` would be skipped on the other
-# event, and GitHub counts a skipped required job as passed. Give no job here an `if` but the `always()`
-# of a gate, which fails unless every job it needs succeeded.
+# event, and GitHub counts a skipped required job as passed. Give no job or step here an `if` but the
+# `always()` of a gate, which fails unless every job it needs succeeded. Give none `continue-on-error`
+# either, since it lets a failed job count as passed. Every checkout takes the commit
+# of the run, never another ref.
 #
 # The workflow has no concurrency group: a queue run must never cancel another. It opens no issue: a
 # failed run sends its PR back, and its author reads the run. The heavy jobs are 6, because two queue
@@ -66,7 +68,7 @@ jobs:
           webkit: true
       - uses: ./.github/actions/run-twice
         with:
-          commands: bun run test:large --shard=${{ matrix.shard }}/4 packages/runtime/src/guide.large packages/runtime/src/mentions.large packages/runtime/src/tool-names.large plugins/shell/src/stop.large plugins/shell/src/tail.large plugins/files-ui/src/list.large plugins/fetch/src/page.large
+          commands: bun run test:large --shard=${{ matrix.shard }}/4
 
   slow-tests:
     needs: slow-shards

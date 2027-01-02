@@ -44,6 +44,19 @@ runs:
         # Without -noreset, Xvfb resets when its last client disconnects and can refuse a client that connects then.
         Xvfb :99 -noreset -screen 0 1920x1080x24 &
         echo "DISPLAY=:99" >> "$GITHUB_ENV"
+    - if: inputs.webkit == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        # The image's first apt mirror sometimes serves 100 kB/s, and the 139 MB of WebKit packages then take 15 minutes.
+        # Download them under a time limit, and when it passes, again from the next mirror. The install below unpacks them from apt's cache.
+        # The limit covers the download only: a killed dpkg would leave the package database half written.
+        packages=$({ bun run --cwd packages/relay-service playwright install-deps --dry-run webkit || true; } | sed -n 's/^  \([^ ]*\)$/\1/p' | tr '\n' ' ')
+        download() {
+          sudo timeout --kill-after=5 "$1" sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends --download-only "$@"' sh $packages
+        }
+        if [ -n "$packages" ]; then
+          download 75 || { echo "the first mirror did not finish in time, trying the next"; sudo sed -i 1d /etc/apt/apt-mirrors.txt; download 150 || echo "the next mirror did not finish either"; }
+        fi
     - if: inputs.webkit == 'true'
       shell: bash
       run: bun run --cwd packages/relay-service playwright install --with-deps webkit

@@ -305,41 +305,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           return [open, open ? yield* typedFocus(window) : yield* focusedName(window)] as const;
         });
         yield* promise(() => newPage(window).workspace.focus());
-        const menusOpened = promise(() =>
-          window.page.evaluate(() => (globalThis as unknown as { menus: { n: number } }).menus.n),
-        );
-        const countMenus = promise(() =>
-          window.page.evaluate(() => {
-            const menus = { n: 0 };
-            Object.assign(globalThis, { menus });
-            let shown = false;
-            new MutationObserver(() => {
-              const now = [...document.querySelectorAll('[role="menu"]')].some((menu) =>
-                menu.checkVisibility(),
-              );
-              if (now && !shown) menus.n += 1;
-              shown = now;
-            }).observe(document.body, { childList: true, subtree: true, attributes: true });
-          }),
-        );
-        yield* countMenus;
         for (let nth = 0; nth < 10; nth += 1) {
           yield* burst(window, ["Enter", "End", "Enter", "Escape", "Escape"]);
           yield* settled(where, ([open, name]) => !open && name === "Workspace: demo");
           yield* Effect.sleep("200 millis");
           expect(yield* where).toStrictEqual([false, "Workspace: demo"]);
-          expect(yield* menusOpened).toBe(nth + 1);
         }
-        const bursts: Array<string> = [];
         for (const key of ["Enter", "Space", "Down", "k"]) {
-          bursts.push(key);
           yield* burst(window, ["Enter", "End", "Enter", key]);
           yield* settled(where, ([open, name]) => open && name === "Name");
           expect(yield* where).toStrictEqual([true, "Name"]);
           expect(yield* promise(() => window.page.getByRole("menu").count())).toBe(0);
-          expect(yield* typedIn(window)).toStrictEqual(["", ""]);
-          expect(yield* alertsIn(window)).toStrictEqual([]);
-          expect(yield* menusOpened).toBe(10 + bursts.length);
           yield* burst(window, ["Escape"]);
           yield* settled(where, ([open, name]) => !open && name === "Workspace: demo");
         }

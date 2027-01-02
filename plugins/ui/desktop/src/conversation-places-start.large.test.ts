@@ -15,6 +15,7 @@ import {
   setup,
   shownAt,
   still,
+  topOfSeq,
   wheelBy,
 } from "../test/conversation-places-window.ts";
 
@@ -95,11 +96,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* ctx.launch();
         yield* rowsDrawn(window);
         yield* wheelBy(window, 600);
-        const after = yield* still(window);
+        yield* still(window);
+        // The row the reader stood at moves up by the wheel's 600 px, wherever late layout has left scrollTop.
+        const after = yield* topOfSeq(window, left.seq, left.key);
+        expect(left.top - after).toBeGreaterThanOrEqual(550);
         yield* Effect.sleep("2 seconds");
-        const later = yield* still(window);
-        expect(after.scrollTop).toBeGreaterThan(-500);
-        expect(Math.abs(later.scrollTop - after.scrollTop)).toBeLessThanOrEqual(2);
+        yield* still(window);
+        const later = yield* topOfSeq(window, left.seq, left.key);
+        expect(Math.abs(later - after)).toBeLessThanOrEqual(2);
       }).pipe(Effect.scoped),
     400_000,
   );

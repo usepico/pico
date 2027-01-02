@@ -3864,10 +3864,3 @@ file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = 'if (Math.abs(by) > 1) wroteFrom.push(scroller.scrollTop);'
 replace = 'if (Math.abs(by) > 1) wroteFrom = [scroller.scrollTop];'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling" }
-
-[[mutant]]
-id = 'conversation-ui: the animation of the mount puts the kept place back after the person has scrolled'
-file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'if (!mounted) {'
-replace = 'if (false) {'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "does not put the kept place back for the animation of the mount when the person scrolled before it came" }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import type { ReplyOutput } from "@usepico/models/testing";
 import { Seq } from "@usepico/transcript/api";
@@ -181,5 +181,33 @@ describe("pico/unread/list", () => {
         }),
       );
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "marks a held open run paused, running once a message goes on with it, and unread when it ends",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const first = yield* scriptedModels;
+        yield* asUnread(first, Effect.andThen(started, nextRequest(first)), { dir });
+        const models = yield* scriptedModels;
+        yield* asUnread(
+          models,
+          Effect.gen(function* () {
+            const a = yield* client;
+            yield* a.row(S1, { mark: "paused" });
+            yield* Actions.call(send, { session: S1, id: I2, text: "go on" });
+            yield* a.row(S1, { mark: "running" });
+            yield* answer(models, text("done"));
+            yield* a.row(S1, { mark: "unread" });
+          }),
+          {
+            dir,
+            more: Hooks.on(LoopApi.hooks["resume-runs"], () => Effect.succeed({ resume: false }), {
+              stage: "extend",
+            }),
+          },
+        );
+      }).pipe(Effect.scoped),
   );
 });

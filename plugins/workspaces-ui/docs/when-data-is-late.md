@@ -12,4 +12,4 @@ The group of a session depends on its pin, and in "Needs you first" on its mark.
 
 - A disconnect and a change of grouping keep the last pins without waiting.
 - While `pico/pins` is off, the list has no pins.
-- While `pico/unread` is off, the list reads `pico/loop/states` for the marks Needs you and Running, and draws no Failed or Unread. When that stream fails too, the marks known so far stay. The list has no marks only when none were known, until a connection brings them.
+- While `pico/unread` is off, the list reads `pico/loop/states` for the marks Needs you, Paused and Running, and draws no Failed or Unread. When that stream fails too, the marks known so far stay. The list has no marks only when none were known, until a connection brings them.

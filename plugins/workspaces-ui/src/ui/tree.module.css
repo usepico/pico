@@ -461,6 +461,19 @@
   animation: turn 1s linear infinite;
 }
 
+.paused {
+  box-sizing: border-box;
+  width: 10px;
+  height: 12px;
+  border-radius: 1px;
+  background: linear-gradient(
+    to right,
+    var(--muted-foreground) 0 3px,
+    transparent 3px 7px,
+    var(--muted-foreground) 7px 10px
+  );
+}
+
 @keyframes turn {
   to {
     transform: rotate(1turn);

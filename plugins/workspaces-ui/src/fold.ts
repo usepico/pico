@@ -78,7 +78,7 @@ export const rowsOf = (
   };
 };
 
-const markOrder: ReadonlyArray<Mark> = ["needs you", "failed", "unread", "running"];
+const markOrder: ReadonlyArray<Mark> = ["needs you", "failed", "unread", "paused", "running"];
 
 export const markCounts = (sessions: ReadonlyArray<Listed>) =>
   markOrder.flatMap((mark) => {

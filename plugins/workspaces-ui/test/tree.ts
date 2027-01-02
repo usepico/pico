@@ -43,6 +43,7 @@ type Marked = { readonly session: SessionId; readonly mark: Mark; readonly readT
 type State = {
   readonly session: SessionId;
   readonly running: boolean;
+  readonly paused?: boolean;
   readonly needsUser: boolean;
   readonly archived?: boolean;
   readonly lastMessage?: number | null;

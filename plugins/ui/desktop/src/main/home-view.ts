@@ -1,0 +1,196 @@
+import type * as Electron from "electron";
+import { type Home, launchOf } from "@usepico/ui-page/home";
+import { chooseFolderChannel, closeWindowChannel, openFileChannel } from "../bridge.ts";
+import { pageUrl, scheme } from "../launch.ts";
+import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
+import { openFile } from "./open-file.ts";
+import { indexOf, openPage, respond } from "./routes.ts";
+import { mayOpenSocket, partitionOf, serverPort } from "./socket-rule.ts";
+
+export interface ViewSession {
+  readonly setPermissionRequestHandler: (
+    handler: (
+      contents: unknown,
+      permission: string,
+      callback: (granted: boolean) => void,
+      details: { readonly isMainFrame: boolean },
+    ) => void,
+  ) => void;
+  readonly protocol: {
+    readonly handle: (scheme: string, handler: (request: Request) => Promise<Response>) => void;
+  };
+  readonly webRequest: {
+    readonly onBeforeRequest: (
+      filter: { readonly urls: Array<string> },
+      listener: (
+        details: {
+          readonly url: string;
+          readonly frame?: { readonly origin: string } | null | undefined;
+        },
+        callback: (response: { readonly cancel: boolean }) => void,
+      ) => void,
+    ) => void;
+  };
+}
+
+export interface ViewContents {
+  readonly on: {
+    (
+      event: "will-navigate",
+      listener: (event: { readonly url: string; readonly preventDefault: () => void }) => void,
+    ): void;
+    (event: "will-prevent-unload", listener: () => void): void;
+  };
+  readonly once: (event: "ready-to-show" | "destroyed", listener: () => void) => void;
+  readonly isDestroyed: () => boolean;
+  readonly setWindowOpenHandler: (
+    handler: (details: { readonly url: string }) => { readonly action: "deny" },
+  ) => void;
+  readonly executeJavaScript: (code: string) => Promise<unknown>;
+  readonly mainFrame: unknown;
+  readonly session: ViewSession;
+  readonly ipc: {
+    readonly handle: (
+      channel: string,
+      listener: (
+        event: { readonly senderFrame: unknown },
+        ...args: ReadonlyArray<unknown>
+      ) => Promise<unknown>,
+    ) => void;
+  };
+  readonly loadURL: (url: string) => Promise<void>;
+  readonly focus: () => void;
+  readonly isDevToolsFocused: () => boolean;
+  readonly close: (options: { readonly waitForBeforeUnload: boolean }) => void;
+}
+
+export interface HomeView {
+  readonly webContents: ViewContents;
+  readonly setBounds: (bounds: Electron.Rectangle) => void;
+}
+
+export interface HostWindow<V> {
+  readonly contentView: {
+    readonly addChildView: (view: V) => void;
+    readonly on: (event: "bounds-changed", listener: () => void) => unknown;
+  };
+  readonly getContentSize: () => Array<number>;
+  readonly on: {
+    (event: "close", listener: (event: { readonly preventDefault: () => void }) => void): unknown;
+    (event: "focus", listener: () => void): unknown;
+  };
+  readonly show: () => void;
+  readonly close: () => void;
+}
+
+export interface HomeViewParts<W, V extends HomeView> {
+  readonly openView: (options: { readonly partition: string; readonly preload: string }) => V;
+  readonly openExternal: (url: string) => Promise<void>;
+  readonly openPath: (path: string) => Promise<string>;
+  readonly showItemInFolder: (path: string) => void;
+  readonly showOpenDialog: (
+    window: W,
+    options: Parameters<ShowFolderDialog>[0],
+  ) => ReturnType<ShowFolderDialog>;
+}
+
+const external = new Set(["http:", "https:", "mailto:"]);
+
+const openOutside =
+  (openExternal: (url: string) => Promise<void>) =>
+  ({ url }: { readonly url: string }) => {
+    const parsed = URL.parse(url);
+    if (parsed !== null && external.has(parsed.protocol))
+      openExternal(parsed.href).catch((error: unknown) =>
+        console.error(`could not open '${parsed.href}': ${String(error)}`),
+      );
+    return { action: "deny" } as const;
+  };
+
+export interface HomeViewInput<W> {
+  readonly window: W;
+  readonly home: Home;
+  readonly preload: string;
+  readonly platform: NodeJS.Platform;
+  // Whether the page has window code other than the one that runs, so the app has to start again. The answer
+  // to the page's own request then carries no content.
+  readonly startsAgain: (code: string | undefined) => boolean;
+  readonly relaunch: () => void;
+}
+
+// Everything bound to one pico: its partition with the scheme handler, the permission and socket rules, the
+// bridge handlers and the view in the window. It reads no state outside its arguments, so a second home is a
+// second call.
+export const openHomeView = <W extends HostWindow<V>, V extends HomeView>(
+  parts: HomeViewParts<W, V>,
+  { window, home, preload, platform, startsAgain, relaunch }: HomeViewInput<W>,
+) => {
+  const launch = launchOf(home);
+  const url = pageUrl(launch);
+  const view = parts.openView({ partition: partitionOf(launch), preload });
+  const { webContents } = view;
+  const { session } = webContents;
+  session.protocol.handle(scheme, async (request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname !== "/" && pathname !== "/index.html") return respond(request, home);
+    const open = await openPage(home);
+    if (open._tag === "Page" && startsAgain(open.code)) {
+      relaunch();
+      // No content leaves the view on its page, which then writes its drafts at the quit.
+      return new Response(null, { status: 204 });
+    }
+    return indexOf(open);
+  });
+  // Electron grants every permission a handler does not refuse, and a page that runs in a frame may ask.
+  session.setPermissionRequestHandler((_contents, _permission, answer, { isMainFrame }) =>
+    answer(isMainFrame),
+  );
+  session.webRequest.onBeforeRequest({ urls: ["ws://*/*", "wss://*/*"] }, (details, callback) => {
+    let origin: string | undefined;
+    try {
+      origin = details.frame?.origin;
+    } catch {
+      origin = undefined;
+    }
+    void serverPort(launch).then((port) =>
+      callback({ cancel: !mayOpenSocket(details.url, origin, port) }),
+    );
+  });
+  // A page that opens itself again, as it does for a new page of pico's, navigates too.
+  webContents.on("will-navigate", (event) => {
+    if (event.url !== url) event.preventDefault();
+  });
+  webContents.setWindowOpenHandler(openOutside(parts.openExternal));
+  const fromPage = (
+    channel: string,
+    what: string,
+    act: (...args: ReadonlyArray<unknown>) => unknown,
+  ) =>
+    webContents.ipc.handle(channel, async ({ senderFrame }, ...args) => {
+      if (senderFrame !== webContents.mainFrame)
+        throw new Error(`only the page itself may ${what}`);
+      return act(...args);
+    });
+  const chooseFolder = folderDialog((options) => parts.showOpenDialog(window, options));
+  fromPage(chooseFolderChannel, "ask for a folder", () => chooseFolder());
+  const open = openFile(
+    { openPath: parts.openPath, showItemInFolder: parts.showItemInFolder },
+    platform,
+  );
+  fromPage(openFileChannel, "open a file", (path) => open(path));
+  fromPage(closeWindowChannel, "close the window", () => window.close());
+  const fit = () => {
+    const [width = 0, height = 0] = window.getContentSize();
+    view.setBounds({ x: 0, y: 0, width, height });
+  };
+  fit();
+  window.contentView.addChildView(view);
+  // A menu bar changes the content area without a "resize" of the window.
+  window.contentView.on("bounds-changed", fit);
+  // The menu's reload, zoom and developer tools act on the focused view, so the view has the focus whenever the
+  // window has it, except while developer tools hold it.
+  window.on("focus", () => {
+    if (!webContents.isDevToolsFocused()) webContents.focus();
+  });
+  return { view, url, load: () => webContents.loadURL(url) };
+};

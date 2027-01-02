@@ -4,14 +4,17 @@ const closeAccelerator = "CmdOrCtrl+Shift+W";
 
 // What an item with no role does and how it looks: its click, which Electron's default menu uses for Learn
 // More and the like, and the options it sets.
-const ownOptions = (item: Electron.MenuItem): Electron.MenuItemConstructorOptions => ({
+const ownOptions = (
+  item: Electron.MenuItem,
+  contents: () => Electron.WebContents | undefined,
+): Electron.MenuItemConstructorOptions => ({
   type: item.type,
   label: item.label,
   ...(item.type === "separator" || item.type === "submenu"
     ? {}
     : {
         click: (_item: Electron.MenuItem, window: Electron.BaseWindow | undefined, event) =>
-          item.click(event, window, Reflect.get(window ?? {}, "webContents")),
+          item.click(event, window, contents()),
       }),
   ...(item.accelerator == null ? {} : { accelerator: item.accelerator }),
   ...(item.enabled === false ? { enabled: false } : {}),
@@ -27,12 +30,13 @@ const ownOptions = (item: Electron.MenuItem): Electron.MenuItemConstructorOption
 export const templateOf = (
   menu: Electron.Menu,
   close: () => void,
+  contents: () => Electron.WebContents | undefined,
 ): Array<Electron.MenuItemConstructorOptions> =>
   menu.items.map((item) =>
     item.role === "close"
       ? { label: item.label, accelerator: closeAccelerator, click: close }
       : {
-          ...(item.role == null ? ownOptions(item) : { role: item.role }),
-          ...(item.submenu == null ? {} : { submenu: templateOf(item.submenu, close) }),
+          ...(item.role == null ? ownOptions(item, contents) : { role: item.role }),
+          ...(item.submenu == null ? {} : { submenu: templateOf(item.submenu, close, contents) }),
         },
   );

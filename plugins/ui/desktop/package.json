@@ -8,6 +8,7 @@
     "./front-end": "./src/page/service/front-end.ts",
     "./install-electron": "./scripts/install-electron.ts",
     "./layout": "./src/page/layout/spaces.ts",
+    "./home-view": "./src/main/home-view.ts",
     "./kept-preload": "./src/main/kept-preload.ts",
     "./load": "./src/main/load.ts",
     "./main": "./src/main/start.ts",

@@ -1,8 +1,10 @@
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalTimers:off
 import { expect, layer } from "@effect/vitest";
+import { existsSync, readFileSync } from "node:fs";
 import * as Effect from "effect/Effect";
 import type { ElectronApplication } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { BuiltApp, envWith, openApp, startUnattached } from "../test/electron.ts";
 
 const visibleWindows = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) =>
@@ -91,6 +93,31 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
             );
             expect(await page.evaluate(() => Reflect.get(window, "seenMouse"))).toEqual([]);
           });
+        }).pipe(Effect.scoped),
+      90_000,
+    );
+
+    it.effect(
+      "has a page that is ready to show, visible and painting frames while its window is never shown",
+      () =>
+        Effect.gen(function* () {
+          const dir = yield* BuiltApp;
+          const home = yield* tempDir;
+          const report = `${yield* tempDir}/shown.json`;
+          yield* startUnattached(dir, {
+            userData: yield* tempDir,
+            args: ["--home", home],
+            env: { ...envWith(home), PICO_TEST_SHOWN_REPORT: report },
+          });
+          const seen = yield* Effect.promise(async () => {
+            for (let waited = 0; waited < 60_000; waited += 100) {
+              if (existsSync(report)) return JSON.parse(readFileSync(report, "utf8")) as unknown;
+              await new Promise((done) => setTimeout(done, 100));
+            }
+            return "no report";
+          });
+          expect(seen).toMatchObject({ state: "visible", readyToShow: true });
+          expect(Reflect.get(Object(seen), "frames")).toBeGreaterThanOrEqual(1);
         }).pipe(Effect.scoped),
       90_000,
     );

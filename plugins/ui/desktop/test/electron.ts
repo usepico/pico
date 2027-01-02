@@ -1,3 +1,5 @@
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalTimers:off
+import { spawn } from "node:child_process";
 import { inflateSync } from "node:zlib";
 // Builds the desktop app once into a temporary directory and opens it in Electron through
 // Playwright's Electron driver, with a fresh or given user data directory. Windows are hidden on
@@ -161,6 +163,39 @@ export const openApp = (
       pageFrames,
     } satisfies Window;
   });
+
+// Starts the built app with no Playwright connection, and stops it at the end of the scope. Its own pid is the
+// only handle, so a test reads what the app writes to a file.
+export const startUnattached = (
+  dir: string,
+  {
+    userData,
+    args,
+    env,
+  }: {
+    readonly userData: string;
+    readonly args: ReadonlyArray<string>;
+    readonly env: Readonly<Record<string, string>>;
+  },
+) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (typeof binary !== "string") throw new Error("the electron package names no binary");
+      return spawn(
+        binary,
+        [
+          `${dir}/${testApp}`,
+          `--user-data-dir=${userData}`,
+          "--background",
+          // The runner may lack the setup Chromium's sandbox needs, as with Playwright's own launch, which passes it.
+          ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+          ...args,
+        ],
+        { env: { ...env, PICO_TEST_HIDDEN: "1", ...ownedBy(process.pid) }, stdio: "ignore" },
+      );
+    }),
+    (child) => Effect.sync(() => void child.kill("SIGKILL")),
+  );
 
 // Redundant on Linux, where electron-main.ts shows every window, except that the window is shown by
 // the time this returns.

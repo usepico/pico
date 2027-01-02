@@ -1,4 +1,17 @@
-import { app, dialog, ipcMain, Menu, MenuItem, session, shell } from "electron";
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalTimers:off globalDate:off globalFetch:off
+import {
+  app,
+  BaseWindow,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  MenuItem,
+  session,
+  shell,
+  WebContentsView,
+} from "electron";
+import { appendFileSync, renameSync, writeFileSync } from "node:fs";
 import * as Schema from "effect/Schema";
 import { watchOwner } from "./owner.ts";
 
@@ -49,7 +62,15 @@ const openPath = (path: string) => {
   return Promise.resolve(harness.openAnswers.shift() ?? "");
 };
 const showItemInFolder = (path: string) => void harness.shownPaths.push(path);
-app.on("browser-window-created", () => {
+// The window a web contents is in: a BrowserWindow's own, or the BaseWindow that holds it as a view.
+const windowOf = (contents: Electron.WebContents) =>
+  BrowserWindow.fromWebContents(contents) ??
+  BaseWindow.getAllWindows().find((each) =>
+    each.contentView.children.some(
+      (child) => child instanceof WebContentsView && child.webContents === contents,
+    ),
+  );
+app.on("web-contents-created", () => {
   if (
     shell.openExternal !== record ||
     shell.openPath !== openPath ||
@@ -60,18 +81,138 @@ app.on("browser-window-created", () => {
 });
 // A hidden window paints one frame a second under Xvfb, so each click waits seconds for a stable box.
 if (process.platform === "linux" && process.env["PICO_TEST_HIDDEN"] === undefined)
-  app.on("browser-window-created", (_event, window) => {
-    // Xvfb's resting pointer is inside every shown window and sends it mouse events of its own.
-    window.setIgnoreMouseEvents(true);
-    window.once("ready-to-show", () => window.showInactive());
+  app.on("web-contents-created", (_event, contents) => {
+    contents.once("ready-to-show", () => {
+      const window = windowOf(contents);
+      // Xvfb's resting pointer is inside every shown window and sends it mouse events of its own.
+      window?.setIgnoreMouseEvents(true);
+      window?.showInactive();
+    });
   });
-if (process.env["PICO_TEST_FRAMES"] !== undefined) {
-  void app.whenReady().then(() =>
-    session.defaultSession.registerPreloadScript({
-      type: "frame",
-      filePath: new URL("frame-recorder.cjs", import.meta.url).pathname,
+// Playwright's connection makes a hidden page run as if it were shown, so a test of what a window that is
+// never shown does starts the app on its own and reads this file.
+const shownReport = process.env["PICO_TEST_SHOWN_REPORT"];
+if (shownReport !== undefined)
+  app.on("web-contents-created", (_event, contents) => {
+    const ready = new Promise<boolean>((done) => contents.once("ready-to-show", () => done(true)));
+    contents.once("did-finish-load", async () => {
+      const readyToShow = await Promise.race([
+        ready,
+        new Promise<boolean>((done) => setTimeout(() => done(false), 10_000)),
+      ]);
+      const seen: unknown = await contents.executeJavaScript(`new Promise((done) => {
+        const answer = (frames) => done({ state: document.visibilityState, frames });
+        requestAnimationFrame(() => answer(1));
+        setTimeout(() => answer(0), 10000);
+      })`);
+      // A reader polling for the file must never see it half written.
+      writeFileSync(`${shownReport}.part`, JSON.stringify({ ...Object(seen), readyToShow }));
+      renameSync(`${shownReport}.part`, shownReport);
+    });
+  });
+// A page and its frames that send a request to app://pico/leave/<who>/<event> as they go are written here, one path
+// a line, as the request leaves. The file is appended to synchronously, as the process may end right after.
+const leaves = process.env["PICO_TEST_LEAVES"];
+if (leaves !== undefined)
+  app.on("web-contents-created", (_event, contents) =>
+    contents.session.webRequest.onSendHeaders({ urls: ["app://pico/leave/*"] }, ({ url }) =>
+      appendFileSync(leaves, `${new URL(url).pathname}\n`),
+    ),
+  );
+// With PICO_TEST_LEAVING set, and PICO_TEST_LEAVES for where to write: the first page that loads gets handlers for
+// beforeunload, pagehide and unload, in itself and in an iframe it adds, that each send a request to
+// app://pico/leave/<who>/<event>. Then, as the mode says, the window is asked to close ("close"), the app to quit
+// ("quit"), the window to close three times while the page cancels the first two ("cancel"), or the window to close
+// after the page's script stopped ending ("hang", and "hang without handlers" with no handlers), or the page to close
+// itself ("self close"). Node's warnings are written as "/warning <name>". Each ask writes
+// "/asked <ms>", and a cancel writes "/alive <whether the page is still there>" after each ask. A page under
+// Playwright's connection is never given up on, so this runs in the app on its own.
+const leaving = process.env["PICO_TEST_LEAVING"];
+// Runs in a page or frame, which allows no eval, so the script is a function called in place.
+const install = (who: string, cancels: boolean) => {
+  for (const event of ["beforeunload", "pagehide", "unload"])
+    addEventListener(event, (leaving) => {
+      void fetch(`app://pico/leave/${who}/${event}`, { keepalive: true, mode: "no-cors" }).catch(
+        () => {},
+      );
+      if (
+        event === "beforeunload" &&
+        (globalThis as { cancelLeaving?: boolean }).cancelLeaving === true
+      )
+        leaving.preventDefault();
+    });
+  Object.assign(globalThis, { cancelLeaving: cancels });
+};
+const call = (who: string) =>
+  `(${install.toString()})(${JSON.stringify(who)}, ${leaving === "cancel"})`;
+// The frame is the page's own frame.html, sandboxed as the page sandboxes its frames.
+const frameUrl = process.env["PICO_TEST_LEAVING_FRAME"];
+const addFrame = `(() => {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-scripts allow-forms");
+  frame.src = ${JSON.stringify(frameUrl)};
+  document.body.append(frame);
+})()`;
+if (leaving !== undefined && leaves !== undefined) {
+  process.on("warning", ({ name }) => appendFileSync(leaves, `/warning ${name}\n`));
+  // The requests of the last frames to go are still on their way when the last window is gone.
+  app.on("will-quit", (event) => {
+    event.preventDefault();
+    setTimeout(() => app.exit(0), 500);
+  });
+  app.on("web-contents-created", (_event, contents) =>
+    contents.once("did-finish-load", async () => {
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+      const ask = () => {
+        appendFileSync(leaves, `/asked ${Date.now()}\n`);
+        if (leaving === "quit") app.quit();
+        else windowOf(contents)?.close();
+      };
+      if (leaving === "self close") {
+        appendFileSync(leaves, `/asked ${Date.now()}\n`);
+        void contents.executeJavaScript("window.close()");
+        return;
+      }
+      if (leaving !== "hang without handlers") {
+        await contents.executeJavaScript(call("page"));
+        await contents.executeJavaScript(addFrame);
+        for (let tries = 0; tries < 100; tries += 1) {
+          const frame = contents.mainFrame.frames.find((each) => each.url.endsWith("/frame.html"));
+          if (frame !== undefined) {
+            await frame.executeJavaScript(call("frame"));
+            break;
+          }
+          await wait(100);
+        }
+      }
+      if (leaving.startsWith("hang"))
+        void contents.executeJavaScript(`setTimeout(() => { for (;;); }, 0)`);
+      await wait(1000);
+      ask();
+      if (leaving !== "cancel") return;
+      // More cancelled closes than the ten listeners of one event that Node warns about.
+      for (const round of Array.from({ length: 12 }, (_, index) => index + 1)) {
+        await wait(400);
+        appendFileSync(leaves, `/alive ${!contents.isDestroyed()}\n`);
+        if (round === 12) await contents.executeJavaScript("globalThis.cancelLeaving = false");
+        ask();
+      }
     }),
   );
+}
+if (process.env["PICO_TEST_FRAMES"] !== undefined) {
+  // The page runs in a partition of its own, so every session gets the recorder as it is made.
+  const recorded = new WeakSet<Electron.Session>();
+  const recordFrames = (each: Electron.Session) => {
+    if (recorded.has(each)) return;
+    recorded.add(each);
+    each.registerPreloadScript({
+      type: "frame",
+      filePath: new URL("frame-recorder.cjs", import.meta.url).pathname,
+    });
+  };
+  app.on("session-created", recordFrames);
+  void app.whenReady().then(() => recordFrames(session.defaultSession));
   let count = 0;
   ipcMain.on("pico-test-frame", (_event, frame: (typeof harness.pageFrames)[number]) => {
     const last = harness.pageFrames.at(-1);
@@ -87,12 +228,12 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
     else harness.pageFrames.push({ ...frame, firstFrame: count, frames: 1 });
     count += 1;
   });
-  app.on("browser-window-created", (_event, window) => {
+  app.on("web-contents-created", (_event, contents) => {
     // A hidden window delivers no frame subscription, so the compositor's current frame is read again as soon as the last read ends, from when the window is ready to show.
     const sample = async () => {
-      if (window.isDestroyed()) return;
+      if (contents.isDestroyed()) return;
       try {
-        const image = await window.webContents.capturePage(undefined, { stayHidden: true });
+        const image = await contents.capturePage(undefined, { stayHidden: true });
         const { width, height } = image.getSize();
         if (width === 0 || height === 0) throw new Error("no frame yet");
         const bitmap = image.toBitmap();
@@ -111,7 +252,7 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
       }
       void sample();
     };
-    window.once("ready-to-show", () => void sample());
+    contents.once("ready-to-show", () => void sample());
   });
 }
 app.relaunch = () => {
@@ -145,6 +286,23 @@ if (process.env["PICO_TEST_PROBE_MENU"] !== undefined) {
     return menu;
   };
 }
+// The app's window is a BaseWindow that holds its page in a view, which BrowserWindow.getAllWindows does not list. Tests
+// that read the first window there get it, with the page's webContents as a BrowserWindow has it.
+const listWindows = BrowserWindow.getAllWindows.bind(BrowserWindow);
+BrowserWindow.getAllWindows = () => [
+  ...listWindows(),
+  ...(BaseWindow.getAllWindows()
+    .filter((each) => !(each instanceof BrowserWindow))
+    .map((each) =>
+      Object.defineProperty(each, "webContents", {
+        configurable: true,
+        get: () =>
+          each.contentView.children.flatMap((child) =>
+            child instanceof WebContentsView ? [child.webContents] : [],
+          )[0],
+      }),
+    ) as unknown as Array<BrowserWindow>),
+];
 Object.assign(globalThis, { harness });
 
 const root = new URL("../", import.meta.url);

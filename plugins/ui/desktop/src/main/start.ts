@@ -1,24 +1,27 @@
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
-import { homeFrom, launchOf } from "@usepico/ui-page/home";
-import {
-  chooseFolderChannel,
-  closeWindowChannel,
-  hasOverlayTitleBar,
-  openFileChannel,
-} from "../bridge.ts";
-import { pageUrl, pageWritten, scheme, writeLimit } from "../launch.ts";
+import { homeFrom } from "@usepico/ui-page/home";
+import { hasOverlayTitleBar } from "../bridge.ts";
+import { pageWritten, scheme, writeLimit } from "../launch.ts";
 import { preloadFile } from "../window-files.ts";
-import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
 import { templateOf } from "./menu.ts";
-import { openFile } from "./open-file.ts";
 import { codeIn } from "./code.ts";
 import { keptPreload } from "./kept-preload.ts";
-import { desktopOf, indexOf, openPage, respond } from "./routes.ts";
+import {
+  type HomeView,
+  type HomeViewParts,
+  type HostWindow,
+  openHomeView,
+  type ViewContents,
+} from "./home-view.ts";
+import { desktopOf } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
-export interface ElectronParts<W extends AppWindow> {
+export interface ElectronParts<W extends HostWindow<V>, V extends HomeView> extends HomeViewParts<
+  W,
+  V
+> {
   readonly app: {
     readonly commandLine: { readonly hasSwitch: (name: string) => boolean };
     readonly setActivationPolicy: (policy: "accessory") => void;
@@ -28,60 +31,13 @@ export interface ElectronParts<W extends AppWindow> {
     readonly relaunch: () => void;
     readonly quit: () => void;
   };
-  readonly protocol: Pick<Electron.Protocol, "registerSchemesAsPrivileged" | "handle">;
+  readonly protocol: Pick<Electron.Protocol, "registerSchemesAsPrivileged">;
   readonly menu: {
     readonly current: () => Electron.Menu | null;
     readonly install: (template: Array<Electron.MenuItemConstructorOptions>) => void;
   };
-  readonly openExternal: (url: string) => Promise<void>;
-  readonly openPath: (path: string) => Promise<string>;
-  readonly showItemInFolder: (path: string) => void;
-  readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => W;
-  readonly showOpenDialog: (
-    window: W,
-    options: Parameters<ShowFolderDialog>[0],
-  ) => ReturnType<ShowFolderDialog>;
-}
-
-interface AppWindow {
-  readonly webContents: {
-    readonly on: (
-      event: "will-navigate",
-      listener: (event: { readonly url: string; readonly preventDefault: () => void }) => void,
-    ) => void;
-    readonly setWindowOpenHandler: (
-      handler: (details: { readonly url: string }) => { readonly action: "deny" },
-    ) => void;
-    readonly executeJavaScript: (code: string) => Promise<unknown>;
-    readonly mainFrame: unknown;
-    readonly session: {
-      readonly setPermissionRequestHandler: (
-        handler: (
-          contents: unknown,
-          permission: string,
-          callback: (granted: boolean) => void,
-          details: { readonly isMainFrame: boolean },
-        ) => void,
-      ) => void;
-    };
-    readonly ipc: {
-      readonly handle: (
-        channel: string,
-        listener: (
-          event: { readonly senderFrame: unknown },
-          ...args: ReadonlyArray<unknown>
-        ) => Promise<unknown>,
-      ) => void;
-    };
-  };
-  readonly on: (
-    event: "close",
-    listener: (event: { readonly preventDefault: () => void }) => void,
-  ) => void;
-  readonly once: (event: "ready-to-show", listener: () => void) => void;
-  readonly show: () => void;
-  readonly close: () => void;
-  readonly loadURL: (url: string) => Promise<void>;
+  readonly openWindow: (options: Electron.BaseWindowConstructorOptions) => W;
+  readonly focusedContents: () => Electron.WebContents | undefined;
 }
 
 export interface Process {
@@ -94,23 +50,42 @@ export interface Process {
 }
 
 // A quit closes each window first, and a window that cancels its close cancels the quit; the last
-// window to close quits the app through window-all-closed.
-const closeOncePageWritten = (window: AppWindow) => {
+// window to close quits the app through window-all-closed. A BaseWindow does not close its pages first, as a
+// BrowserWindow does, so a close writes what the pages keep, then asks each page to close with its beforeunload,
+// pagehide and unload handlers. The window closes once its last page is gone, whatever closed the page, such as
+// the page's own window.close(). A handler that cancels keeps the page and the window, and the next close asks again.
+const closeOncePageWritten = <V>(window: HostWindow<V>, views: ReadonlyArray<ViewContents>) => {
   let closing: "no" | "waiting" | "now" = "no";
+  let pages = views.length;
+  for (const view of views) {
+    view.once("destroyed", () => {
+      pages -= 1;
+      if (pages > 0) return;
+      closing = "now";
+      window.close();
+    });
+    view.on("will-prevent-unload", () => {
+      closing = "no";
+    });
+  }
   window.on("close", (event) => {
     if (closing === "now") return;
     event.preventDefault();
     if (closing === "waiting") return;
     closing = "waiting";
-    Effect.tryPromise(() =>
-      window.webContents.executeJavaScript(`globalThis.${pageWritten}?.()`),
+    Effect.forEach(
+      views,
+      (view) =>
+        Effect.tryPromise(() => view.executeJavaScript(`globalThis.${pageWritten}?.()`)).pipe(
+          Effect.timeout(writeLimit),
+          Effect.ignore(),
+        ),
+      { concurrency: "unbounded" },
     ).pipe(
-      Effect.timeout(writeLimit),
-      Effect.ignore(),
       Effect.andThen(
         Effect.sync(() => {
-          closing = "now";
-          window.close();
+          for (const view of views)
+            if (!view.isDestroyed()) view.close({ waitForBeforeUnload: true });
         }),
       ),
       Effect.runFork,
@@ -118,32 +93,11 @@ const closeOncePageWritten = (window: AppWindow) => {
   });
 };
 
-const external = new Set(["http:", "https:", "mailto:"]);
-
-const openOutside =
-  (openExternal: ElectronParts<AppWindow>["openExternal"]) =>
-  ({ url }: { readonly url: string }) => {
-    const parsed = URL.parse(url);
-    if (parsed !== null && external.has(parsed.protocol))
-      openExternal(parsed.href).catch((error: unknown) =>
-        console.error(`could not open '${parsed.href}': ${String(error)}`),
-      );
-    return { action: "deny" } as const;
-  };
-
-export const start = <W extends AppWindow>(
-  {
-    app,
-    protocol,
-    menu,
-    openExternal,
-    openPath,
-    showItemInFolder,
-    openWindow,
-    showOpenDialog,
-  }: ElectronParts<W>,
+export const start = <W extends HostWindow<V>, V extends HomeView>(
+  parts: ElectronParts<W, V>,
   { argv, env, dir, failed, platform }: Process,
 ) => {
+  const { app, protocol, menu, openWindow } = parts;
   // Before anything is registered with Electron, so that window code whose files cannot be read throws in
   // the loader's call and the loader runs its copy, which registers it instead.
   const own = codeIn(dir);
@@ -155,7 +109,6 @@ export const start = <W extends AppWindow>(
     { scheme, privileges: { standard: true, secure: true, supportFetchAPI: true } },
   ]);
   const home = homeFrom(argv, env, platform);
-  const url = pageUrl(launchOf(home));
   // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
   const background = app.commandLine.hasSwitch("background");
   if (background && platform === "darwin") app.setActivationPolicy("accessory");
@@ -166,28 +119,6 @@ export const start = <W extends AppWindow>(
     failed === undefined || home._tag !== "Home" ? undefined : codeIn(desktopOf(home.dir, failed));
   let relaunching = false;
   return app.whenReady().then(() => {
-    // A page with other window code than this runs has the app start again, as the window code cannot
-    // replace itself.
-    protocol.handle(scheme, async (request) => {
-      const { pathname } = new URL(request.url);
-      if (pathname !== "/" && pathname !== "/index.html") return respond(request, home);
-      const open = await openPage(home);
-      if (
-        open._tag === "Page" &&
-        open.code !== undefined &&
-        open.code !== own &&
-        open.code !== failedCode
-      ) {
-        if (!relaunching) {
-          relaunching = true;
-          app.relaunch();
-          app.quit();
-        }
-        // No content leaves the window on its page, which then writes its drafts at the quit.
-        return new Response(null, { status: 204 });
-      }
-      return indexOf(open);
-    });
     const window = openWindow({
       show: false,
       width: 1024,
@@ -198,50 +129,31 @@ export const start = <W extends AppWindow>(
       ...(hasOverlayTitleBar(platform)
         ? { titleBarStyle: "hidden", titleBarOverlay: true, trafficLightPosition: { x: 16, y: 14 } }
         : {}),
-      // Electron's spellchecker downloads its dictionaries from Google on Windows and Linux.
-      webPreferences: {
-        preload,
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-        spellcheck: false,
+    });
+    // A page with other window code than this runs has the app start again, as the window code cannot
+    // replace itself.
+    const { view, load } = openHomeView(parts, {
+      window,
+      home,
+      preload,
+      platform,
+      startsAgain: (code) => code !== undefined && code !== own && code !== failedCode,
+      relaunch: () => {
+        if (relaunching) return;
+        relaunching = true;
+        app.relaunch();
+        app.quit();
       },
     });
     // Shown once the page has painted, so no frame of the window's own white comes first.
-    if (!background) window.once("ready-to-show", () => window.show());
-    // A page that opens itself again, as it does for a new page of pico's, navigates too.
-    window.webContents.on("will-navigate", (event) => {
-      if (event.url !== url) event.preventDefault();
-    });
-    window.webContents.setWindowOpenHandler(openOutside(openExternal));
-    // Electron grants every permission a handler does not refuse, and a page that runs in a frame may ask.
-    window.webContents.session.setPermissionRequestHandler(
-      (_contents, _permission, answer, { isMainFrame }) => answer(isMainFrame),
-    );
-    const chooseFolder = folderDialog((options) => showOpenDialog(window, options));
-    window.webContents.ipc.handle(chooseFolderChannel, async ({ senderFrame }) => {
-      if (senderFrame !== window.webContents.mainFrame)
-        throw new Error("only the page itself may ask for a folder");
-      return chooseFolder();
-    });
-    const open = openFile({ openPath, showItemInFolder }, platform);
-    window.webContents.ipc.handle(openFileChannel, async ({ senderFrame }, path) => {
-      if (senderFrame !== window.webContents.mainFrame)
-        throw new Error("only the page itself may open a file");
-      return open(path);
-    });
+    if (!background) view.webContents.once("ready-to-show", () => window.show());
     // Electron's default menu holds Close Window on Command+W, which would close the window past a dialog
     // or with pico/keys-ui off. Its close item moves to Shift+Command+W and still closes the window.
     const base = menu.current();
-    if (base !== null) menu.install(templateOf(base, () => window.close()));
-    window.webContents.ipc.handle(closeWindowChannel, async ({ senderFrame }) => {
-      if (senderFrame !== window.webContents.mainFrame)
-        throw new Error("only the page itself may close the window");
-      window.close();
-    });
-    closeOncePageWritten(window);
+    if (base !== null) menu.install(templateOf(base, () => window.close(), parts.focusedContents));
+    closeOncePageWritten(window, [view.webContents]);
     // A first load answered with no content is the app starting again, not a failure.
-    return window.loadURL(url).catch((error: unknown) => {
+    return load().catch((error: unknown) => {
       if (!relaunching) throw error;
     });
   });

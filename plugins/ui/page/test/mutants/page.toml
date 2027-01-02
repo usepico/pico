@@ -3605,7 +3605,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "t
 id = "page drafts: a blank draft of a moved row has no earlier sessions"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '...(row?.earlier !== undefined && { earlier: row.earlier })'
-replace = ''
+replace = '...{}'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "that was sent and is empty still leads the old id to the session it moved to, for a later message and a typed text" }
 
 [[mutant]]

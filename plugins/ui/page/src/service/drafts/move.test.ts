@@ -319,6 +319,7 @@ describe("a draft that moves to another id", () => {
         yield* drafts.update(s1, typed("first"));
         yield* drafts.move(s1, s2);
         yield* drafts.update(s2, (d) => ({ ...d, start: null, text: "", messages: [] }));
+        expect(yield* drafts.move(s1, s3)).toBe(s2);
         yield* drafts.update(s2, (d) => ({
           ...d,
           messages: [

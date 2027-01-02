@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalTimers:off
 import {
   app,
   BaseWindow,
@@ -10,6 +11,7 @@ import {
   shell,
   WebContentsView,
 } from "electron";
+import { writeFileSync } from "node:fs";
 import * as Schema from "effect/Schema";
 import { watchOwner } from "./owner.ts";
 
@@ -80,12 +82,28 @@ app.on("web-contents-created", () => {
 // A hidden window paints one frame a second under Xvfb, so each click waits seconds for a stable box.
 if (process.platform === "linux" && process.env["PICO_TEST_HIDDEN"] === undefined)
   app.on("web-contents-created", (_event, contents) => {
-    // A view has no ready-to-show, and its page paints only once its window is shown.
-    contents.once("did-finish-load", () => {
+    contents.once("ready-to-show", () => {
       const window = windowOf(contents);
       // Xvfb's resting pointer is inside every shown window and sends it mouse events of its own.
       window?.setIgnoreMouseEvents(true);
       window?.showInactive();
+    });
+  });
+// Playwright's connection makes a hidden page run as if it were shown, so a test of what a window that is
+// never shown does starts the app on its own and reads this file.
+const shownReport = process.env["PICO_TEST_SHOWN_REPORT"];
+if (shownReport !== undefined)
+  app.on("web-contents-created", (_event, contents) => {
+    let readyToShow = false;
+    contents.once("ready-to-show", () => void (readyToShow = true));
+    contents.once("did-finish-load", async () => {
+      const seen: unknown = await contents.executeJavaScript(`new Promise((done) => {
+        let frames = 0;
+        const tick = () => ++frames < 20 ? requestAnimationFrame(tick) : done({ state: document.visibilityState, frames });
+        requestAnimationFrame(tick);
+        setTimeout(() => done({ state: document.visibilityState, frames }), 3000);
+      })`);
+      writeFileSync(shownReport, JSON.stringify({ ...Object(seen), readyToShow }));
     });
   });
 if (process.env["PICO_TEST_FRAMES"] !== undefined) {
@@ -140,7 +158,7 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
       }
       void sample();
     };
-    contents.once("did-finish-load", () => void sample());
+    contents.once("ready-to-show", () => void sample());
   });
 }
 app.relaunch = () => {

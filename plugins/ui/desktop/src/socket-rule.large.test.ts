@@ -1,4 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalTimers:off
 import { expect, layer } from "@effect/vitest";
+import { readFileSync, writeFileSync } from "node:fs";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Frame, Page } from "playwright";
@@ -33,17 +35,60 @@ const attempt = (where: Page | Frame, url: string, inEmptyFrame: boolean) =>
     [url, inEmptyFrame] as const,
   );
 
+const workerSource = `onmessage = ({ data }) => {
+  const socket = new WebSocket(data);
+  socket.onopen = () => {
+    postMessage("open");
+    socket.close();
+  };
+  socket.onerror = () => postMessage("error");
+};`;
+
+// Adds a worker script to the page's files, since the page's CSP allows workers from its own origin only.
+const addWorkerFile = (page: { readonly dir: string }) => {
+  writeFileSync(`${page.dir}/desktop/probe-worker.js`, workerSource);
+  const list = JSON.parse(readFileSync(`${page.dir}/page.json`, "utf8")) as {
+    shells: { desktop: Array<unknown> };
+  };
+  list.shells.desktop.push({
+    path: "probe-worker.js",
+    sha256: "",
+    size: workerSource.length,
+    type: "text/javascript",
+  });
+  writeFileSync(`${page.dir}/page.json`, JSON.stringify(list));
+};
+
+// Opens a WebSocket from a worker of the page or frame: the page's own script file, or a blob worker, which
+// only a frame with no CSP of the page may start.
+const attemptInWorker = (where: Page | Frame, url: string, file: string | undefined) =>
+  where.evaluate(
+    ([target, script, source]) =>
+      new Promise<Attempt>((resolve) => {
+        const worker = new Worker(
+          script === undefined ? URL.createObjectURL(new Blob([String(source)])) : script,
+        );
+        worker.onmessage = ({ data }) => {
+          resolve(data as Attempt);
+          worker.terminate();
+        };
+        worker.postMessage(String(target));
+      }),
+    [url, file, workerSource] as const,
+  );
+
 layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("the WebSocket rule of the desktop window", (it) => {
   it.effect(
-    "lets the page open a WebSocket to its own pico/server only, also once pico restarted on another port, refuses it to another program's port from the page and from an empty frame of it, and leaves a sandboxed frame what it could do",
+    "lets the page open a WebSocket to its own pico/server only, also once pico restarted on another port, refuses it to another program's port from the page, an empty frame of it and a worker of it, and leaves a sandboxed frame and its worker alone",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const page = yield* BarePage;
         yield* putPage(home, page, []);
+        addWorkerFile(page);
         const bare = startServer(home, serverDir, [
           daemonOf(Effect.succeed({ page: page.id, plugins: [] })),
         ]);
@@ -64,6 +109,13 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
         const elsewhere = `ws://127.0.0.1:${other.port}/`;
         expect(yield* promise(() => attempt(window.page, elsewhere, false))).toBe("error");
         expect(yield* promise(() => attempt(window.page, elsewhere, true))).toBe("error");
+        const script = `/${page.id}/probe-worker.js`;
+        expect(yield* promise(() => attemptInWorker(window.page, elsewhere, script))).toBe("error");
+        const { token } = JSON.parse(readFileSync(`${serverDir}/server.json`, "utf8")) as {
+          token: string;
+        };
+        const pico = `ws://127.0.0.1:${first.port}/rpc?token=${token}`;
+        expect(yield* promise(() => attemptInWorker(window.page, pico, script))).toBe("open");
 
         yield* promise(() =>
           window.page.evaluate((id) => {
@@ -81,6 +133,7 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
           }
         });
         expect(yield* promise(() => attempt(sandboxed, elsewhere, false))).toBe("open");
+        expect(yield* promise(() => attemptInWorker(sandboxed, elsewhere, undefined))).toBe("open");
         yield* promise(() =>
           sandboxed.evaluate((id) => {
             const frame = document.createElement("iframe");

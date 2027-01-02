@@ -11,6 +11,18 @@ import {
 import type { WindowContext } from "../window-context.ts";
 import { start } from "./start.ts";
 
+declare global {
+  namespace Electron {
+    interface WebPreferences {
+      // Without it, a view's page gets no ready-to-show and no frames while its window is hidden.
+      show?: boolean;
+    }
+    interface WebContents {
+      once(event: "ready-to-show", listener: () => void): this;
+    }
+  }
+}
+
 // Electron emits ready only after the main module has finished evaluating, so the loader must not wait
 // for what this returns.
 export default ({ dir, failed }: WindowContext) =>
@@ -37,15 +49,10 @@ export default ({ dir, failed }: WindowContext) =>
             sandbox: true,
             nodeIntegration: false,
             spellcheck: false,
+            show: true,
           },
         }),
       showOpenDialog: (window, options) => dialog.showOpenDialog(window, options),
     },
-    {
-      argv: process.argv,
-      env: process.env,
-      dir,
-      failed,
-      platform: process.platform,
-    },
+    { argv: process.argv, env: process.env, dir, failed, platform: process.platform },
   );

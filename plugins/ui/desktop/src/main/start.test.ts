@@ -28,6 +28,19 @@ describe("the desktop app's main process", () => {
     });
   });
 
+  it("shows its window once the page is ready to show, and not before", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: appDir,
+      platform: "darwin",
+    });
+    expect(electron.events).toStrictEqual(["ready"]);
+    electron.ready();
+    expect(electron.events).toStrictEqual(["ready", "show"]);
+  });
+
   it("hides the title bar of its window on macOS, with the system's buttons over the page, and keeps the system's title bar on Windows and Linux", async () => {
     const titleBars = [];
     for (const platform of ["darwin", "win32", "linux"] as const) {

@@ -13,7 +13,7 @@ export const partitionOf = (launch: Launch) =>
 
 const decodeEndpoint = Schema.decodeUnknownOption(Schema.fromJsonString(Endpoint));
 
-// The port pico/server listens on now, read on each call since it changes when pico restarts.
+// The port pico/server listens on now, read on each call since it can change when pico restarts.
 export const serverPort = async (launch: Launch) => {
   if (launch._tag === "NoHome") return undefined;
   try {
@@ -24,11 +24,11 @@ export const serverPort = async (launch: Launch) => {
   }
 };
 
-// The origin of a frame that the page sandboxed, which the CSP's own rule still governs.
+// The origin of a frame that the page sandboxed. Its frame.html is served without the page's CSP.
 const opaqueOrigin = "null";
 
 // Whether a WebSocket may open. The page and any frame that shares its origin may reach only the port of its own
-// pico/server. A sandboxed frame has an opaque origin and keeps what the CSP allows. A request with no frame
+// pico/server. The rule leaves a sandboxed frame, which has an opaque origin, alone. A request with no frame
 // origin, such as one from a worker or a destroyed frame, is judged as the page's.
 export const mayOpenSocket = (
   url: string,

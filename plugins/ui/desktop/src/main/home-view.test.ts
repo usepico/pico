@@ -51,7 +51,7 @@ describe("the view of a home", () => {
     }
   });
 
-  it("holds a frame of the page that shares its origin to the same port, and leaves a sandboxed frame what the page's CSP allows", async () => {
+  it("holds a frame of the page that shares its origin to the same port, and leaves a sandboxed frame alone", async () => {
     const home = homeOn(5001);
     try {
       const electron = await started(home.dir);
@@ -124,8 +124,12 @@ describe("the view of a home", () => {
   it("fills the window with the page, as the window resizes, and closes the page with the window", async () => {
     const electron = await started("/homes/a");
     expect(electron.bounds).toStrictEqual([{ x: 0, y: 0, width: 1024, height: 680 }]);
+    electron.content.size = [1280, 720];
     electron.emit("resize");
-    expect(electron.bounds).toHaveLength(2);
+    expect(electron.bounds).toStrictEqual([
+      { x: 0, y: 0, width: 1024, height: 680 },
+      { x: 0, y: 0, width: 1280, height: 720 },
+    ]);
     electron.emit("closed");
     expect(electron.events).toContain("close view");
   });

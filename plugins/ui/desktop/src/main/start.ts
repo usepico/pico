@@ -91,10 +91,7 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
   // A standard, secure scheme gives the page an origin of its own, which OPFS and module workers
   // need; file:// pages have none.
   protocol.registerSchemesAsPrivileged([
-    {
-      scheme,
-      privileges: { standard: true, secure: true, supportFetchAPI: true },
-    },
+    { scheme, privileges: { standard: true, secure: true, supportFetchAPI: true } },
   ]);
   const home = homeFrom(argv, env, platform);
   // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
@@ -115,11 +112,7 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
       name: "main",
       windowStatePersistence: true,
       ...(hasOverlayTitleBar(platform)
-        ? {
-            titleBarStyle: "hidden",
-            titleBarOverlay: true,
-            trafficLightPosition: { x: 16, y: 14 },
-          }
+        ? { titleBarStyle: "hidden", titleBarOverlay: true, trafficLightPosition: { x: 16, y: 14 } }
         : {}),
     });
     // A page with other window code than this runs has the app start again, as the window code cannot
@@ -137,8 +130,8 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
         app.quit();
       },
     });
-    // Shown once the page has loaded, so no frame of the window's own white comes first.
-    if (!background) view.webContents.once("did-finish-load", () => window.show());
+    // Shown once the page has painted, so no frame of the window's own white comes first.
+    if (!background) view.webContents.once("ready-to-show", () => window.show());
     // Electron's default menu holds Close Window on Command+W, which would close the window past a dialog
     // or with pico/keys-ui off. Its close item moves to Shift+Command+W and still closes the window.
     const base = menu.current();

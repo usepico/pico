@@ -38,7 +38,7 @@ export interface ViewContents {
     event: "will-navigate",
     listener: (event: { readonly url: string; readonly preventDefault: () => void }) => void,
   ) => void;
-  readonly once: (event: "did-finish-load", listener: () => void) => void;
+  readonly once: (event: "ready-to-show", listener: () => void) => void;
   readonly setWindowOpenHandler: (
     handler: (details: { readonly url: string }) => { readonly action: "deny" },
   ) => void;

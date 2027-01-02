@@ -49,9 +49,23 @@ catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows a
 [[mutant]]
 id = 'desktop main: --background still shows the window'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'if (!background) view.webContents.once("did-finish-load", () => window.show());'
+find = 'if (!background) view.webContents.once("ready-to-show", () => window.show());'
 replace = 'window.show();'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
+
+[[mutant]]
+id = 'desktop main: the window shows before its page is ready to show'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'if (!background) view.webContents.once("ready-to-show", () => window.show());'
+replace = 'if (!background) window.show();'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "shows its window once the page is ready to show, and not before" }
+
+[[mutant]]
+id = 'desktop main: the view of a window that is never shown gets no frames'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = '            show: true,'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/window-shown.large.test.ts', harness = 'vitest-large', title = "has a page that is ready to show, visible and painting frames while its window is never shown" }
 
 [[mutant]]
 id = 'desktop main: --background becomes an accessory only once the app is ready'
@@ -3433,7 +3447,7 @@ file = 'plugins/ui/desktop/src/main/main.ts'
 find = 'export default ({ dir, failed }: WindowContext) =>'
 replace = 'export default ({ dir }: WindowContext) =>'
 catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
-  '      failed,',
+  '    { argv: process.argv, env: process.env, dir, failed, platform: process.platform },',
 ] }
 
 [[mutant]]
@@ -3465,6 +3479,13 @@ file = 'plugins/ui/desktop/src/main/load.ts'
 find = '    writeSync(2, line);'
 replace = '    process.stderr.write(line);'
 catcher = { test = 'plugins/ui/desktop/src/main/loader.large.test.ts', harness = 'vitest-large', title = "runs the copy, and ends well, when the page's window code does not load and nothing reads stderr" }
+
+[[mutant]]
+id = 'desktop main: a page repaired under the id that failed is not tried'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'code !== own && code !== failedCode'
+replace = 'code !== own && failed === undefined'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "starts the app again for a page that got other code after its code did not load, under the same id or another" }
 
 [[mutant]]
 id = 'desktop main: each ask for the page while the app starts again starts it once more'
@@ -3541,21 +3562,21 @@ id = 'desktop socket rule: a sandboxed frame is held to the port'
 file = 'plugins/ui/desktop/src/main/socket-rule.ts'
 find = '''if (frameOrigin === opaqueOrigin) return true;'''
 replace = '''if (frameOrigin === "never") return true;'''
-catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = "holds a frame of the page that shares its origin to the same port, and leaves a sandboxed frame what the page's CSP allows" }
+catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = "holds a frame of the page that shares its origin to the same port, and leaves a sandboxed frame alone" }
 
 [[mutant]]
 id = 'desktop socket rule: a request with no frame opens'
 file = 'plugins/ui/desktop/src/main/socket-rule.ts'
 find = '''if (frameOrigin === opaqueOrigin) return true;'''
 replace = '''if (frameOrigin === undefined || frameOrigin === opaqueOrigin) return true;'''
-catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = "holds a frame of the page that shares its origin to the same port, and leaves a sandboxed frame what the page's CSP allows" }
+catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = "holds a frame of the page that shares its origin to the same port, and leaves a sandboxed frame alone" }
 
 [[mutant]]
 id = 'desktop view: the rule is not on the partition'
 file = 'plugins/ui/desktop/src/main/home-view.ts'
 find = '''session.webRequest.onBeforeRequest({ urls: ["ws://*/*", "wss://*/*"] }, (details, callback) => {'''
 replace = '''session.webRequest.onBeforeRequest({ urls: ["ws://*/*never"] }, (details, callback) => {'''
-catcher = { test = 'plugins/ui/desktop/src/socket-rule.large.test.ts', harness = 'vitest-large', title = "lets the page open a WebSocket to its own pico/server only, also once pico restarted on another port, refuses it to another program's port from the page and from an empty frame of it, and leaves a sandboxed frame what it could do" }
+catcher = { test = 'plugins/ui/desktop/src/socket-rule.large.test.ts', harness = 'vitest-large', title = "lets the page open a WebSocket to its own pico/server only, also once pico restarted on another port, refuses it to another program's port from the page, an empty frame of it and a worker of it, and leaves a sandboxed frame and its worker alone" }
 
 [[mutant]]
 id = 'desktop view: the page does not fill the window after a resize'

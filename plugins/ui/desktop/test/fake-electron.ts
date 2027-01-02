@@ -91,6 +91,7 @@ export const fakeElectron = (
   const load = { next: (): Promise<void> => Promise.resolve() };
   const handlers: Array<(request: Request) => Response | Promise<Response>> = [];
   const views: Array<unknown> = [];
+  const content = { size: [1024, 680] };
   const windowListeners: Array<[string, (event: { readonly preventDefault: () => void }) => void]> =
     [];
   const partitions: Array<{ readonly partition: string; readonly preload: string }> = [];
@@ -126,7 +127,7 @@ export const fakeElectron = (
       windows.push(options);
       const window = {
         contentView: { addChildView: (view) => void views.push(view) },
-        getContentSize: () => [1024, 680],
+        getContentSize: () => content.size,
         on: (event: string, listener: (event: { readonly preventDefault: () => void }) => void) =>
           void windowListeners.push([event, listener]),
         show: () => void events.push("show"),
@@ -186,6 +187,8 @@ export const fakeElectron = (
     views,
     partitions,
     bounds: bounds_,
+    // What the window's content area measures from now on.
+    content,
     // Emits an event of the window, as Electron does.
     emit: (event: string) =>
       windowListeners.forEach(

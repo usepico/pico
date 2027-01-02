@@ -26,7 +26,7 @@ import {
   settled,
   promise,
 } from "../test/layout-window.ts";
-import { long, look, open, railHome } from "../test/message-rail.ts";
+import { long, look, open, railHome, said } from "../test/message-rail.ts";
 import { FirstParty } from "../test/pico.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -44,7 +44,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* resizedTo(window, 1400, 900);
         yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
 
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
         yield* sendFrom(page, "First from the top", "enter");
         yield* atTheEnd(page, "First from the top");
@@ -64,7 +64,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* atTheEnd(page, "Third at the end");
 
         yield* promise(() => page.emulateMedia({ reducedMotion: "reduce" }));
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
         const landing = yield* promise(async () => {
           const seen = sampling(page);
@@ -155,7 +155,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const wheeled = yield* anchor(page);
         expect((yield* view(page)).scrollTop).toBeLessThan(-80);
         yield* promise(() => page.getByRole("button", { name: "Stop", exact: true }).click());
-        yield* promise(() => page.getByText("Interrupted").first().waitFor({ timeout: 20_000 }));
+        yield* promise(() =>
+          page
+            .getByTestId("conversation-ui/row")
+            .getByText("Interrupted")
+            .waitFor({ timeout: 20_000 }),
+        );
         yield* Effect.sleep("2 seconds");
         expect((yield* view(page)).scrollTop).toBeLessThan(-80);
         const kept = yield* anchorTop(page, wheeled?.seqs ?? "");
@@ -171,7 +176,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* open(window, long);
         yield* resizedTo(window, 1400, 900);
         yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
         yield* promise(async () => {
           await field(page).fill("Sent with no focus");
@@ -201,9 +206,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* open(window, long);
         yield* resizedTo(window, 1400, 900);
         yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
-        yield* moveToNewSpace(window, 0, "Sessions");
+        yield* moveToNewSpace(window, "Sessions");
         yield* openFromTree(window, long);
         yield* promise(() => field(page).waitFor());
         const tops = () =>

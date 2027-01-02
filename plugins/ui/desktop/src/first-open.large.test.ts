@@ -113,7 +113,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* showsChat(second);
         expect(yield* draftCount(second)).toBe(1);
         yield* promise(() =>
-          tabIn(second, 0, "New session")
+          tabIn(second, "New session")
             .getByRole("button", { name: /^Close/u })
             .click(),
         );
@@ -180,7 +180,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         const home = yield* awayHome();
         const userData = yield* tempDir;
         const away = yield* launch(home.home, userData);
-        const blank = away.page.locator(".pico-empty").first();
+        const blank = away.page.getByTestId("ui-desktop/empty-panel");
         yield* promise(() => blank.waitFor({ state: "attached" }));
         // The blank page waits a second before it shows, as the connection line does, so a start that is
         // about to have its chat does not flash it.
@@ -282,10 +282,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         const field = window.page.locator(".pico-empty-title");
-        yield* promise(() => window.page.locator(".pico-empty[data-pending]").waitFor());
+        yield* promise(() =>
+          window.page
+            .getByTestId("ui-desktop/empty-panel")
+            .and(window.page.locator("[data-pending]"))
+            .waitFor(),
+        );
         yield* promise(() => field.focus());
         yield* promise(() => window.page.keyboard.type("Plans"));
-        yield* promise(() => window.page.locator(".pico-empty:not([data-pending])").waitFor());
+        yield* promise(() =>
+          window.page
+            .getByTestId("ui-desktop/empty-panel")
+            .and(window.page.locator(":not([data-pending])"))
+            .waitFor(),
+        );
         yield* Effect.sleep("7 seconds");
         expect(yield* promise(() => field.inputValue())).toContain("Plans");
         expect(

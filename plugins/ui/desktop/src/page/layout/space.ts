@@ -175,6 +175,7 @@ export const makeSpace = ({
 }): Space => {
   // Shown until the Spaces are shown, so that dockview lays it out at its real size.
   const holder = element("div", "pico-space-dock");
+  holder.dataset["space"] = id;
   holder.classList.toggle("pico-no-sidebar", saved === undefined || !showedSidebar(saved.dock));
   parent.append(holder);
   let made: Space | undefined;

@@ -66,8 +66,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         });
         yield* settled(panels(window), (shown) => shown.length === 1);
 
-        yield* openFromMenu(window, 0, "me/mine/panel");
-        const tab = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "me/mine/panel");
+        const tab = yield* shownIn(window);
         yield* click(tab, "Ask");
         yield* promise(() => tab.getByText("asked 1").waitFor({ timeout: 5_000 }));
         yield* showSidebarTree(window);

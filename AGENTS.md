@@ -175,52 +175,24 @@ bun run install:home --home /tmp/pico-dev    # builds usepico and pico-launcher,
 
 ## Tests
 
-GitHub Actions runs the tests. On a PR, the `test-shards` jobs split the test files that import what
-the PR changes, or every fast test file when it changes `bun.lock`, a `package.json`, a tsconfig, a
-patch or a vitest config, into three shards, and the `tests` job passes only when every shard
-succeeded. The `slow-tests` job runs only the slow test files the PR adds or edits. Each push to
-`main` runs the format, lint and type checks and every fast test, and opens an issue labeled
-`main-failure` when one fails; it blocks no PR. The daily run runs every test and every mutant, and
-opens an issue labeled `daily-failure` when one fails.
-
 A test file that takes more than 15 seconds on the PR runner, or starts a browser or Electron, is a
-slow test: name it `*.large.test.ts`. Before you push a change to what a slow test covers, run that
-file with `bun run test:large <file>`.
+slow test: name it `*.large.test.ts`. A PR runs only the slow tests it edits, so before you push a
+change to what a slow test covers, run that file with `bun run test:large <file>`.
 
-Find an element in a slow test by its test id, `page.getByTestId("workspaces-ui/session-row")`. The
-plugin that draws the element sets `data-testid="<plugin dir>/<what it is>"`, and releases keep it.
-Pick one of several by its content or its own id, never by position (`nth`, `first`, `last`,
-`:nth-child`) or page structure. To check an order, read the whole list and compare it. Find by role
-and name when the name is what the test checks.
-
-A PR that moves tests between files shows `bun run split-proof <base> <head>` with nothing changed
-or removed.
+Find an element in a slow test by its test id, which the plugin that draws it sets as
+`data-testid="<plugin dir>/<what it is>"`. Find by role and name when the name is what the test
+checks.
 
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
 (`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior
-catches it. The `mutants` check passes only when all four `mutant-shards` jobs succeeded. Each runs
-`bun run mutate changed --direct --shard <i>/4 <base>`, catchwire's `changed`, on its share of the
-mutants: it fails when a source file ends with more code lines than at the merge base and no added
-or changed mutant points at that file. Together the shards run every added or changed mutant. They
-run with `--direct`, so they also rerun the mutants whose files or catcher tests the PR touches, but
-not those only a `select` glob reaches; the daily run runs every mutant and catches a change that
-weakens a mutant's catcher through another file.
-Later pushes to a PR reuse the caught verdicts that any shard of its earlier runs saved in the Actions
-cache, so a mutant whose inputs are unchanged does not run again; a change to a helper that a catcher
-imports can leave a cached caught verdict that the daily run then finds.
-Reviewers check that each new behavior has its own mutant.
+catches it.
 
 Write a property test, with `it.prop` and `property()` from `@usepico/kernel/testing`, for a
 writer and reader pair, or for a store that takes a sequence of operations and is read back later.
 A counterexample it finds becomes a plain example test next to the fix.
 
-To find behaviors no test pins, run `bun run mutate:sweep <package dir>` by hand, never in CI;
-close each real gap it prints with a test change and a mutant.
-
-A PR that deletes or renames a field, option, action, stage, name or code path deletes the tests
-and mutants that covered it, and adds no test or mutant that checks it stays gone, such as a
-`@ts-expect-error` for the old name or a mutant that brings it back. Tests and mutants of current
-behavior stay.
+A PR that moves tests between files shows `bun run split-proof <base> <head>` with nothing changed
+or removed.
 
 ## Review
 

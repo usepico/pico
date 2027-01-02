@@ -42,6 +42,7 @@ const plugins = [
   "markdown-ui",
   "mentions",
   "mentions-ui",
+  "mermaid",
   "mermaid-ui",
   "message-rail-ui",
   "models",

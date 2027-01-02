@@ -12,6 +12,7 @@ export default Effect.gen(function* () {
   yield* sql`CREATE TABLE open (
   child TEXT PRIMARY KEY REFERENCES children (child),
   job TEXT NOT NULL UNIQUE,
+  start INTEGER NOT NULL,
   prompt TEXT
 ) STRICT`;
 });

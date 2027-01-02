@@ -13,6 +13,7 @@ import {
   promise,
   settled,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -109,8 +110,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() =>
           conversation
-            .getByText("Reply to: 1. Which model reviews commands?", { exact: false })
-            .first()
+            .getByTestId("conversation-ui/row")
+            .filter({ hasText: "Reply to: 1. Which model reviews commands?" })
             .waitFor({ timeout: 20_000 }),
         );
         expect(yield* promise(() => card.count())).toBe(0);
@@ -184,7 +185,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
         const own = { inCard: true, what: "Your own answer" };
 
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings", undefined, panelWith(window, "Sessions"));
         yield* press(window, mod("l"));
         yield* settled(where(), (now) => now.what === own.what);
         yield* promise(() => page.keyboard.type("hello"));
@@ -192,14 +193,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => card.getByRole("textbox", { name: "Your own answer" }).inputValue()),
         ).toBe("hello");
 
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings", undefined, panelWith(window, "Sessions"));
         yield* openFromTree(window, s1);
         yield* settled(where(), (now) => now.what === own.what);
 
         for (let n = 0; n < 3; n += 1)
           yield* promise(() => card.getByRole("button", { name: "Next question" }).click());
         yield* promise(() => card.getByRole("heading", { name: "Review your answers" }).waitFor());
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings", undefined, panelWith(window, "Sessions"));
         yield* press(window, mod("l"));
         yield* settled(where(), (now) => now.what === "Review your answers");
 
@@ -325,7 +326,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         const row = page
           .getByRole("region", { name: "Sidebar" })
-          .locator(`[title$="${s1}"] > button`);
+          .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${s1}"]`);
         yield* promise(() => row.focus());
         yield* script("pico/loop/send", {
           session: s1,
@@ -379,7 +380,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         const row = page
           .getByRole("region", { name: "Sidebar" })
-          .locator(`[title$="${s1}"] > button`);
+          .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${s1}"]`);
         yield* promise(() => row.focus());
         yield* script("pico/loop/send", {
           session: s1,
@@ -431,7 +432,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         const row = page
           .getByRole("region", { name: "Sidebar" })
-          .locator(`[title$="${s1}"] > button`);
+          .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${s1}"]`);
         yield* promise(() => row.focus());
         yield* answered(yield* newestAsk(script));
         yield* promise(() => card.waitFor({ state: "detached", timeout: 20_000 }));

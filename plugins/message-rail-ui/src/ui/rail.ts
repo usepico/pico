@@ -53,7 +53,10 @@ export const Rail = Html.component({
     if (ticks.length < 2) return h.span;
     const current = currentOf(rows, ticks, at);
     const tick = (index: number) =>
-      h.span.class(styles.tick).attr("data-current", index === current ? "" : undefined);
+      h.span
+        .class(styles.tick)
+        .attr("data-testid", "message-rail-ui/tick-mark")
+        .attr("data-current", index === current ? "" : undefined);
     return h.nav
       .class(styles.rail)
       .attr("aria-label", "Your messages")
@@ -64,21 +67,26 @@ export const Rail = Html.component({
       .on("pointerleave", RailMessage.Left())
       .onMount(CenterCurrent())
       .children(
-        h.div.class(styles.ticks).children(
-          ticks.map(({ seq, text }, index) =>
-            h.button
-              .key(`tick ${seq}`)
-              .class(styles.target)
-              .attr("type", "button")
-              .attr("aria-label", `Message ${index + 1}: ${text.slice(0, 80)}`)
-              .attr("aria-current", index === current ? "true" : "false")
-              .on("click", RailMessage.Jumped({ seq }))
-              .children(tick(index)),
+        h.div
+          .class(styles.ticks)
+          .attr("data-testid", "message-rail-ui/ticks")
+          .children(
+            ticks.map(({ seq, text }, index) =>
+              h.button
+                .key(`tick ${seq}`)
+                .class(styles.target)
+                .attr("type", "button")
+                .attr("data-testid", "message-rail-ui/tick")
+                .attr("aria-label", `Message ${index + 1}: ${text.slice(0, 80)}`)
+                .attr("aria-current", index === current ? "true" : "false")
+                .on("click", RailMessage.Jumped({ seq }))
+                .children(tick(index)),
+            ),
           ),
-        ),
         h.div
           .class(styles.list)
           .attr("aria-hidden", "true")
+          .attr("data-testid", "message-rail-ui/list")
           .children(
             h.p.class(styles.label).children("Your messages"),
             ticks.map(({ seq, text }, index) =>
@@ -88,10 +96,14 @@ export const Rail = Html.component({
                 .attr("type", "button")
                 .attr("tabindex", "-1")
                 .attr("data-row", "")
+                .attr("data-testid", "message-rail-ui/row")
                 .attr("data-current", index === current ? "" : undefined)
                 .on("click", RailMessage.Jumped({ seq }))
                 .children(
-                  h.span.class(styles.number).children(String(index + 1)),
+                  h.span
+                    .class(styles.number)
+                    .attr("data-testid", "message-rail-ui/row-number")
+                    .children(String(index + 1)),
                   h.span.class(styles.text).children(text),
                   tick(index),
                 ),

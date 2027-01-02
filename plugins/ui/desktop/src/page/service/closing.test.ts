@@ -12,7 +12,7 @@ import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import { SessionId } from "@usepico/transcript/api";
 import { FrontEnd, LayoutStore, pageWritten, type Saved } from "@usepico/ui-desktop/front-end";
-import { DraftStore, shownTabs } from "@usepico/ui-page/front-end";
+import { DraftStore, PlaceStore, shownTabs } from "@usepico/ui-page/front-end";
 import { deviceDbAt, picoHome } from "@usepico/ui-page/testing";
 import { serveRoutes } from "../../../test/daemon.ts";
 
@@ -77,19 +77,21 @@ const pageOver = (database: Context.Context<Layer.Success<ReturnType<typeof devi
       scope,
       drafts: Context.get(context, DraftStore),
       layout: Context.get(context, LayoutStore),
+      places: Context.get(context, PlaceStore),
     };
   });
 
 it.effect(
-  "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone",
+  "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone",
   () =>
     Effect.gen(function* () {
       const database = yield* Layer.build(Layer.orDie(deviceDbAt()));
-      const { drafts, layout, scope } = yield* pageOver(database);
+      const { drafts, layout, places, scope } = yield* pageOver(database);
       const sql = Context.get(database, SqlClient.SqlClient);
       const changes = [
         Effect.sync(() => layout.save(saved)),
         drafts.update(session, (draft) => ({ ...draft, text: "hello" })),
+        places.of("tab-1", "a.txt").keep({ top: 900 }),
       ];
       for (const change of changes) {
         const busy = yield* Deferred.make<void>();

@@ -191,7 +191,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.keyboard.press("ControlOrMeta+n"));
         yield* settled(chip(), (label) => label === "No workspace");
         yield* backToSession();
-        yield* openFromMenu(window, 0, "New session");
+        yield* openFromMenu(window, "New session");
         yield* settled(chip(), (label) => label === "No workspace");
         yield* backToSession();
         yield* promise(() => window.page.keyboard.press("ControlOrMeta+k"));
@@ -199,8 +199,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.keyboard.type("New session"));
         yield* promise(() =>
           window.page
-            .getByRole("option", { name: /^New session/u })
-            .first()
+            .getByTestId("palette-ui/option")
+            .filter({ hasText: /^New session/u })
             .click(),
         );
         yield* settled(chip(), (label) => label === "No workspace");

@@ -61,4 +61,5 @@ export const thumbnail = <M>(h: Html.H<M>, session: SessionId, { id, name, sent 
     .class(styles.thumbnail)
     .attr("alt", name)
     .attr("title", name)
+    .attr("data-testid", "composer-ui/attached-image")
     .onMount(Drawn({ session, id, sent: sent ?? null }));

@@ -115,11 +115,11 @@ const launch = (home: string) =>
 
 const conversationOf = ({ page }: Window) => page.locator(`section[aria-label="Session ${s1}"]`);
 
-const replyShowing = (window: Window) =>
-  conversationOf(window)
-    .locator(`[aria-label="Conversation"] > div > ol > li[data-type="${assistant}"]`)
-    .filter({ hasText: "Files:" })
-    .last();
+const replyShowing = ({ page }: Window) =>
+  page
+    .getByTestId("conversation-ui/row")
+    .and(page.locator(`[data-type="${assistant}"]`))
+    .filter({ hasText: "Files:" });
 
 const openReply = (window: Window, send: Effect.Effect<unknown>) =>
   Effect.gen(function* () {
@@ -174,7 +174,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "1",
         ]);
         expect(yield* promise(() => readme.locator("input[type=checkbox]").count())).toBe(2);
-        yield* promise(() => readme.locator("pre code span").first().waitFor());
+        yield* settled(
+          promise(() => readme.locator("pre code span").filter({ visible: true }).count()),
+          (count) => count > 0,
+        );
         expect(yield* promise(() => readme.locator("[aria-label=Diagram] svg").count())).toBe(1);
         expect(yield* promise(() => readme.locator("[aria-label=Tree]").innerText())).toBe(
           "src\na.ts",
@@ -284,12 +287,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           )).filter((text) => text !== ""),
         ).toStrictEqual([]);
         yield* open("big", "big.md");
-        yield* promise(() => body("big.md").locator("h1").first().waitFor({ timeout: 30_000 }));
+        yield* settled(
+          promise(() => body("big.md").locator("h1").filter({ visible: true }).count()),
+          (count) => count > 0,
+          "30 seconds",
+        );
         yield* promise(() =>
-          window.page
-            .getByText(/^Showing the first 1(\.0)? MiB of /u)
-            .first()
-            .waitFor({ timeout: 10_000 }),
+          window.page.getByText(/^Showing the first 1(\.0)? MiB of /u).waitFor({ timeout: 10_000 }),
         );
         yield* promise(() =>
           body("big.md").getByText(lastShown, { exact: true }).waitFor({ timeout: 30_000 }),

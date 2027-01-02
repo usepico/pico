@@ -90,8 +90,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const open = (label: string, ready = true) =>
           Effect.gen(function* () {
             yield* promise(() => demo.click());
@@ -99,17 +99,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const body = page.locator(
               `[role=region][tabindex="0"][aria-label="${label === "Lines" ? "long.ts" : label}"]`,
             );
-            if (ready) yield* promise(() => body.locator("pre:not([aria-hidden])").waitFor());
+            if (ready) yield* promise(() => body.getByTestId("files-ui/text").waitFor());
             return body;
           });
-        const code = (body: Locator) => body.locator("pre:not([aria-hidden])");
-        const coloredIn = (body: Locator) => promise(() => code(body).locator("span span").count());
+        const code = (body: Locator) => body.getByTestId("files-ui/text");
+        const coloredIn = (body: Locator) =>
+          promise(() => code(body).getByTestId("files-ui/chunk").locator("span").count());
         const colorOf = (body: Locator, text: string) =>
           promise(() =>
             code(body)
-              .locator("span span", { hasText: text })
-              .first()
-              .evaluate((each) => getComputedStyle(each).color),
+              .getByText(text, { exact: true })
+              .evaluateAll((each) => [
+                ...new Set(each.map((token) => getComputedStyle(token).color)),
+              ]),
           );
 
         const harborBody = yield* open("harbor.ts");
@@ -117,9 +119,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const expectColors = (scheme: "light" | "dark") =>
           Effect.gen(function* () {
             const want = syntaxColors(scheme);
-            yield* settled(colorOf(harborBody, "const"), (color) => color === want["keyword"]);
-            expect(yield* colorOf(harborBody, '"north"')).toBe(want["string"]);
-            expect(yield* colorOf(harborBody, "// berth")).toBe(want["comment"]);
+            yield* settled(
+              colorOf(harborBody, "const"),
+              (colors) => colors.join() === want["keyword"],
+            );
+            expect(yield* colorOf(harborBody, '"north"')).toStrictEqual([want["string"]]);
+            expect(yield* colorOf(harborBody, "// berth")).toStrictEqual([want["comment"]]);
           });
         yield* appearance(window, "light");
         yield* expectColors("light");
@@ -153,7 +158,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               return {
                 text: each.textContent,
                 selection: selection?.toString(),
-                gutter: each.previousElementSibling?.textContent,
+                gutter: each.parentElement?.querySelector('[data-testid="files-ui/gutter"]')
+                  ?.textContent,
               };
             }),
           );
@@ -180,13 +186,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           // A heading, a tag and an attribute outside any fence have colors of their own.
           const want = syntaxColors("dark");
           if (source === "page.md")
-            expect(yield* colorOf(sourceBody, "# Title")).toBe(want["function"]);
+            expect(yield* colorOf(sourceBody, "# Title")).toStrictEqual([want["function"]]);
           else {
-            expect(yield* colorOf(sourceBody, source === "page.html" ? "class" : "width")).toBe(
-              want["number"],
-            );
-            expect(yield* colorOf(sourceBody, source === "page.html" ? "p" : "rect")).toBe(
-              want["function"],
+            expect(
+              yield* colorOf(sourceBody, source === "page.html" ? "class" : "width"),
+            ).toStrictEqual([want["number"]]);
+            expect(yield* colorOf(sourceBody, source === "page.html" ? "p" : "rect")).toStrictEqual(
+              [want["function"]],
             );
           }
         }
@@ -215,11 +221,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const before = yield* settled(place(), ({ middle }) => middle);
         yield* settled(coloredIn(marked), (count) => count > 0);
         expect(yield* place()).toStrictEqual(before);
-        expect(
-          yield* promise(() =>
-            code(marked).locator(":scope > span").last().locator("span").count(),
-          ),
-        ).toBe(0);
+        const plainChunk = code(marked)
+          .getByTestId("files-ui/chunk")
+          .filter({ hasText: "line400 =" });
+        expect(yield* promise(() => plainChunk.count())).toBe(1);
+        expect(yield* promise(() => plainChunk.locator("span").count())).toBe(0);
 
         const body = marked;
         yield* settled(coloredIn(body), (count) => count > 0);
@@ -244,11 +250,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(
           promise(() =>
             code(body)
-              .locator("span span", { hasText: "export" })
-              .last()
-              .evaluate((each) => getComputedStyle(each).color),
+              .getByTestId("files-ui/chunk")
+              .filter({ hasText: "added = 1;" })
+              .getByText("export", { exact: true })
+              .evaluateAll((each) => each.map((token) => getComputedStyle(token).color)),
           ),
-          (color) => color === syntaxColors("dark")["keyword"],
+          (colors) =>
+            colors.length > 0 && colors.every((color) => color === syntaxColors("dark")["keyword"]),
         );
       }).pipe(Effect.scoped),
     240_000,
@@ -283,8 +291,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const open = (label: string, file: string) =>
           Effect.gen(function* () {
             yield* promise(() => demo.click());
@@ -292,7 +300,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const body = page.locator(
               `[role=region][tabindex="0"][aria-label="${file}"] >> visible=true`,
             );
-            yield* promise(() => body.locator("pre:not([aria-hidden])").waitFor());
+            yield* promise(() => body.getByTestId("files-ui/text").waitFor());
             return body;
           });
         const scrollTo = (body: Locator, line: number) =>
@@ -306,7 +314,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() =>
             body.evaluate((each) => {
               const box = each.getBoundingClientRect();
-              const chunks = [...each.querySelectorAll("pre:not([aria-hidden]) > span")];
+              const chunks = [...each.querySelectorAll('[data-testid="files-ui/chunk"]')];
               const seen = chunks.filter((chunk) => {
                 const rect = chunk.getBoundingClientRect();
                 return rect.bottom > box.top && rect.top < box.bottom;
@@ -315,7 +323,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 seen: seen.length,
                 plainSeen: seen.filter((chunk) => chunk.childElementCount === 0).length,
                 colored: chunks.filter((chunk) => chunk.childElementCount > 0).length,
-                spans: each.querySelectorAll("pre:not([aria-hidden]) span span").length,
+                spans: each.querySelectorAll('[data-testid="files-ui/chunk"] span').length,
               };
             }),
           );
@@ -325,10 +333,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           startSampling(page, "opened", () => {
             const pre = document.querySelector(
-              "[role=region][aria-label='big.ts'] pre:not([aria-hidden])",
+              "[role=region][aria-label='big.ts'] [data-testid='files-ui/text']",
             );
             if ((pre?.textContent?.length ?? 0) === 0) return undefined;
-            return pre?.querySelector("span span") === null;
+            return pre?.querySelector("[data-testid='files-ui/chunk'] span") === null;
           }),
         );
         const body = yield* open("Big", "big.ts");
@@ -344,8 +352,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // A selection made in a chunk that is later colored, released, and colored again stays and copies the same.
         yield* promise(() =>
           body.evaluate((each) => {
-            const text = each.querySelector("pre:not([aria-hidden])") as HTMLElement;
-            const chunk = text.lastElementChild as HTMLElement;
+            const text = each.querySelector('[data-testid="files-ui/text"]') as HTMLElement;
+            const chunk = [...text.querySelectorAll('[data-testid="files-ui/chunk"]')].find(
+              (each) => each.textContent?.includes("line4990"),
+            ) as HTMLElement;
             const node = chunk.firstChild as Text;
             const from = node.data.indexOf("line4990");
             const range = document.createRange();
@@ -374,7 +384,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // A drag still going when chunks are colored and released keeps its start.
         const dragged = yield* promise(async () => {
-          const box = await body.locator("pre:not([aria-hidden])").boundingBox();
+          const box = await body.getByTestId("files-ui/text").boundingBox();
           if (box === null) return undefined;
           const at = (row: number) => ({ x: box.x + 40, y: box.y + 2 + row * 20 + 10 });
           await page.mouse.move(at(2).x, at(2).y);
@@ -414,7 +424,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 await new Promise((resolve) => requestAnimationFrame(resolve));
               await new Promise((resolve) => requestAnimationFrame(resolve));
               const box = each.getBoundingClientRect();
-              const seen = [...each.querySelectorAll("pre:not([aria-hidden]) > span")].filter(
+              const seen = [...each.querySelectorAll('[data-testid="files-ui/chunk"]')].filter(
                 (chunk) => {
                   const rect = chunk.getBoundingClientRect();
                   return rect.bottom > box.top && rect.top < box.bottom + box.height / 2;
@@ -432,7 +442,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("300 millis");
         expect(
           yield* promise(() =>
-            body.locator("pre:not([aria-hidden])").evaluate((each) => each.textContent),
+            body.getByTestId("files-ui/text").evaluate((each) => each.textContent),
           ),
         ).toBe(full);
 
@@ -445,7 +455,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(end.spans).toBeLessThan(2000);
         expect(
           yield* promise(() =>
-            body.locator("pre:not([aria-hidden])").evaluate((each) => each.textContent),
+            body.getByTestId("files-ui/text").evaluate((each) => each.textContent),
           ),
         ).toBe(full);
         yield* scrollTo(body, 0);
@@ -460,7 +470,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               "[role=region][tabindex='0'][aria-label='big.ts']",
             ) as HTMLElement;
             const box = pane.getBoundingClientRect();
-            return [...pane.querySelectorAll("pre:not([aria-hidden]) > span")]
+            return [...pane.querySelectorAll("[data-testid='files-ui/chunk']")]
               .filter((chunk) => {
                 const rect = chunk.getBoundingClientRect();
                 return rect.bottom > box.top && rect.top < box.bottom;
@@ -475,7 +485,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* settled(
             promise(() =>
               body
-                .locator("pre:not([aria-hidden])")
+                .getByTestId("files-ui/text")
                 .evaluate((each, n) => each.textContent?.endsWith(`added${n} = ${n};`), n),
             ),
             Boolean,
@@ -492,7 +502,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           startSampling(page, "linked", () => {
             const region = document.querySelector("[data-lines]")?.closest("[role=region]");
             const chunk = [
-              ...(region?.querySelectorAll("pre:not([aria-hidden]) > span") ?? []),
+              ...(region?.querySelectorAll("[data-testid='files-ui/chunk']") ?? []),
             ].find((each) => each.textContent?.includes("line3400 ="));
             const box = region?.getBoundingClientRect();
             const rect = chunk?.getBoundingClientRect();
@@ -517,7 +527,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const aligned = () =>
           promise(() =>
             marked.evaluate((each) => {
-              const text = each.querySelector("pre:not([aria-hidden])") as HTMLElement;
+              const text = each.querySelector('[data-testid="files-ui/text"]') as HTMLElement;
               const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
               const all = text.textContent ?? "";
               const from = all.indexOf("export const line3400 =");

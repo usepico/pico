@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { optionLabeled } from "../test/mention-options.ts";
 import { a, inputsOf } from "../test/drafts.ts";
 import { BuiltApp } from "../test/electron.ts";
 import { promise, settled } from "../test/layout-window.ts";
@@ -52,11 +53,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               expect(list.groups.at(-1)).toBe("Files");
               if (marked !== undefined)
                 expect(
-                  yield* promise(() => page.locator('[role="option"] mark').allInnerTexts()),
+                  yield* promise(() =>
+                    page.getByTestId("composer-ui/option").locator("mark").allInnerTexts(),
+                  ),
                 ).toStrictEqual(marked);
-              yield* promise(() =>
-                page.locator('[role="option"]').filter({ hasText: label }).first().click(),
-              );
+              yield* promise(() => optionLabeled(page, label).click());
             }),
           );
         yield* pick("@plan", "plan.md", ["plan"]);
@@ -125,7 +126,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "sends the absolute path of a file named with a space, brackets, #, a quote, Chinese, an emoji or a leading dot",
+    "sends the absolute path of a file named with a space, brackets, %, #, a quote, Chinese, an emoji or a leading dot",
     () =>
       Effect.gen(function* () {
         const names = [
@@ -136,6 +137,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "\u4e2d\u6587.md",
           "\u{1F642} smile.md",
           ".dot.md",
+          "[id].tsx",
+          "100%.md",
         ];
         const { home, window, field, problems } = yield* opened("", undefined, names);
         const { page } = window;
@@ -150,9 +153,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 page.keyboard.type(`@${name.replace(/^\./u, "").split(" ")[0]}`),
               );
               yield* settled(listOf(window), (now) => now.options.includes(name));
-              yield* promise(() =>
-                page.locator('[role="option"]').filter({ hasText: name }).first().click(),
-              );
+              yield* promise(() => optionLabeled(page, name).click());
             }),
           );
         }
@@ -165,6 +166,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
         );
         for (const name of names) expect(text, name).toContain(`${dir}/${name}`);
+        for (const name of ["[id].tsx", "100%.md"])
+          expect(text, name).toContain(`<mention name="@${name}"`);
+        const body = (text ?? "").slice(0, (text ?? "").indexOf("<mention"));
+        for (const name of ["[id].tsx", "100%.md"]) expect(body, name).toContain(`@${name}`);
+        const sentChips = yield* settled(
+          promise(() =>
+            page
+              .getByTestId("conversation-ui/user-bubble")
+              .getByTestId("composer-ui/chip")
+              .allInnerTexts(),
+          ),
+          (shown) => shown.length === names.length,
+        );
+        expect(sentChips).toStrictEqual(names.map((name) => `@${name}`));
         console.warn("RUN names:", Bun.inspect(names.map((name) => `${dir}/${name}`)));
         yield* closed(window);
       }).pipe(Effect.scoped),

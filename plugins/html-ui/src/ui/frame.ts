@@ -6,6 +6,7 @@ import * as Stream from "effect/Stream";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
+import { Scrolled } from "@usepico/files-ui/api";
 import { type FrameCommand, FrameReport, frameFile } from "@usepico/ui/client";
 import { contentViewportHeight, HtmlView, maxContentHeight } from "../api.ts";
 import styles from "./view.module.css";
@@ -63,13 +64,18 @@ interface Slot {
 const ShowFrame = Mount.makeStream(
   "ShowFrame",
   {
-    args: { html: Schema.String, title: Schema.String, mode: Schema.Literals(["content", "fill"]) },
+    args: {
+      html: Schema.String,
+      title: Schema.String,
+      mode: Schema.Literals(["content", "fill"]),
+      top: Schema.Finite,
+    },
   },
   (node: HTMLElement, first, changes) =>
     Stream.callback<typeof Message.Type>((heights) =>
       Effect.gen(function* () {
         let current = first;
-        let scroll = 0;
+        let scroll = first.top;
         let shown: Slot | undefined;
         let waiting: Slot | undefined;
         let held: number | undefined;
@@ -175,6 +181,8 @@ const ShowFrame = Mount.makeStream(
           if (slot === undefined) return;
           const report = Option.getOrUndefined(decode(event.data));
           if (report === undefined) return;
+          if (report.kind === "scroll" && report.reader && slot === shown)
+            Scrolled.emit(node, report.top);
           if (report.kind === "ready" || report.kind === "loaded") slot.reports += 1;
           if (report.kind === "pong") {
             slot.pongs += 1;
@@ -254,6 +262,6 @@ export const FrameView = Html.component({
             ? { height: "0px", "--html-ui-frame": `${contentViewportHeight}px` }
             : { height: `${Math.min(height, maxContentHeight)}px` },
       )
-      .onMount(ShowFrame({ html, title, mode }));
+      .onMount(ShowFrame({ html, title, mode, top: h.props.top ?? 0 }));
   },
 });

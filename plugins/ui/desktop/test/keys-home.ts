@@ -1,9 +1,19 @@
 // A home with a workspace and two automations of a user's plugin, and what a person sees of the keyboard
 // shortcuts in the desktop window.
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import type { Window } from "./electron.ts";
-import { launch, openFromMenu, panel as panelIn, panels, promise } from "./layout-window.ts";
-import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
+import type { Locator } from "playwright";
+import { launch, onlyPanel, openFromMenu, panels, promise, tabIn } from "./layout-window.ts";
+import {
+  FirstParty,
+  picoHomeWith,
+  type Shared,
+  scriptOn,
+  sharedHome,
+  startDaemon,
+} from "./pico.ts";
 import { type Files, panel, written } from "./user-plugins.ts";
 
 export const nightly = "me/nightly/nightly-tests";
@@ -73,6 +83,20 @@ export const homeWithAutomations = (
     });
     return { home, daemon, script, workspace: (created as { readonly id: string }).id };
   });
+
+// The home that tests of one file share when none needs a plugin or a restart of its own: the daemon starts when
+// the first of them asks for `Harbor.home`, and each test adds the sessions it uses, with ids and words of its own.
+export class Harbor extends Context.Service<
+  Harbor,
+  Shared<Effect.Success<ReturnType<typeof homeWithAutomations>>>
+>()("test/Harbor") {
+  // Brings the release along, as a test that asks for the home needs it too.
+  static readonly layer = sharedHome(Harbor, homeWithAutomations()).pipe(
+    Layer.provideMerge(FirstParty.layer),
+  );
+
+  static readonly home = Effect.flatMap(Harbor, ({ home }) => home);
+}
 
 export const press = ({ page }: Window, key: string) => promise(() => page.keyboard.press(key));
 
@@ -149,10 +173,19 @@ export const leftToBrowser = ({ page }: Window, key: string) =>
     }, key),
   );
 
-export const plus = (window: Window, n = 0) =>
-  panelIn(window, n).getByRole("button", { name: "Open a tab" });
+export const plus = (window: Window, group: Locator = onlyPanel(window)) =>
+  group.getByRole("button", { name: "Open a tab" });
 
-export const openTab = (window: Window, entry: string) => openFromMenu(window, 0, entry);
+// The text of each element that shows a notice of keys-ui. There are two, hidden and empty while none shows.
+export const noticeTexts = ({ page }: Window) =>
+  promise(async () => {
+    const texts = await page.getByTestId("keys-ui/notice").allTextContents();
+    if (texts.length === 0) throw new Error("the window draws no element for keys-ui notices");
+    return texts;
+  });
+
+export const openTab = (window: Window, entry: string, group?: Locator) =>
+  openFromMenu(window, entry, undefined, group);
 
 // What has the focus, by its tag, or by role=textbox for the message field, and its label.
 export const focused = ({ page }: Window) =>
@@ -170,8 +203,7 @@ export const show = (window: Window) =>
 
 export const message = ({ page }: Window) => page.getByRole("textbox", { name: "Message" });
 
-export const tabHeader = (window: Window, title: string) =>
-  panelIn(window, 0).getByRole("tab", { name: title, exact: true });
+export const tabHeader = tabIn;
 
 // A row of the shortcut list written with Ctrl as another system writes it: a Mac has Command for Mod
 // and ⌃⇥ for Ctrl+Tab.

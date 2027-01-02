@@ -5,6 +5,7 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
 import { openFromTree, panels, promise, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
+import { stepsRowWith, toolResultSeq } from "./steps-row.ts";
 
 export const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -47,7 +48,8 @@ export const homeWithEdits = (toml = "") =>
       );
     const write = (file: string, text: string) =>
       Effect.promise(() => Bun.write(`${project}/${file}`, text));
-    return { home, daemon, script, project, run, tagOf, write };
+    const callAt = (nth: number) => toolResultSeq(script, s1, nth);
+    return { home, daemon, script, project, run, callAt, tagOf, write };
   });
 
 export const launch = (home: string) =>
@@ -62,9 +64,10 @@ export const launch = (home: string) =>
     return window;
   });
 
-export const openCall = ({ page }: Window, nth: number) =>
+// Opens the steps row that holds the tool result at this seq, and its edit call.
+export const openCall = (window: Window, seq: number) =>
   Effect.gen(function* () {
-    const work = page.locator('li[data-type="pico/conversation-ui/steps"]').nth(nth);
+    const work = stepsRowWith(window, seq);
     yield* promise(() => work.getByRole("button", { name: /^Worked for/u }).click());
     yield* promise(() => work.getByRole("button", { name: "edit" }).click());
     return work;

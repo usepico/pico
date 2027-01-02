@@ -8,7 +8,11 @@ import { Links } from "./links.ts";
 import { isMod } from "../mod.ts";
 import { Layout } from "../tabs/layout.ts";
 
-const Target = Schema.Struct({ feature: Schema.String, props: Schema.Json });
+const Target = Schema.Struct({
+  feature: Schema.String,
+  props: Schema.Json,
+  at: Schema.optionalKey(Schema.Json),
+});
 
 const Opening = UiSchema.TaggedEnum({
   Claimed: {
@@ -49,7 +53,14 @@ export const OpenLink = Html.component({
   update: {
     Claimed: ($, claim) => $.evolve({ claim: () => claim }),
     Opened: ($, { target, where }) =>
-      $.run(Layout.make({ feature: target.feature, props: target.props, where })),
+      $.run(
+        Layout.make({
+          feature: target.feature,
+          props: target.props,
+          where,
+          ...(target.at === undefined ? {} : { at: target.at }),
+        }),
+      ),
   },
   subscriptions: ({ props: { href, base } }) => [
     Subscription.make("claim", [href, base], () =>

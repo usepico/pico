@@ -26,7 +26,7 @@ const launch = (home: string, userData: string) =>
     });
   });
 
-const rowsOf = ({ page }: Window) => page.locator('[aria-label="Conversation"] > div > ol > li');
+const rowsOf = ({ page }: Window) => page.getByTestId("conversation-ui/row");
 
 const rowTexts = (window: Window) =>
   promise(() =>
@@ -48,7 +48,7 @@ const rowTexts = (window: Window) =>
   );
 
 const shown = (window: Window, text: string) =>
-  promise(() => rowsOf(window).filter({ hasText: text }).first().waitFor({ timeout: 10_000 }));
+  promise(() => rowsOf(window).filter({ hasText: text }).waitFor({ timeout: 10_000 }));
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -81,7 +81,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const lists = () => sent.filter((each) => each === "Call pico/models/list").length;
         yield* promise(() => first.page.reload());
         yield* settled(panels(first), (layout) => layout.length === 1);
-        yield* openFromMenu(first, 0, "Sessions");
+        yield* openFromMenu(first, "Sessions");
         yield* promise(() => sessionRow(first, s1).click());
         yield* shown(first, replyTo("first"));
         const before = ["User first", `Agent ${replyTo("first")}`];

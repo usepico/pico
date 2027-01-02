@@ -42,12 +42,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* shownOnLinux(window);
           const { page } = window;
           yield* settled(panels(window), (shown) => shown.length === 1);
-          yield* openFromMenu(window, 0, "me/files-demo/demo");
+          yield* openFromMenu(window, "me/files-demo/demo");
           const press = (name: string) =>
             promise(() => page.getByRole("button", { name, exact: true }).click());
           yield* press("Text");
           yield* promise(() => page.getByText("second line").waitFor({ timeout: 15_000 }));
-          yield* promise(() => tabIn(window, 0, "me/files-demo/demo").click());
+          yield* promise(() => tabIn(window, "me/files-demo/demo").click());
           yield* press("Folder");
           yield* promise(() =>
             page

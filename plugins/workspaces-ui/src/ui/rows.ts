@@ -256,6 +256,7 @@ export const groupSection = (
     .key(id)
     .class(styles.group)
     .attr("aria-label", title)
+    .attr("data-testid", "workspaces-ui/group")
     .children(
       (isWorkspace(id) ? trigger({ _tag: "Workspace", id }) : h.div)
         .key("heading")

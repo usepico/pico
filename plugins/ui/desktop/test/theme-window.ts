@@ -92,3 +92,28 @@ export const saveToBackground = ({ page }: Window, hex: string) =>
     await page.locator('[data-field="bar:main"]').click();
     return page.evaluate(() => (window as unknown as { saved: Promise<number> }).saved);
   });
+
+// The channels of a computed color, which is rgb() for a plain color and color(srgb ...) for a mix.
+const channelsOf = (color: string | undefined) =>
+  color?.startsWith("color(srgb ")
+    ? color
+        .slice(11, -1)
+        .split(" ")
+        .map((part) => Number(part) * 255)
+    : (color?.match(/\d+/gu) ?? []).map(Number);
+
+// What `share` of the primary color over the rest of the card gives, channel by channel.
+export const primaryOverCard = (scheme: "light" | "dark", share: number) => {
+  const hex = (name: string) => Theme.defaults[name]?.[scheme] ?? "";
+  return [1, 3, 5].map((at) => {
+    const channel = (color: string) => Number.parseInt(color.slice(at, at + 2), 16);
+    return share * channel(hex("primary")) + (1 - share) * channel(hex("card"));
+  });
+};
+
+export const near = (color: string | undefined, expected: ReadonlyArray<number>) => {
+  const actual = channelsOf(color);
+  return (
+    actual.length === 3 && actual.every((value, at) => Math.abs(value - (expected[at] ?? 0)) <= 1)
+  );
+};

@@ -11,18 +11,16 @@ const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const typePattern = new RegExp(`^${kebab}/${kebab}/${kebab}$`, "u");
 const typeChars = /[a-z0-9/-]/u;
 const idChars = /[A-Za-z0-9%._~!*'-]/u;
+const labelChars = /[^[\]\r\n]/u;
 const scheme = "mention:";
 const prefix = `](${scheme}`;
 const idKey = "?id=";
 
-const breaks: Readonly<Record<string, string>> = { "\n": "n", "\r": "r" };
-const unbroken: Readonly<Record<string, string>> = { n: "\n", r: "\r" };
-
-const isEscapable = (char: string | undefined) =>
-  char === "\\" || char === "[" || char === "]" || (char !== undefined && char in unbroken);
-
 const escapedLabel = (label: string) =>
-  label.replace(/[\\[\]\r\n]/gu, (char) => `\\${breaks[char] ?? char}`);
+  label.replace(/[%\\[\]\r\n]/gu, (char) => encodeURIComponent(char));
+
+const readLabel = (raw: string) =>
+  raw.replace(/%(?:25|5C|5B|5D|0D|0A)/gu, (code) => decodeURIComponent(code));
 
 const encodedId = (id: string) =>
   encodeURIComponent(id.toWellFormed()).replace(/[()]/gu, (char) => (char === "(" ? "%28" : "%29"));
@@ -79,23 +77,8 @@ export const parseMentions = (text: string): ReadonlyArray<Mention> => {
   for (;;) {
     const start = text.indexOf("[@", from);
     if (start === -1) return result;
-    let label = "";
-    let at = start + 2;
-    let closed = false;
-    for (; at < text.length; at += 1) {
-      const char = text[at];
-      if (char === "]") {
-        closed = true;
-        break;
-      }
-      if (char === "[" || char === "\n" || char === "\r") break;
-      if (char === "\\" && isEscapable(text[at + 1])) {
-        at += 1;
-        const escaped = text[at] ?? "";
-        label += unbroken[escaped] ?? escaped;
-      } else label += char;
-    }
-    if (!closed) {
+    const at = runEnd(text, start + 2, labelChars);
+    if (text[at] !== "]") {
       from = at;
       continue;
     }
@@ -107,7 +90,7 @@ export const parseMentions = (text: string): ReadonlyArray<Mention> => {
     result.push({
       start,
       end: idEnd + 1,
-      label,
+      label: readLabel(text.slice(start + 2, at)),
       type,
       id,
       href: text.slice(at + 2, idEnd),

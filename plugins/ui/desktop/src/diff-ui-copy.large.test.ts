@@ -49,13 +49,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        yield* promise(() => tabIn(window, 0, "me/files-demo/demo").click());
+        yield* openFromMenu(window, "me/files-demo/demo");
+        yield* promise(() => tabIn(window, "me/files-demo/demo").click());
         yield* promise(() => page.getByRole("button", { name: "copy.patch", exact: true }).click());
         const region = page.getByRole("region", { name: "Diff of src/copy.ts" });
         yield* promise(() => region.waitFor());
         yield* settled(
-          promise(() => region.locator("[data-sign] span span").count()),
+          promise(() => region.getByTestId("diff-ui/row").locator("span span").count()),
           (count) => count > 0,
         );
 
@@ -71,12 +71,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             });
           }),
         );
+        const rowTexts = lines.map(([sign, text]) => `${sign}${text}`);
         const copy = (forward: boolean, from: number, to: number) =>
           Effect.gen(function* () {
             yield* promise(() =>
               page.evaluate(
                 (range) => {
-                  const rows = [...document.querySelectorAll("[data-sign]")];
+                  const rows = [
+                    ...(document
+                      .querySelector(`[role=region][aria-label="${range.label}"]`)
+                      ?.querySelectorAll('[data-testid="diff-ui/row"]') ?? []),
+                  ];
+                  const rowAt = (at: number) =>
+                    rows.find((row) => row.textContent === range.texts[at]);
                   const edge = (row: Element | undefined, last: boolean) => {
                     if (row === undefined) throw new Error("no such row");
                     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
@@ -85,15 +92,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                     if (found === null) throw new Error("a row with no text");
                     return found;
                   };
-                  const first = edge(rows[range.from], false);
-                  const last = edge(rows[range.to], true);
+                  const first = edge(rowAt(range.from), false);
+                  const last = edge(rowAt(range.to), true);
                   const length = last.textContent?.length ?? 0;
                   const selection = getSelection();
                   selection?.removeAllRanges();
                   if (range.forward) selection?.setBaseAndExtent(first, 0, last, length);
                   else selection?.setBaseAndExtent(last, length, first, 0);
                 },
-                { forward, from, to },
+                { forward, from, to, texts: rowTexts, label: "Diff of src/copy.ts" },
               ),
             );
             yield* promise(() => page.keyboard.press("ControlOrMeta+c"));
@@ -103,8 +110,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
         const scrollTo = (top: number) =>
           promise(() =>
-            page.evaluate((top) => {
-              let scroller: Element | null = document.querySelector("[data-sign]");
+            region.evaluate((box, top) => {
+              let scroller: Element | null = box.querySelector('[data-testid="diff-ui/row"]');
               while (scroller && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY))
                 scroller = scroller.parentElement;
               (scroller ?? document.documentElement).scrollTop = top;
@@ -154,7 +161,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             return { all: all ?? "", dragged: dragged ?? "" };
           });
         const inDiff = yield* probes(
-          page.getByRole("region", { name: "Diff of src/copy.ts" }).locator("[data-sign]").nth(3),
+          region.getByTestId("diff-ui/row").filter({ hasText: "export const row3 = 3;" }),
         );
         yield* promise(() =>
           page
@@ -162,12 +169,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .getByRole("radio", { name: "pico/files-ui" })
             .click(),
         );
-        yield* promise(() =>
-          page.getByText("export const row3 = 3;").locator("visible=true").first().waitFor(),
-        );
-        const inText = yield* probes(
-          page.getByText("export const row3 = 3;").locator("visible=true").first(),
-        );
+        const textRow = page
+          .getByTestId("files-ui/chunk")
+          .filter({ hasText: "export const row3 = 3;", visible: true });
+        yield* promise(() => textRow.waitFor());
+        const inText = yield* probes(textRow);
         // Select all takes in the page around the rows in the text view of pico/files-ui as it does
         // in the diff, so it is the browser's and not the diff's; a drag in the diff keeps the signs
         // and the text and no line number.

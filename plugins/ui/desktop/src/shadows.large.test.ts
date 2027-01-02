@@ -96,7 +96,7 @@ const treeMenu = (window: Window) =>
 const presetsMenu = ({ page }: Window) =>
   promise(async () => {
     await page.getByRole("button", { name: "New Space from a layout" }).click();
-    await page.locator(".pico-menu:popover-open").waitFor();
+    await page.getByTestId("ui-page/menu").and(page.locator(":popover-open")).waitFor();
   });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -141,9 +141,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => keysList(window).waitFor({ state: "hidden" }));
 
         yield* presetsMenu(window);
-        expect(yield* blurred(window.page.locator(".pico-menu:popover-open"))).toStrictEqual([
-          expected.dark.shadow,
-        ]);
+        expect(
+          yield* blurred(
+            window.page.getByTestId("ui-page/menu").and(window.page.locator(":popover-open")),
+          ),
+        ).toStrictEqual([expected.dark.shadow]);
         yield* press(window, "Escape");
         yield* treeMenu(window);
         expect(yield* blurred(window.page.getByRole("menu"))).toStrictEqual([expected.dark.shadow]);
@@ -171,9 +173,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* blurred(boxOf(window))).toStrictEqual(["rgb(255, 0, 0)"]);
         yield* press(window, "Escape");
         yield* presetsMenu(window);
-        expect(yield* blurred(window.page.locator(".pico-menu:popover-open"))).toStrictEqual([
-          "rgb(255, 0, 0)",
-        ]);
+        expect(
+          yield* blurred(
+            window.page.getByTestId("ui-page/menu").and(window.page.locator(":popover-open")),
+          ),
+        ).toStrictEqual(["rgb(255, 0, 0)"]);
         yield* press(window, "Escape");
         yield* treeMenu(window);
         expect(yield* blurred(window.page.getByRole("menu"))).toStrictEqual(["rgb(255, 0, 0)"]);

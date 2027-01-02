@@ -402,3 +402,41 @@ replace = '''
         { concurrency: "unbounded", discard: true },
 '''
 catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'keeps the session and fails naming the plugin while interrupting fails, and deletes it once it works' }
+
+[[mutant]]
+id = 'automation-tools: a deleted session leaves its start and its execution running'
+file = 'plugins/automation-tools/src/index.ts'
+find = '(deleted) => Effect.as(forget(deleted.session), deleted),'
+replace = '(deleted) => Effect.succeed(deleted),'
+catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }
+
+[[mutant]]
+id = 'automation-tools: a job starts at no place'
+file = 'plugins/automation-tools/src/index.ts'
+find = 'start: last ?? Seq.make(0) }'
+replace = 'start: Seq.make(0) }'
+catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = "gives the job the place the session was at when the tool was called, not the place of a message sent before the job is recorded, also when recording is retried" }
+
+[[mutant]]
+id = 'automation-tools: a retried start passes a place that was not kept'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = 'start: start.start,'
+replace = 'start: 0 as never,'
+catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = "gives the job the place the session was at when the tool was called, not the place of a message sent before the job is recorded, also when recording is retried" }
+
+[[mutant]]
+id = 'automation-tools: a start table without a place'
+file = 'plugins/automation-tools/src/migrations/0001-starts.ts'
+find = '''
+  start INTEGER NOT NULL,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = "gives the job the place the session was at when the tool was called, not the place of a message sent before the job is recorded, also when recording is retried" }
+
+[[mutant]]
+id = 'automation-tools: a restart forgets the place of the starts it finds'
+file = 'plugins/automation-tools/src/store.ts'
+find = 'SELECT id, session, automation, payload, start FROM starts ORDER BY id'
+replace = 'SELECT id, session, automation, payload, 0 AS start FROM starts ORDER BY id'
+catcher = { test = 'plugins/automation-tools/src/restart.test.ts', title = "a job that pico stopped before recording gets the place of the tool call, not of a message sent after it" }

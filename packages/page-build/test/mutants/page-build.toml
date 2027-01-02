@@ -198,7 +198,7 @@ catcher = { test = 'packages/page-build/src/build.test.ts', title = 'gives a plu
 [[mutant]]
 id = 'page-build: a shell names the files of its page with no name of their own'
 file = 'packages/page-build/src/shell.ts'
-find = 'readonly files: Readonly<Record<string, string>>;'
+find = 'readonly files: Readonly<Record<string, string | Uint8Array>>;'
 replace = 'readonly files: ReadonlyArray<string>;'
 catcher = { test = 'plugins/ui/desktop/src/shell.ts', harness = 'typecheck', lines = [
   '    "wa-sqlite.wasm": wasm,',
@@ -364,3 +364,10 @@ file = 'packages/page-build/src/bundle.ts'
 find = '...shared.filter(({ path: file }) => reach.has(file) || !file.endsWith(".js")),'
 replace = '...shared.filter(({ path: file }) => !file.endsWith(".js")),'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "builds the desktop's page and the phone's in one build: a plugin's module is the same file in both, and each shell has every file its page.js imports" }
+
+[[mutant]]
+id = 'page-build: a shell file given as bytes is read as a path'
+file = 'packages/page-build/src/written.ts'
+find = 'typeof from === "string" ? fs.readFile(from) : Effect.succeed(from)'
+replace = 'fs.readFile(String(from))'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }

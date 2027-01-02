@@ -6,6 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import type { Locator } from "playwright";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { firstBatch, rowWithSeq, secondBatch } from "../test/conversation-rows.ts";
 import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
@@ -119,8 +120,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         expect(detailsAsked(crossed.sent)).toStrictEqual([]);
 
-        const batches = conversation.locator('li[data-type="pico/conversation-ui/steps"]');
-        const [first, second] = [batches.nth(0), batches.nth(1)];
+        const [first, second] = [firstBatch(conversation), secondBatch(conversation)];
         yield* click(first, /^Worked for/u);
         yield* click(first, "bash");
         yield* contains(first, "Input", "INPUT-4");
@@ -199,7 +199,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const crossed = yield* framesOf(window);
         yield* openFromTree(window, s1);
         const conversation = window.page.locator('[aria-label="Conversation"]');
-        const rows = conversation.locator('li[data-type="pico/conversation-ui/notice"]');
         yield* promise(() =>
           conversation.getByText("build 7 is green").waitFor({ timeout: 10_000 }),
         );
@@ -211,10 +210,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           { from: "acme/watch", text: "build 7 is green", notice: true },
         ]);
         expect(crossed.received.join("")).not.toMatch(/(?:FIRST|SECOND) line/u);
-        expect(yield* promise(() => rows.nth(2).getByRole("button").count())).toBe(0);
+        const [first, second, plain] = [
+          rowWithSeq(conversation, 2),
+          rowWithSeq(conversation, 3),
+          rowWithSeq(conversation, 4),
+        ];
+        expect(yield* promise(() => plain.getByText("build 7 is green").count())).toBe(1);
+        expect(yield* promise(() => plain.getByRole("button").count())).toBe(0);
         expect(detailsAsked(crossed.sent)).toStrictEqual([]);
 
-        const [first, second] = [rows.nth(0), rows.nth(1)];
         yield* click(first, title);
         yield* promise(() => first.locator("pre").waitFor({ timeout: 10_000 }));
         expect(yield* promise(() => first.textContent())).toContain("from pico/jobs");

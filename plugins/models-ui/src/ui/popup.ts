@@ -210,6 +210,7 @@ const option = <Msg>(
     .attrs({
       id,
       role: "option",
+      "data-testid": "models-ui/option",
       "aria-label": efforts.length === 0 ? title : `${title}, ${effortText}`,
       "aria-selected": `${chosen}`,
       "data-active": active ? "" : undefined,

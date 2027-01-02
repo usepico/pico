@@ -24,12 +24,12 @@ const fallbacksOf = (feature: string) =>
     yield* startPico(home, serverDir, [ui, fallbackUi]);
     const window = yield* launch(home, yield* tempDir);
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, feature);
-    const tab = yield* shownIn(window, 0);
+    yield* openFromMenu(window, feature);
+    const tab = yield* shownIn(window);
     const texts = promise(() =>
       tab
-        .locator("section > :not(:first-child)")
-        .evaluateAll((all) => all.map((each) => each.textContent)),
+        .getByTestId("acme/fallback-ui/fallbacks")
+        .evaluate((list) => [...list.children].map((each) => each.textContent)),
     );
     return { tab, texts };
   });

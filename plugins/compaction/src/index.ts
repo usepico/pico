@@ -22,7 +22,7 @@ import { CompactionApi } from "./api.ts";
 import { collapsed } from "./collapse.ts";
 import { compactSession } from "./compact.ts";
 import { contextOf } from "./context.ts";
-import { compactionKind } from "./entry.ts";
+import { hiddenOn, newestCompaction } from "./line.ts";
 import { sessionJobs } from "./jobs.ts";
 import { dueForSummary, type Trigger, triggerOf } from "./trigger.ts";
 
@@ -78,13 +78,8 @@ export const compaction = Plugin.define(CompactionApi, {
         Effect.gen(function* () {
           const { contextWindow } = yield* Actions.call(ModelsApi.actions.check, { model });
           if (!dueForSummary(used, contextWindow, failedAt.get(session))) return false;
-          const later = yield* Actions.call(TranscriptApi.actions.read, {
-            session,
-            where: { _tag: "In", field: "kind", values: [compactionKind] },
-            after: reply,
-            limit: 1,
-          });
-          return later.entries.length === 0;
+          const newest = yield* newestCompaction(session, yield* hiddenOn(session));
+          return newest === undefined || newest.seq < reply;
         }).pipe(
           Effect.catchCauseIf(
             (cause) => !Cause.hasInterruptsOnly(cause),

@@ -76,7 +76,7 @@ const openSettings = (home: { readonly home: string }) =>
       env: envWith(yield* tempDir),
     });
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, "Settings");
+    yield* openFromMenu(window, "Settings");
     yield* promise(() => trigger(window.page).waitFor());
     return window;
   });
@@ -584,7 +584,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           env: envWith(yield* tempDir),
         });
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         const { page } = window;
         const json = field(page, titleKey);
         yield* promise(() => json.waitFor());

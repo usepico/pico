@@ -5,12 +5,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts"
+    "./api": "./src/api.ts",
+    "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/transcript": "workspace:*",
+    "@usepico/ulid": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

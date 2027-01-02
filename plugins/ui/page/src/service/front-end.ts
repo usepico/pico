@@ -34,6 +34,7 @@ export { DraftsLive } from "./drafts/drafts.ts";
 export { EntriesLive } from "./entries/entries.ts";
 export { LayoutLive, type OpenRequest } from "./layout.ts";
 export { Leaving } from "./leaving.ts";
+export { PlaceStore, PlacesLive } from "./places/place-store.ts";
 export { loopback } from "./loopback.ts";
 export {
   type Credential,

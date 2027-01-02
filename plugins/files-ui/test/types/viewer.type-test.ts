@@ -3,6 +3,7 @@ import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import { type Content, FileView, FileViewer } from "@usepico/files-ui/api";
+import type { FileViewProps } from "@usepico/files-ui/api";
 import { FilePicture } from "@usepico/files-ui/api";
 import type { Daemon } from "@usepico/ui/client";
 
@@ -45,6 +46,9 @@ export const textCarriesChart: Same<Needs<typeof drawnText>, Content | Chart> = 
 export const directoryCarriesChart: Same<Needs<typeof drawnDirectory>, Daemon | Chart> = true;
 export const bytesCarriesChart: Same<Needs<typeof drawnBytes>, Content | Chart> = true;
 
+type Props = typeof FileViewProps.Type;
+export const viewerIsText: Same<Props["viewer"], string | undefined> = true;
+export const arrivalsAreCounted: Same<Props["arrivals"], number | undefined> = true;
 export const pictureSaysWhereItStands = Drawn.toLayer(
   FileViewer.text((h) =>
     FilePicture.render(h, {

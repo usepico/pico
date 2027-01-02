@@ -1,5 +1,6 @@
 // A pico with the sessions a and b, and what a person does and sees with their drafts in the desktop
 // window.
+import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Window } from "./electron.ts";
@@ -62,7 +63,7 @@ export const inputsOf = (home: string, session: string) =>
 export const showTree = (window: Window) =>
   Effect.andThen(
     settled(panels(window), (shown) => shown.length === 1),
-    openFromMenu(window, 0, "Sessions"),
+    openFromMenu(window, "Sessions"),
   );
 
 export const conversation = ({ page }: Window, session: string) => {
@@ -70,7 +71,7 @@ export const conversation = ({ page }: Window, session: string) => {
   return {
     section,
     field: section.getByRole("textbox", { name: "Message" }),
-    images: section.getByLabel("Attached images").locator("img"),
+    images: section.getByLabel("Attached images").getByTestId("composer-ui/attached-image"),
     unsent: section.getByLabel("Unsent message"),
   };
 };
@@ -89,12 +90,15 @@ export const close = (window: Window, session: string) =>
 
 export const attach = (window: Window, name: string, png: Uint8Array) =>
   promise(async () => {
-    const images = window.page.getByLabel("Attached images").locator("img");
+    const images = window.page
+      .getByLabel("Attached images")
+      .getByTestId("composer-ui/attached-image")
+      .filter({ visible: true });
     const before = await images.count();
     await window.page
       .getByLabel("Attach images", { exact: true })
       .setInputFiles({ name, mimeType: "image/png", buffer: Buffer.from(png) });
-    await images.nth(before).waitFor();
+    await expect.poll(() => images.count(), { timeout: 30_000 }).toBe(before + 1);
   });
 
 type Page = typeof globalThis & { readonly hooks: Hooks };

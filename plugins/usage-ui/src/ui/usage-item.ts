@@ -119,7 +119,10 @@ const UsageBody = Html.component({
         const { count: sent, note: cached } = inputOf(usage);
         const { count: written, note: speed } = outputOf(usage, modelMs);
         return h.div.children(
-          h.p.class(styles.model).children(modelLabel(name, model.effort)),
+          h.p
+            .class(styles.model)
+            .attr("data-testid", "usage-ui/model")
+            .children(modelLabel(name, model.effort)),
           h.table
             .class(styles.table)
             .children(

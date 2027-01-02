@@ -7,9 +7,11 @@ import { FileDescription, FileViewProps, Line } from "./schemas.ts";
 
 export { FilesUiApi } from "./actions.ts";
 export { Content, ContentEvent } from "./viewer-kit.ts";
+export { Scrolled } from "./ui/scroll/scrolled.ts";
 export {
   ContentHash,
   Entry,
+  FileAt,
   FileDescription,
   FileState,
   FileViewProps,

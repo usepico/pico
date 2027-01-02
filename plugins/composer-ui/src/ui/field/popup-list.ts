@@ -130,6 +130,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
     if (display._tag !== "Live") return option;
     option.id = optionId;
     option.setAttribute("role", "option");
+    option.setAttribute("data-testid", "composer-ui/option");
     option.setAttribute("aria-selected", String(at === display.active));
     option.addEventListener("mousedown", (event: { readonly preventDefault: () => void }) =>
       event.preventDefault(),
@@ -154,6 +155,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
           heading.textContent = group;
           const section = doc.createElement("div");
           section.setAttribute("role", "group");
+          section.setAttribute("data-testid", "composer-ui/option-group");
           section.setAttribute("aria-label", group);
           section.append(heading);
           parts.push(section);

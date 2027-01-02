@@ -12,7 +12,7 @@ A page loads what it asks for from the network, over http, https and ws, and sen
 
 ## Links
 
-- A click by the user on a link with an http, https or mailto address opens it in the user's own browser, and the page stays as it is. A link whose handler stops the click from spreading still opens.
+- A click by the user on a link with an http, https or mailto address opens it in the user's own browser, and the page stays as it is. Holding Ctrl, Command or Shift opens it too. A link whose handler stops the click from spreading with `stopPropagation` still opens. A modifier click opens nothing when a handler ends it with `stopImmediatePropagation` or a listener on `window` stops it in the capture phase, while a plain click opens.
 - Other addresses, relative ones, and a link whose click the page cancels, on the link or on the window, do nothing. `#part` scrolls in the page.
 - The page cannot open the browser unasked. After a click in it, the page can have an address of its choice opened. On the desktop that is at most one a second while the click lasts; on the phone the web view refuses it unless the message comes from a tap in the frame.
 

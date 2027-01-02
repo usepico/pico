@@ -225,7 +225,7 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'desktop layout: the stored layout is not shown at start'
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'const stored = yield* store.load;'
+find = 'const stored = yield* loadedLayout(store);'
 replace = 'const stored = Option.none<Saved>();'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again" }
 
@@ -673,14 +673,14 @@ id = "desktop closing: the window closes before its drafts are written"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
 find = 'Effect.andThen(drafts.written, layout.written)'
 replace = 'layout.written'
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop closing: the window closes before its layout is written"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
 find = 'Effect.andThen(drafts.written, layout.written)'
 replace = 'drafts.written'
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop closing: the window closes before a layout that changed during the write of its drafts is written"
@@ -694,14 +694,14 @@ id = "desktop closing: the page still answers once its services are gone"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
 find = '() => Effect.sync(() => Reflect.deleteProperty(globalThis, pageWritten)),'
 replace = '() => Effect.void,'
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop front end: the main process gets no answer from the page"
 file = 'plugins/ui/desktop/src/page/service/front-end.ts'
 find = 'Closing.pipe('
 replace = 'Layer.empty.pipe('
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop focus: a field of lines is given no selection when a tab builds again"
@@ -781,7 +781,7 @@ catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness
 
 [[mutant]]
 id = 'desktop build: the preload script is a module, which a sandboxed page does not load'
-file = 'plugins/ui/desktop/scripts/build.ts'
+file = 'plugins/ui/desktop/scripts/window-code.ts'
 find = 'format: "cjs",'
 replace = 'format: "esm",'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without a workspace from its first send to its first message, asks for the workspace then, keeps what was typed when the user gives up, and names the workspace after the folder of the system's dialog until the user names it" }
@@ -796,16 +796,16 @@ catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness
 [[mutant]]
 id = 'desktop main: the page is loaded without its preload script'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'preload: join(dir, "preload.cjs"),'
-replace = 'preload: join(dir, "main.js"),'
+find = '        preload,'
+replace = '        preload: join(dir, "main.js"),'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without a workspace from its first send to its first message, asks for the workspace then, keeps what was typed when the user gives up, and names the workspace after the folder of the system's dialog until the user names it" }
 
 [[mutant]]
 id = 'desktop main: a frame in the page gets the bridge of the page'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'preload: join(dir, "preload.cjs"),'
+find = '        preload,'
 replace = '''
-preload: join(dir, "preload.cjs"),
+        preload,
         nodeIntegrationInSubFrames: true,'''
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'gives its folder dialog to the page alone, not to a frame in it' }
 
@@ -3305,3 +3305,224 @@ replace = '''      sidebars: sidebars.commands,
       focusShown: () => undefined,
 '''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab of a Space that a key reopens" }
+
+[[mutant]]
+id = 'desktop closing: the window closes before its places are written'
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = 'Effect.andThen(places.written, Effect.andThen(drafts.written, layout.written))'
+replace = 'Effect.andThen(drafts.written, layout.written)'
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
+
+[[mutant]]
+id = 'desktop layout: a click on the title of a Space renames it instead of showing it'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = '''title.addEventListener("click", () => actions.switchTo(space.id));'''
+replace = '''title.addEventListener("click", () => actions.rename(space.id));'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
+
+[[mutant]]
+id = 'desktop layout: the blank page of a Space is not marked pending while a plugin still loads'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''root.toggleAttribute("data-pending", blank && host.pending());'''
+replace = '''root.toggleAttribute("data-pending", false);'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "lays out the preset the hook names once its plugin has loaded, saves nothing before, and shows no tab or sidebar of its own beforehand" }
+
+[[mutant]]
+id = 'desktop main: a page with other window code does not start the app again'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'open.code !== own'
+replace = 'open.code === own'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }
+
+[[mutant]]
+id = 'desktop main: a page with the same window code starts the app again'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '        open.code !== own &&'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "serves the page, and starts nothing again, when its window code is the code that runs" }
+
+[[mutant]]
+id = 'desktop main: the page whose window code did not load starts the app again'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '        open.code !== failedCode'
+replace = '        true'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "does not start the app again for a page whose window code did not load, nor for a newer page with the same code" }
+
+[[mutant]]
+id = 'desktop main: a page repaired under the id that failed is not tried'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'open.code !== failedCode'
+replace = 'open.current.page !== failed'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "starts the app again for a page that got other code after its code did not load, under the same id or another" }
+
+[[mutant]]
+id = 'desktop main: the window reads its preload script from the page folder'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '        preload,'
+replace = '        preload: join(dir, preloadFile),'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "runs the preload script from a copy that the removal of the page does not take" }
+
+[[mutant]]
+id = 'desktop main: the app is to start again but does not quit'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '          app.quit();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }
+
+[[mutant]]
+id = 'desktop loader: a page named by a path is run'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = 'pageId.test(page)'
+replace = 'true'
+catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "runs the copy in a home with no page, and in one whose current.json names no page id" }
+
+[[mutant]]
+id = 'desktop loader: window code that does not load is not replaced by the copy'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = '    await run(ownDir, { failed: page }, (late) => logged(homeDir, page, late));'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "runs the copy, told which page failed, and logs why, when the page's main.js is missing" }
+
+[[mutant]]
+id = 'desktop loader: the copy is not told which page failed'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = '{ failed: page }'
+replace = '{}'
+catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "runs the copy, told which page failed, and logs why, when the page's main.js throws when called" }
+
+[[mutant]]
+id = 'desktop loader: the reason is not logged'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = '    appendFileSync(join(home, "logs", "window.log"), line);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "runs the copy, told which page failed, and logs why, when the page's main.js throws when it loads" }
+
+[[mutant]]
+id = 'desktop loader: a log that cannot be written stops the window'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = '    // The log never stops the window from opening.'
+replace = '    throw new Error("log");'
+catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "opens the window with the copy although the log cannot be written" }
+
+[[mutant]]
+id = 'desktop routes: the window code of a page is served to its page'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'const file = windowFiles.includes(path)'
+replace = 'const file = false'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists" }
+
+[[mutant]]
+id = 'desktop loader: a failure after the call is not logged'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = 'Promise.resolve(code.default({ dir, ...context })).catch(late);'
+replace = 'Promise.resolve(code.default({ dir, ...context })).catch(() => {});'
+catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "does not run the copy for window code that fails after it was called, and logs why" }
+
+[[mutant]]
+id = 'desktop main: the window code of a page is named by something that changes at each start'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'code: codeIn(desktopOf(home.dir, current.value.page)),'
+replace = 'code: codeIn(desktopOf(home.dir, current.value.page)) + String(Math.random()),'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "does not start the app again for files that are the code that runs, whatever their page.json lists" }
+
+[[mutant]]
+id = 'desktop main: a copy of the preload script that is there is written again'
+file = 'plugins/ui/desktop/src/main/kept-preload.ts'
+find = 'existsSync(path)'
+replace = 'existsSync(`${path}x`)'
+catcher = { test = 'plugins/ui/desktop/src/main/kept-preload.test.ts', title = "keeps a copy of the script per content, leaves the copy of another window code in place, and does not write a copy that is there" }
+
+[[mutant]]
+id = 'desktop loader: the copy of the window code is looked for in another folder'
+file = 'plugins/ui/desktop/src/main/loader.ts'
+find = '"window"'
+replace = '"windows"'
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds a loader that runs the copy of the window code beside it, in a home with no page" }
+
+[[mutant]]
+id = 'desktop shell: the page does not bring the window code'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '    ...(await windowCode()),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds the app as a loader with a copy of the window code, which the page of each start brings byte for byte, and which names no path of the machine that built it" }
+
+[[mutant]]
+id = 'desktop window code: the main file is named otherwise'
+file = 'plugins/ui/desktop/src/window-files.ts'
+find = '"main.js"'
+replace = '"main.mjs"'
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds the app as a loader with a copy of the window code, which the page of each start brings byte for byte, and which names no path of the machine that built it" }
+
+[[mutant]]
+id = 'desktop window code: the preload file is named otherwise'
+file = 'plugins/ui/desktop/src/window-files.ts'
+find = '"preload.cjs"'
+replace = '"preload.js"'
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds the app as a loader with a copy of the window code, which the page of each start brings byte for byte, and which names no path of the machine that built it" }
+
+[[mutant]]
+id = 'desktop window code: the name of the code leaves out the preload script'
+file = 'plugins/ui/desktop/src/main/code.ts'
+find = '${sha256(readFileSync(join(dir, preloadFile)))}'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists" }
+
+[[mutant]]
+id = 'desktop main: the window code ignores the page that failed'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'export default ({ dir, failed }: WindowContext) =>'
+replace = 'export default ({ dir }: WindowContext) =>'
+catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
+  '    { argv: process.argv, env: process.env, dir, failed, platform: process.platform },',
+] }
+
+[[mutant]]
+id = 'desktop window context: the folder of the window code is named otherwise'
+file = 'plugins/ui/desktop/src/window-context.ts'
+find = 'readonly dir: string;'
+replace = 'readonly folder: string;'
+catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
+  'export default ({ dir, failed }: WindowContext) =>',
+] }
+
+[[mutant]]
+id = 'desktop main: the first load that ends because the app starts again is a failure'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '      if (!relaunching) throw error;'
+replace = '      throw error;'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "reports a first load that ends because the app starts again as no failure, and one that ends for any other reason as one" }
+
+[[mutant]]
+id = 'desktop window code: the page brings no package.json for its main.js'
+file = 'plugins/ui/desktop/scripts/window-code.ts'
+find = '  [packageFile]: new TextEncoder().encode('
+replace = '  [packageFile + "x"]: new TextEncoder().encode('
+catcher = { test = 'plugins/ui/desktop/src/main/window-module.large.test.ts', harness = 'vitest-large', title = "loads the window code of a page as a module in a home below a package.json that says commonjs, because the page brings a package.json of its own" }
+
+[[mutant]]
+id = 'desktop loader: the failure is written with process.stderr'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = '    writeSync(2, line);'
+replace = '    process.stderr.write(line);'
+catcher = { test = 'plugins/ui/desktop/src/main/loader.large.test.ts', harness = 'vitest-large', title = "runs the copy, and ends well, when the page's window code does not load and nothing reads stderr" }
+
+[[mutant]]
+id = 'desktop main: each ask for the page while the app starts again starts it once more'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '        if (!relaunching) {'
+replace = '        if (true) {'
+catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }
+
+[[mutant]]
+id = 'desktop layout: the name of a sidebar does not open its menu'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
+find = '''name.addEventListener("click", () => menu(name));'''
+replace = '''name.addEventListener("click", () => undefined);'''
+catcher = { test = 'plugins/ui/desktop/src/keys-ui.large.test.ts', harness = 'vitest-large', title = "make Mod+N follow the sidebar, open a new session or start the automation of the page in use, say why when none is open, do the same with the sidebar hidden, and list themselves on Mod+/ and the button" }
+
+[[mutant]]
+id = 'desktop layout: the dock of a Space names another Space than its own'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = '''holder.dataset["space"] = id;'''
+replace = '''holder.dataset["space"] = "other";'''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }

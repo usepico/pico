@@ -47,8 +47,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const window = yield* launch(home, yield* tempDir);
         yield* promise(() => window.page.emulateMedia({ colorScheme: "dark" }));
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const list = todoList(yield* shownIn(window, 0));
+        yield* openFromMenu(window, "acme/todo/list");
+        const list = todoList(yield* shownIn(window));
         yield* click(list, "buy milk");
         yield* settled(panels(window), (shown) => shown.length === 2);
         const geometry = promise(() =>
@@ -75,7 +75,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           bottom: 8,
           top: 44,
         });
-        const root = yield* shownIn(window, 0);
+        const root = yield* shownIn(window, listPanel(window));
         const sizing = yield* promise(() =>
           Promise.all(
             [root, list].map((element) =>
@@ -102,9 +102,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* style(listPanel(window), "background-color")).toBe(dark("background"));
 
         const lone = yield* promise(() =>
-          tabIn(window, 1, "acme/todo/item").evaluate(
-            (tab) => getComputedStyle(tab).backgroundColor,
-          ),
+          tabIn(window, "acme/todo/item").evaluate((tab) => getComputedStyle(tab).backgroundColor),
         );
         expect(lone).toBe("rgba(0, 0, 0, 0)");
         yield* click(list, "walk dog");
@@ -235,8 +233,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const window = yield* launch(home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const list = todoList(yield* shownIn(window, 0));
+        yield* openFromMenu(window, "acme/todo/list");
+        const list = todoList(yield* shownIn(window));
         yield* click(list, "buy milk");
         yield* click(list, "walk dog");
         yield* settled(panels(window), (shown) => shown[1]?.length === 2);
@@ -319,8 +317,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const window = yield* launch(home, yield* tempDir);
         yield* resize(window, 800, 600);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const list = todoList(yield* shownIn(window, 0));
+        yield* openFromMenu(window, "acme/todo/list");
+        const list = todoList(yield* shownIn(window));
         for (const title of titles) yield* click(list, title);
         yield* settled(panels(window), (shown) => shown[1]?.length === titles.length);
         const measured = yield* promise(() =>
@@ -364,8 +362,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const { page } = window;
         yield* resize(window, 800, 600);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const list = todoList(yield* shownIn(window, 0));
+        yield* openFromMenu(window, "acme/todo/list");
+        const list = todoList(yield* shownIn(window));
         for (const title of titles) yield* click(list, title);
         yield* settled(panels(window), (shown) => shown[1]?.length === titles.length);
         const head = itemPanel(window).locator(".dv-tabs-and-actions-container");
@@ -381,8 +379,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const long = `errand with a title of ${"very ".repeat(40)}long`;
         yield* agent.add(long);
         yield* newSpace(window);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        yield* click(todoList(yield* shownIn(window, 0)), long);
+        yield* openFromMenu(window, "acme/todo/list");
+        yield* click(todoList(yield* shownIn(window)), long);
         yield* settled(panels(window), (shown) => shown[1]?.length === 1);
         const lone = itemPanel(window);
         yield* promise(() => lone.locator(".dv-tabs-and-actions-container").hover());
@@ -532,8 +530,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const window = yield* launch(home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const list = todoList(yield* shownIn(window, 0));
+        yield* openFromMenu(window, "acme/todo/list");
+        const list = todoList(yield* shownIn(window));
         yield* click(list, "buy milk");
         yield* click(list, "walk dog");
         yield* settled(panels(window), (shown) => shown[1]?.length === 2);

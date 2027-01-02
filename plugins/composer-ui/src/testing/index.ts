@@ -73,9 +73,11 @@ export const referenceOf = ({ session, data }: AddInput) => ({
   height: 30,
 });
 
+type TakeBackInput = { readonly session: string; readonly id: string; readonly after: number };
+
 export type TakeBackAnswer =
   | { readonly _tag: "TakenBack" }
-  | { readonly _tag: "NotAnInput" }
+  | { readonly _tag: "NotAPlace" }
   | { readonly _tag: "NoSession" }
   | DaemonFailed;
 
@@ -92,7 +94,7 @@ export const sendDouble = () => {
   const answers: Array<SendAnswer> = [];
   const failures: Array<DaemonFailed> = [];
   const interrupted: Array<string> = [];
-  const takenBack: Array<{ readonly session: string; readonly input: number }> = [];
+  const takenBack: Array<TakeBackInput> = [];
   const takeBackAnswers: Array<TakeBackAnswer> = [];
   // The name of each action called, in the order of the calls.
   const calls: Array<string> = [];
@@ -125,10 +127,17 @@ export const sendDouble = () => {
       const hold = interruptHolds.shift();
       return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
     });
-  const takeBack = (input: { readonly session: string; readonly input: number }) => {
+  const takeBack = (input: TakeBackInput) => {
     takenBack.push(input);
     const next = takeBackAnswers.shift() ?? { _tag: "TakenBack" };
     return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
+  };
+  // The session holds an entry at every seq from 0 to its newest, as a session of this window's own.
+  let newest = Number.POSITIVE_INFINITY;
+  const entriesBefore = (read: { before: number; limit: number }) => {
+    const top = Math.min(read.before - 1, newest);
+    const seqs = Array.from({ length: Math.max(0, top + 1) }, (_, n) => top - n);
+    return Effect.succeed({ entries: seqs.slice(0, read.limit).map((seq) => ({ seq })), last: 0 });
   };
   const read: Array<{ readonly session: string; readonly hash: string }> = [];
   const modelHolds: Array<Deferred.Deferred<void>> = [];
@@ -201,22 +210,25 @@ export const sendDouble = () => {
       holds.push(hold);
       return Deferred.succeed(hold, undefined);
     }),
+    endSessionAt: (seq: number) => Effect.sync(() => void (newest = seq)),
     failAddNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
     call: ((action: { readonly name: string }, input: SendInput & AddInput) => {
       calls.push(action.name);
       return action.name === "pico/rewind-ui/take-back"
         ? takeBack(input as never)
-        : action.name === "pico/loop/send"
-          ? send(input)
-          : action.name === "pico/loop/interrupt"
-            ? interrupt(input)
-            : action.name === "pico/loop/model"
-              ? model(input)
-              : action.name === "pico/images/add"
-                ? add(input)
-                : action.name === "pico/images/read"
-                  ? readImage(input as never)
-                  : Effect.die(`the double answers no ${action.name}`);
+        : action.name === "pico/transcript/read"
+          ? entriesBefore(input as never)
+          : action.name === "pico/loop/send"
+            ? send(input)
+            : action.name === "pico/loop/interrupt"
+              ? interrupt(input)
+              : action.name === "pico/loop/model"
+                ? model(input)
+                : action.name === "pico/images/add"
+                  ? add(input)
+                  : action.name === "pico/images/read"
+                    ? readImage(input as never)
+                    : Effect.die(`the double answers no ${action.name}`);
     }) as never,
   };
 };

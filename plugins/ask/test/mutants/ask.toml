@@ -158,8 +158,8 @@ catcher = { test = 'plugins/ask/src/ask.test.ts', title = "keeps the ask open th
 [[mutant]]
 id = 'ask: a rewind does not hide the ask'
 file = 'plugins/ask/src/open.ts'
-find = 'kind !== rewindKind && !ranges.some(({ from, to }) => from <= seq && seq < to)'
-replace = 'kind !== rewindKind'
+find = '(entry) => entry.kind !== markerKind && visibilityOf(ranges, entry) !== "hidden",'
+replace = '(entry) => entry.kind !== markerKind,'
 catcher = { test = 'plugins/ask/src/ask.test.ts', title = "is refused with a reason in words for an ask that was replaced, one the user went on from with a message, one a rewind hides, and an ask that does not exist, and writes nothing" }
 
 [[mutant]]
@@ -346,7 +346,7 @@ catcher = { test = 'plugins/ask/src/ask.test.ts', title = "does not wait when th
 [[mutant]]
 id = 'ask: an answer a rewind hid stands for the answer given after it'
 file = 'plugins/ask/src/index.ts'
-find = 'const id = answerId(session, seq, newestRewind(entries, seq));'
+find = 'const id = ids.at(-1) ?? answerId(session, seq, 0);'
 replace = 'const id = answerId(session, seq, 0);'
 catcher = { test = 'plugins/ask/src/ask.test.ts', title = "sends a second answer after a rewind hid the first, and the model reads the second" }
 
@@ -439,3 +439,30 @@ find = '''          .key(`${ask.seq}`)
 '''
 replace = ''
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "draws the form of a newer ask as a new element, so that the window sees the old one go" }
+
+[[mutant]]
+id = 'ask: an ask answered in version 1 is moved on from after a switch away and back'
+file = 'plugins/ask/src/open.ts'
+find = '  if (answerOf(entries, answers) !== undefined) return { _tag: "Closed", reason: "answered" };'
+replace = ''
+catcher = { test = 'plugins/ask/src/versions.test.ts', title = 'still calls an ask answered in version 1 answered after the conversation went to another version and back' }
+
+[[mutant]]
+id = 'ask: only the newest id of an answer stands for it'
+file = 'plugins/ask/src/index.ts'
+find = 'const state = standing(entries, seq, ids);'
+replace = 'const state = standing(entries, seq, [id]);'
+catcher = { test = 'plugins/ask/src/versions.test.ts', title = 'still calls an ask answered in version 1 answered after the conversation went to another version and back' }
+
+[[mutant]]
+id = 'ask: the rewind entries of every version hide the ask'
+file = 'plugins/ask/src/open.ts'
+find = '''
+const visible = (entries: ReadonlyArray<Read>) => {
+  const ranges = rangesOf(entries);
+'''
+replace = '''
+const visible = (entries: ReadonlyArray<Read>) => {
+  const ranges = entries.flatMap((entry) => (entry.kind === markerKind ? rangesOf([entry]) : []));
+'''
+catcher = { test = 'plugins/ask/src/versions.test.ts', title = 'takes the answer to an ask left open in version 1 after an edit and a return to version 1, and the model reads it once' }

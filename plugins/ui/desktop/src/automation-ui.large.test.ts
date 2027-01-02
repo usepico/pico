@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import { panels, pickSidebar, promise, settled, shownIn } from "../test/layout-window.ts";
+import { panelWithout } from "../test/panel-with.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -48,7 +49,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByLabel("pr", { exact: true }).fill("7"));
         yield* promise(() => start.click());
         yield* settled(panels(window), (shown) => shown.length === 2);
-        const execution = yield* shownIn(window, 1);
+        const execution = yield* shownIn(window, panelWithout(window, "check"));
         yield* promise(() => execution.getByRole("button", { name: "Stop" }).waitFor());
         yield* promise(() => page.getByText("the checks run").waitFor());
 
@@ -94,7 +95,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const list = page.getByRole("navigation", { name: "Automations" });
         yield* promise(() => list.getByRole("button", { name: "check" }).click());
         yield* settled(panels(window), (shown) => shown.length === 1);
-        const panel = yield* shownIn(window, 0);
+        const panel = yield* shownIn(window);
         const crons = panel.getByRole("switch", { name: "Scheduled runs" });
         const next = panel.getByText(/^Next .+\(.+\)$/u);
         yield* promise(() => crons.waitFor());

@@ -3639,3 +3639,12 @@ find = '''props: { text },
 replace = '''props: { text: "" },
                 fallback: () => h.span.children(""),'''
 catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "draws each mention of the user's row as a chip named by its label, and keeps the other text, its line breaks and emoji as they are" }
+
+[[mutant]]
+id = 'conversation-ui: the first line of a notice with more lines is empty'
+file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
+find = '''.attr("data-testid", "conversation-ui/notice-first-line")
+            .children(first),'''
+replace = '''.attr("data-testid", "conversation-ui/notice-first-line")
+            .children(""),'''
+catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }

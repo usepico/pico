@@ -17,7 +17,7 @@ import {
   type Turn,
   turnAfter,
 } from "@usepico/loop/api";
-import { type Entry, type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { Mark } from "./periods.ts";
 
 const pageSize = 200;
@@ -87,6 +87,18 @@ export const marksAfter = (child: SessionId, after: Seq) =>
     Stream.mapEffect((entry) => Effect.orDie(markOf(entry, after))),
     Stream.flattenIterable,
     Stream.runCollect,
+  );
+
+export const newestEntry = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, { session, limit: 1 }),
+    ({ last }) => last ?? Seq.make(0),
+  );
+
+export const newestBefore = (session: SessionId, before: Seq) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, { session, before, order: "desc", limit: 1 }),
+    ({ entries: [entry] }) => entry?.seq ?? Seq.make(0),
   );
 
 export const newestArchive = (session: SessionId) =>

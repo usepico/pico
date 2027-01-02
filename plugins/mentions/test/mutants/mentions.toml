@@ -1,11 +1,123 @@
 select = ['plugins/mentions/**', '!plugins/mentions/test/mutants/**']
 
 [[mutant]]
-id = 'mentions: a bracket in a label is not escaped'
+id = 'mentions: a percent sign in a label is not encoded'
 file = 'plugins/mentions/src/marker.ts'
-find = '/[\\[\]\r\n]/gu'
-replace = '/[\\\r\n]/gu'
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'round-trips a label and an id with brackets' }
+find = '/[%\\[\]\r\n]/gu'
+replace = '/[\\[\]\r\n]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with an encoded look-alike and reads it back' }
+
+[[mutant]]
+id = 'mentions: a left bracket in a label is not encoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/[%\\[\]\r\n]/gu'
+replace = '/[%\\\]\r\n]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a bracket pair and reads it back' }
+
+[[mutant]]
+id = 'mentions: a right bracket in a label is not encoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/[%\\[\]\r\n]/gu'
+replace = '/[%\\[\r\n]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a bracket pair and reads it back' }
+
+[[mutant]]
+id = 'mentions: a backslash in a label is not encoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/[%\\[\]\r\n]/gu'
+replace = '/[%[\]\r\n]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with backslashes and reads it back' }
+
+[[mutant]]
+id = 'mentions: a line feed in a label is not encoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/[%\\[\]\r\n]/gu'
+replace = '/[%\\[\]\r]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a line feed and reads it back' }
+
+[[mutant]]
+id = 'mentions: a carriage return in a label is not encoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/[%\\[\]\r\n]/gu'
+replace = '/[%\\[\]\n]/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a carriage return and reads it back' }
+
+[[mutant]]
+id = 'mentions: the code of a percent sign is not decoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/%(?:25|5C|5B|5D|0D|0A)/gu'
+replace = '/%(?:5C|5B|5D|0D|0A)/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with an encoded look-alike and reads it back' }
+
+[[mutant]]
+id = 'mentions: the code of a backslash is not decoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/%(?:25|5C|5B|5D|0D|0A)/gu'
+replace = '/%(?:25|5B|5D|0D|0A)/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with backslashes and reads it back' }
+
+[[mutant]]
+id = 'mentions: the code of a left bracket is not decoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/%(?:25|5C|5B|5D|0D|0A)/gu'
+replace = '/%(?:25|5C|5D|0D|0A)/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a bracket pair and reads it back' }
+
+[[mutant]]
+id = 'mentions: the code of a right bracket is not decoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/%(?:25|5C|5B|5D|0D|0A)/gu'
+replace = '/%(?:25|5C|5B|0D|0A)/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a bracket pair and reads it back' }
+
+[[mutant]]
+id = 'mentions: the code of a line feed is not decoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/%(?:25|5C|5B|5D|0D|0A)/gu'
+replace = '/%(?:25|5C|5B|5D|0D)/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a line feed and reads it back' }
+
+[[mutant]]
+id = 'mentions: the code of a carriage return is not decoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/%(?:25|5C|5B|5D|0D|0A)/gu'
+replace = '/%(?:25|5C|5B|5D|0A)/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a carriage return and reads it back' }
+
+[[mutant]]
+id = 'mentions: a code that the writer never makes is decoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/%(?:25|5C|5B|5D|0D|0A)/gu'
+replace = '/%[0-9A-F]{2}/gu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'reads a label written by hand with a space code as it stands' }
+
+[[mutant]]
+id = 'mentions: a lowercase code is decoded'
+file = 'plugins/mentions/src/marker.ts'
+find = '/%(?:25|5C|5B|5D|0D|0A)/gu'
+replace = '/%(?:25|5C|5B|5D|0D|0A)/giu'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'reads a label written by hand with lowercase hex as it stands' }
+
+[[mutant]]
+id = 'mentions: a label is read as written'
+file = 'plugins/mentions/src/marker.ts'
+find = 'label: readLabel(text.slice(start + 2, at)),'
+replace = 'label: text.slice(start + 2, at),'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes the label with a bracket pair and reads it back' }
+
+[[mutant]]
+id = 'mentions: a label may hold a line break'
+file = 'plugins/mentions/src/marker.ts'
+find = 'const labelChars = /[^[\]\r\n]/u;'
+replace = 'const labelChars = /[^[\]]/u;'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a line break in the label as text' }
+
+[[mutant]]
+id = 'mentions: a label may hold a left bracket'
+file = 'plugins/mentions/src/marker.ts'
+find = 'const labelChars = /[^[\]\r\n]/u;'
+replace = 'const labelChars = /[^\]\r\n]/u;'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'reads a marker after an open marker and a trailing backslash as one mention' }
 
 [[mutant]]
 id = 'mentions: a parenthesis in an id is not encoded'
@@ -20,20 +132,6 @@ file = 'plugins/mentions/src/marker.ts'
 find = 'id.toWellFormed()'
 replace = 'id'
 catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a lone surrogate in an id as U+FFFD instead of throwing' }
-
-[[mutant]]
-id = 'mentions: a line break stays in a label'
-file = 'plugins/mentions/src/marker.ts'
-find = '/[\\[\]\r\n]/gu'
-replace = '/[\\[\]]/gu'
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a line break in a label and an id on one line and parses it back' }
-
-[[mutant]]
-id = 'mentions: an escaped n in a label stays two characters'
-file = 'plugins/mentions/src/marker.ts'
-find = 'unbroken[escaped] ?? escaped'
-replace = 'escaped'
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'writes a line break in a label and an id on one line and parses it back' }
 
 [[mutant]]
 id = 'mentions: a line break stays in the name of a block'
@@ -62,24 +160,6 @@ file = 'plugins/skills/src/api.ts'
 find = 'skillMention = "pico/skills/skill"'
 replace = 'skillMention = "pico/skills/skills"'
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = "gives a skill's absolute SKILL.md path and none of its text" }
-
-[[mutant]]
-id = 'mentions: a label may hold a line break'
-file = 'plugins/mentions/src/marker.ts'
-find = 'char === "[" || char === "\n" || char === "\r"'
-replace = 'char === "["'
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a line break in the label as text' }
-
-[[mutant]]
-id = 'mentions: a failed label rescans from its start'
-file = 'plugins/mentions/src/marker.ts'
-find = '''
-from = at + 1;
-    if (!text.startsWith(prefix, at)) continue;'''
-replace = '''
-from = start + 1;
-    if (!text.startsWith(prefix, at)) continue;'''
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'scans hostile input made of escaped openers in one label in linear time' }
 
 [[mutant]]
 id = 'mentions: a type of two parts is accepted'

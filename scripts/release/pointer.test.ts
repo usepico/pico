@@ -79,15 +79,13 @@ describe("pointer.ts", () => {
     expect(state().update?.assets).toEqual({ "version.json": '{"version":"2026.1230.1"}' });
   });
 
-  it("never moves the pointer to an older version than the one it names", () => {
-    const { state, calls, pointer } = setup({
+  it("moves the pointer off a version that was withdrawn, to the newest one that is left", () => {
+    const { state, pointer } = setup({
       "2026.1230.1": published("2026.1230.1"),
       update: pointing("2026.1231.0"),
     });
-    const run = pointer(["2026.1230.1"]);
-    expect(run.code).toBe(0);
-    expect(state().update?.assets).toEqual({ "version.json": '{"version":"2026.1231.0"}' });
-    expect(calls()).toEqual([]);
+    expect(pointer(["2026.1230.1", "update"]).code).toBe(0);
+    expect(state().update?.assets).toEqual({ "version.json": '{"version":"2026.1230.1"}' });
   });
 
   it("compares versions by their numbers, so that .10 is newer than .9", () => {

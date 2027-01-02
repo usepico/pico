@@ -11,7 +11,13 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type ReadBlob, decodeIndex, describeTree, rebuild } from "@usepico/release-blob";
+import {
+  type Index,
+  type ReadBlob,
+  decodeIndex,
+  describeTree,
+  rebuild,
+} from "@usepico/release-blob";
 import { assetNames } from "./assets.ts";
 import { tarProgram } from "../release-package.ts";
 
@@ -53,6 +59,41 @@ const differences = (
   ];
 };
 
+// describeTree finds a link's kind by following it, so a folder link made as a file link looks right there. On Windows
+// the link's own Directory attribute tells them apart.
+const windowsLinkKinds = (paths: ReadonlyArray<string>): ReadonlyMap<string, boolean> => {
+  const listed = spawnSync(
+    "pwsh",
+    [
+      "-NoProfile",
+      "-Command",
+      '$input | ForEach-Object { $item = Get-Item -LiteralPath $_ -Force; $isDirectory = ($item.Attributes -band [IO.FileAttributes]::Directory) -ne 0; "$isDirectory`t$_" }',
+    ],
+    { input: paths.join("\n"), encoding: "utf8", maxBuffer: 1024 ** 3 },
+  );
+  if (listed.status !== 0) fail(`pwsh could not read the kind of the links: ${listed.stderr}`);
+  return new Map(
+    listed.stdout
+      .split(/\r?\n/u)
+      .filter((line) => line !== "")
+      .map((line) => {
+        const [isDirectory = "", ...path] = line.split("\t");
+        return [path.join("\t"), isDirectory === "True"] as const;
+      }),
+  );
+};
+
+const compareLinkKinds = (index: Index, folder: string, what: string) => {
+  const links = index.entries.flatMap((entry) => (entry.type === "link" ? [entry] : []));
+  const kinds = windowsLinkKinds(links.map((entry) => join(folder, entry.path)));
+  const wrong = links.filter((entry) => kinds.get(join(folder, entry.path)) !== entry.dir);
+  if (wrong.length > 0)
+    fail(
+      `${what}: ${wrong.length} of ${links.length} links have another own kind than the index gives, the first: ${wrong[0]?.path}`,
+    );
+  console.log(`${what}: ${links.length} links have the own kind that the index gives`);
+};
+
 const compare = (archive: string, rebuilt: string, what: string) => {
   for (const root of roots) {
     const expected = describeTree(join(archive, root), root);
@@ -82,6 +123,10 @@ try {
     parts: roots.map((root) => ({ prefix: root, into: join(fresh, root) })),
   });
   compare(archive, fresh, "rebuilt with nothing installed");
+  if (process.platform === "win32") {
+    compareLinkKinds(index, archive, "the archive");
+    compareLinkKinds(index, fresh, "rebuilt with nothing installed");
+  }
   console.log(
     `${nothing.requests} requests, ${nothing.blobBytes} bytes of blob, ${nothing.fetched} files from the blob`,
   );

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeStage, tempDir, writeFile } from "../test/stage.ts";
@@ -318,6 +319,100 @@ describe("refusing a download that is wrong", () => {
   });
 });
 
+describe("a run that fails while another run is still unpacking", () => {
+  it("rejects with the first error only after every run has settled, so a retry meets no old write", async () => {
+    const memberB = gzipSync("b\n");
+    const two = decodeIndex(
+      indexWith(
+        [dir("release"), { ...file("release/a"), blob: 0 }, { ...file("release/b"), blob: 1 }],
+        [
+          {
+            sha256: createHash("sha256").update("a\n").digest("hex"),
+            offset: 0,
+            length: 30,
+            size: 2,
+          },
+          {
+            sha256: createHash("sha256").update("b\n").digest("hex"),
+            offset: 1_000_000,
+            length: memberB.length,
+            size: 2,
+          },
+        ],
+      ),
+    );
+    const into = join(fresh(), "release");
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let settled = false;
+    const failing = rebuild({
+      index: two,
+      readBlob: async (offset) => {
+        if (offset === 0) throw new Error("failed download");
+        await gate;
+        return memberB;
+      },
+      parts: [{ prefix: "release", into }],
+    }).finally(() => {
+      settled = true;
+    });
+    const caught = failing.catch((error: unknown) => error);
+    await sleep(50);
+    expect(settled).toBe(false);
+    open();
+    expect(await caught).toMatchObject({ message: "failed download" });
+    expect(leftovers(into)).toEqual([]);
+    const retry = await rebuild({
+      index: decodeIndex(
+        indexWith(
+          [dir("release"), { ...file("release/b"), blob: 0 }],
+          [
+            {
+              sha256: createHash("sha256").update("b\n").digest("hex"),
+              offset: 0,
+              length: memberB.length,
+              size: 2,
+            },
+          ],
+        ),
+      ),
+      readBlob: async () => memberB,
+      parts: [{ prefix: "release", into }],
+    });
+    expect(retry.fetched).toBe(1);
+    expect(readFileSync(join(into, "b"), "utf8")).toBe("b\n");
+  });
+});
+
+describe("an installed file that cannot be read", () => {
+  it.skipIf(process.getuid?.() === 0)(
+    "is not reused, and its bytes come from the blob",
+    async () => {
+      const stage = fresh();
+      makeStage(stage);
+      const packed = packStage(stage);
+      const installed = fresh();
+      makeStage(installed);
+      const locked = join(installed, "release", "lib", "b.js");
+      chmodSync(locked, 0o000);
+      const out = fresh();
+      try {
+        const { result } = await rebuilt(packed, [
+          { prefix: "release", into: join(out, "release"), installed: join(installed, "release") },
+        ]);
+        expect(result.fetched).toBe(1);
+        expect(readFileSync(join(out, "release", "lib", "b.js"), "utf8")).toBe(
+          readFileSync(join(stage, "release", "lib", "b.js"), "utf8"),
+        );
+      } finally {
+        chmodSync(locked, 0o644);
+      }
+    },
+  );
+});
+
 const indexWith = (entries: ReadonlyArray<object>, blobs: ReadonlyArray<object> = []): Uint8Array =>
   gzipSync(JSON.stringify({ entries, blobs }));
 
@@ -326,6 +421,18 @@ const blob = { sha256: sha, offset: 0, length: 20, size: 0 };
 const dir = (path: string) => ({ path, type: "dir", mode: 0o755 });
 const file = (path: string) => ({ path, type: "file", mode: 0o644, blob: 0 });
 const link = (path: string, target: string) => ({ path, type: "link", target, dir: true });
+
+describe("the index example of scripts/release/README.md", () => {
+  it("is an index that decodeIndex accepts", () => {
+    const readme = readFileSync(
+      join(import.meta.dirname, "../../../scripts/release/README.md"),
+      "utf8",
+    );
+    const example = /```json\n([\s\S]*?)```/u.exec(readme)?.[1];
+    if (example === undefined) throw new Error("the README has no json example");
+    expect(decodeIndex(gzipSync(example)).entries).toHaveLength(5);
+  });
+});
 
 describe("refusing an index whose paths are not safe", () => {
   const refused = (entries: ReadonlyArray<object>): ReleaseBlobError => {
@@ -380,6 +487,41 @@ describe("refusing an index whose paths are not safe", () => {
       [dir("release"), dir("release/a"), link("release/a/l", "../../x")],
       "release/a/l",
     ],
+    [
+      "a chain of links that climbs out through a link",
+      [
+        dir("release"),
+        dir("release/dir"),
+        link("release/dir/link", ".."),
+        link("release/a", "dir/link/.."),
+      ],
+      "release/a",
+    ],
+    [
+      "a target with .. after a name",
+      [
+        dir("release"),
+        dir("release/d"),
+        dir("release/d/b"),
+        link("release/d/l", "b/../../outside"),
+      ],
+      "release/d/l",
+    ],
+    [
+      "a target that climbs through a folder spelled in another case",
+      [dir("release"), dir("release/d"), link("release/l", "D/../x")],
+      "release/l",
+    ],
+    [
+      "a target that starts with . and then climbs",
+      [dir("release"), dir("release/d"), link("release/d/l", "./..")],
+      "release/d/l",
+    ],
+    [
+      "a folder that its owner cannot enter",
+      [dir("release"), { path: "release/locked", type: "dir", mode: 0o555 }],
+      "release/locked",
+    ],
     ["a file at the top", [file("x")], "x"],
     ["the same path twice", [dir("release"), file("release/x"), file("release/x")], "release/x"],
     [
@@ -394,19 +536,26 @@ describe("refusing an index whose paths are not safe", () => {
   it("accepts a link that stays inside its folder, also through a parent", () => {
     const index: Index = decodeIndex(
       indexWith(
-        [dir("release"), dir("release/a"), dir("release/b"), link("release/a/l", "../b")],
+        [
+          dir("release"),
+          dir("release/a"),
+          dir("release/a/c"),
+          dir("release/b"),
+          link("release/a/l", "../b"),
+          link("release/a/c/m", "../../b/x"),
+          link("release/a/c/up", ".."),
+        ],
         [blob],
       ),
     );
-    expect(index.entries).toHaveLength(4);
+    expect(index.entries).toHaveLength(7);
   });
 });
 
 describe("modes", () => {
-  it("keeps a read-only file and a read-only folder readable, and can rebuild again beside them", async () => {
+  it("keeps a read-only file readable, and can rebuild again beside it", async () => {
     const stage = fresh();
     writeFile(join(stage, "release", "locked", "f.txt"), "f\n", 0o444);
-    chmodSync(join(stage, "release", "locked"), 0o555);
     const packed = packStage(stage, ["release"]);
     const out = fresh();
     await rebuilt(packed, [{ prefix: "release", into: join(out, "one") }]);
@@ -416,8 +565,16 @@ describe("modes", () => {
     expect(describeTree(join(out, "two"), "release")).toEqual(
       describeTree(join(stage, "release"), "release"),
     );
-    chmodSync(join(stage, "release", "locked"), 0o755);
-    chmodSync(join(out, "one", "locked"), 0o755);
-    chmodSync(join(out, "two", "locked"), 0o755);
+  });
+
+  it("refuses to pack a folder that its owner cannot enter", () => {
+    const stage = fresh();
+    writeFile(join(stage, "release", "locked", "f.txt"), "f\n");
+    chmodSync(join(stage, "release", "locked"), 0o555);
+    try {
+      expect(() => packStage(stage, ["release"])).toThrow(/release\/locked/u);
+    } finally {
+      chmodSync(join(stage, "release", "locked"), 0o755);
+    }
   });
 });

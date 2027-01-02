@@ -1,13 +1,6 @@
 select = ['scripts/release-blob.ts', 'scripts/release/pointer.ts', 'scripts/release/assets.ts']
 
 [[mutant]]
-id = "release blob: the update pointer moves to an older version"
-file = 'scripts/release/pointer.ts'
-find = 'compareVersions(current, version) > 0'
-replace = 'false'
-catcher = { test = 'scripts/release/pointer.test.ts', title = "never moves the pointer to an older version than the one it names" }
-
-[[mutant]]
 id = "release blob: the update pointer moves to a version that lacks a file"
 file = 'scripts/release/pointer.ts'
 find = 'requireComplete(version, "the update pointer");'
@@ -17,8 +10,8 @@ catcher = { test = 'scripts/release/pointer.test.ts', title = "leaves the pointe
 [[mutant]]
 id = "release blob: an unchanged pointer is uploaded again"
 file = 'scripts/release/pointer.ts'
-find = 'if (held !== wanted) run'
-replace = 'if (true) run'
+find = 'if (uploaded(update, pointerFile)?.digest !== digest)'
+replace = 'if (true)'
 catcher = { test = 'scripts/release/pointer.test.ts', title = "moves the pointer to a newer version, and a second run changes nothing" }
 
 [[mutant]]

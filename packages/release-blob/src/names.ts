@@ -9,7 +9,7 @@ const hasControlCharacter = (name: string): boolean => {
 };
 
 const componentProblem = (name: string): string | undefined => {
-  if (name === "" || name === "." || name === "..") return `has the folder name "${name}"`;
+  if (name === "" || name === "..") return `has the folder name "${name}"`;
   if (unsafeCharacter.test(name) || hasControlCharacter(name))
     return `has a folder or file name with a character that a path cannot hold on every system: ${JSON.stringify(name)}`;
   if (name.endsWith(".") || name.endsWith(" "))
@@ -32,17 +32,20 @@ export const foldKey = (path: string): string =>
 
 export const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
 
-// A link must stay inside the top folder that holds it, whatever folder that is rebuilt into.
+// A link must stay inside the top folder that holds it, whatever folder that is rebuilt into. ".." may only start a
+// target: the parents of a link are real folders, so leading ".." climbs through folders, and the names after it
+// lead down to places that lie inside the top folder as well.
 export const linkProblem = (path: string, target: string): string | undefined => {
   if (target === "" || target.includes("\u0000") || target.includes("\\"))
     return `is a link with the target ${JSON.stringify(target)}`;
-  if (target.startsWith("/") || /^[A-Za-z]:/u.test(target))
+  if (/^[A-Za-z]:/u.test(target))
     return `is a link with the absolute target ${JSON.stringify(target)}`;
-  let depth = path.split("/").length - 2;
-  for (const name of target.split("/")) {
-    if (name === "" || name === ".") continue;
-    depth += name === ".." ? -1 : 1;
-    if (depth < 0) return `is a link whose target ${JSON.stringify(target)} leaves its folder`;
-  }
+  const names = target.split("/");
+  let ups = 0;
+  while (names[ups] === "..") ups++;
+  if (names.slice(ups).some((name) => name === "" || name === ".."))
+    return `is a link whose target ${JSON.stringify(target)} has ".." after a name, or an empty name such as the one before a leading "/"`;
+  if (ups > path.split("/").length - 2)
+    return `is a link whose target ${JSON.stringify(target)} leaves its folder`;
   return undefined;
 };

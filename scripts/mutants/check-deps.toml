@@ -240,8 +240,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime imp
 [[mutant]]
 id = 'layer table: the runtime imports host'
 file = 'scripts/imports/layers.ts'
-find = 'imports: ["daemon", "plugin"],'
-replace = 'imports: ["daemon", "plugin", "host"],'
+find = 'imports: ["daemon", "plugin", "release-blob"],'
+replace = 'imports: ["daemon", "plugin", "release-blob", "host"],'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime importing the daemon and a plugin's exported entries, its tests importing host too, and fails runtime code importing host or kernel" }
 
 [[mutant]]

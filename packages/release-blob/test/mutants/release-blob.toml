@@ -43,13 +43,6 @@ replace = 'path.toLowerCase()'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses two names that differ only in Unicode normalization and names the file" }
 
 [[mutant]]
-id = "release-blob: an absolute link target is accepted"
-file = 'packages/release-blob/src/names.ts'
-find = 'target.startsWith("/") || '
-replace = ''
-catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses an absolute link target and names the file" }
-
-[[mutant]]
 id = "release-blob: a Windows absolute link target is accepted"
 file = 'packages/release-blob/src/names.ts'
 find = '/^[A-Za-z]:/u.test(target)'
@@ -59,8 +52,8 @@ catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "re
 [[mutant]]
 id = "release-blob: a link target that leaves its folder is accepted"
 file = 'packages/release-blob/src/names.ts'
-find = 'if (depth < 0) return'
-replace = 'if (depth < -9) return'
+find = 'if (ups > path.split("/").length - 2)'
+replace = 'if (ups > path.split("/").length + 9)'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses a link target that leaves the folder and names the file" }
 
 [[mutant]]
@@ -122,7 +115,7 @@ catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "re
 [[mutant]]
 id = "release-blob: an installed file is taken by its size alone"
 file = 'packages/release-blob/src/rebuild.ts'
-find = 'const sha256 = await hashFile(scanned.absolute);'
+find = 'const sha256 = await hashFile(scanned.absolute).catch(() => undefined);'
 replace = 'const sha256 = `${scanned.size}`;'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "does not reuse an installed file that was changed by hand, and takes its bytes from the blob" }
 
@@ -222,3 +215,31 @@ file = 'packages/release-blob/src/error.ts'
 find = 'this.file = file;'
 replace = 'this.file = "";'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "names the file whose bytes in the blob changed, and leaves no folder" }
+
+[[mutant]]
+id = "release-blob: a link target may go up after a name"
+file = 'packages/release-blob/src/names.ts'
+find = 'name === ".."))'
+replace = 'false))'
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses a chain of links that climbs out through a link and names the file" }
+
+[[mutant]]
+id = "release-blob: a folder that its owner cannot enter is accepted"
+file = 'packages/release-blob/src/index-format.ts'
+find = '(entry.mode & 0o700) !== 0o700'
+replace = 'false'
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses a folder that its owner cannot enter and names the file" }
+
+[[mutant]]
+id = "release-blob: a failed run lets the others go on after the rebuild is cleaned up"
+file = 'packages/release-blob/src/rebuild.ts'
+find = 'Promise.allSettled('
+replace = 'Promise.all('
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "rejects with the first error only after every run has settled, so a retry meets no old write" }
+
+[[mutant]]
+id = "release-blob: an unreadable installed file fails the rebuild"
+file = 'packages/release-blob/src/rebuild.ts'
+find = '.catch(() => undefined)'
+replace = ''
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "is not reused, and its bytes come from the blob" }

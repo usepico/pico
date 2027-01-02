@@ -91,7 +91,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
   daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "page-build"] },
   runtime: {
     dir: "packages/runtime",
-    imports: ["daemon", "plugin"],
+    imports: ["daemon", "plugin", "release-blob"],
     testImports: ["host", "device-channel", "relay-channel", "relay-service"],
     pluginEntries: "exported",
   },

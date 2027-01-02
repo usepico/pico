@@ -18,14 +18,16 @@ console.log(result);
 
 ## How it behaves
 
-- `pack` compresses each distinct file with gzip by itself and joins the results in path order. Packing one stage twice writes the same bytes.
-- `rebuild` takes a function that reads a byte range of the blob. It joins ranges that lie within 64 KiB of each other, and holds at most four ranges of at most 32 MiB in memory.
-- A file of an `installed` folder is reused only when its SHA-256 matches, and the copy is checked again.
-- It builds each part in `<into>.partial` and renames it into place last. An existing `into` is refused. Files are written before links, so no write goes through a link.
+- `pack` gzips each distinct file by itself and joins the results in path order. Packing one stage twice writes the same bytes.
+- `rebuild` reads byte ranges through your function: requests of at most 32 MiB, four at once. A larger file is one request, up to 108.8 MB in 2027.101.0.
+- A file of `installed` is reused only when its SHA-256 matches. An unreadable one is not reused.
+- It builds each part in `<into>.partial` and renames it into place last. An existing `into` is refused. Links come after files.
 - An error is a `ReleaseBlobError` whose `file` is the path that failed.
 
 ## Watch out
 
+- `<into>.partial` belongs to this module, and a rebuild removes what it finds there. Rebuild one destination at a time.
 - Parts are renamed one after the other. A crash between two renames leaves the earlier parts in place.
-- `decodeIndex` refuses a path that Windows, a case-insensitive or a Unicode-normalizing file system would read as another, and a link whose target leaves its top folder.
+- A changed gzip header byte passes when the unpacked file still equals its SHA-256.
+- `decodeIndex` refuses paths that clash on Windows or a case-insensitive file system, a folder its owner cannot enter, and a link that can leave its top folder.
 - The file formats and URLs are in `scripts/release/README.md`.

@@ -145,8 +145,8 @@ const installedFiles = async (
   for (const dir of dirs)
     for (const scanned of scanTree(dir, "installed"))
       if (scanned.type === "file" && sizes.has(scanned.size)) {
-        const sha256 = await hashFile(scanned.absolute);
-        if (!found.has(sha256)) found.set(sha256, scanned.absolute);
+        const sha256 = await hashFile(scanned.absolute).catch(() => undefined);
+        if (sha256 !== undefined && !found.has(sha256)) found.set(sha256, scanned.absolute);
       }
   return found;
 };
@@ -251,7 +251,7 @@ export const rebuild = async (options: {
         await unpack(job.rel, part, bytes.subarray(part.offset - start, end), job.path);
       }
     };
-    await Promise.all(
+    const settled = await Promise.allSettled(
       Array.from({ length: parallelRuns }, async () => {
         try {
           for (let run = queue.shift(); run !== undefined; run = queue.shift()) await fetchRun(run);
@@ -261,6 +261,8 @@ export const rebuild = async (options: {
         }
       }),
     );
+    const failed = settled.find((result) => result.status === "rejected");
+    if (failed !== undefined) throw failed.reason;
     for (const job of jobs) {
       const part = index.blobs[job.blob];
       const from = source.get(job.blob) ?? primary.get(job.blob)?.path;

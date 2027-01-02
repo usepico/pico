@@ -20,9 +20,18 @@ Gzipped JSON. Entries come in path order, every folder before what is in it. A f
   "entries": [
     { "path": "release", "type": "dir", "mode": 493 },
     { "path": "release/pico-runtime", "type": "file", "mode": 493, "blob": 0 },
+    { "path": "release/node_modules", "type": "dir", "mode": 493 },
+    { "path": "release/node_modules/a", "type": "dir", "mode": 493 },
     { "path": "release/node_modules/b", "type": "link", "target": "a", "dir": true }
   ],
-  "blobs": [{ "sha256": "9f86d081...", "offset": 0, "length": 52031, "size": 141312 }]
+  "blobs": [
+    {
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "offset": 0,
+      "length": 52031,
+      "size": 141312
+    }
+  ]
 }
 ```
 
@@ -37,7 +46,7 @@ https://github.com/usepico/pico/releases/download/update/version.json
 {"version":"2027.102.0"}
 ```
 
-While nightly builds run, `scripts/release/pointer.ts` points it at the newest complete version, and never at an older one than it names. A request for the file answers 404 while a run replaces it (`gh release upload --clobber` deletes the old file first), and the next run puts it back. A reader treats 404 as "unknown for now" and a body as a version.
+While nightly builds run, `scripts/release/pointer.ts` points it at the newest complete version. A request for the file answers 404 while a run replaces it (`gh release upload --clobber` deletes the old file first), and the next run puts it back. A reader treats 404 as "unknown for now" and a body as a version.
 
 ### Moving the pointer by hand
 

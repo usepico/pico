@@ -43,9 +43,9 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "go
 [[mutant]]
 id = "phone stack: stored tabs come back in the order they close"
 file = 'plugins/ui/mobile/src/page/stack/stack.ts'
-find = 'tabs.reduce<Stack>('
-replace = 'tabs.toReversed().reduce<Stack>('
-catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "comes back from stored tabs as the same pages, each tab once and the session list only at the bottom" }
+find = 'pages.reduce<Stack>('
+replace = 'pages.toReversed().reduce<Stack>('
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "comes back from stored pages with their ids, each tab once and the session list only at the bottom" }
 
 [[mutant]]
 id = "phone swipe: starts anywhere on the page"
@@ -141,7 +141,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "st
 [[mutant]]
 id = "phone pages: a page is not saved"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'store.save(next.slice(1).map(({ tab }) => tab));'
+find = 'store.save(next.slice(1));'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows the same stack when it starts again, the top page in view, with why a page whose plugin is gone shows nothing" }
 
@@ -1025,7 +1025,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/mentions.test.ts', title = 
 [[mutant]]
 id = "phone pages: the stored pages are not shown at start"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'stack = restored(loaded.tabs, newId);'
+find = 'stack = restored(loaded.pages);'
 replace = 'stack = start;'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows the same stack when it starts again, the top page in view, with why a page whose plugin is gone shows nothing" }
 
@@ -1145,8 +1145,8 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title
 [[mutant]]
 id = "phone stack store: a stack that was never saved counts as saved"
 file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
-find = '{ tabs: [], saved: false }'
-replace = '{ tabs: [], saved: true }'
+find = '{ pages: [], saved: false }'
+replace = '{ pages: [], saved: true }'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "opens on a new session when the host's stack was never saved, which is a host that was just paired, and on its list when it was" }
 
 [[mutant]]
@@ -1379,30 +1379,30 @@ catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says
 [[mutant]]
 id = "phone stack: a page already in view is not given the place"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''      goTo(opened(stack, request, newId()));
+find = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
 replace = '''      const old = topOf(stack);
-      goTo(opened(stack, request, newId()));
+      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined && topOf(stack) !== old) roots.arrive(topOf(stack).id, request.at);'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
 
 [[mutant]]
 id = "phone stack: a page new to the stack is not given the place"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''      goTo(opened(stack, request, newId()));
+find = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
 replace = '''      const before = stack;
-      goTo(opened(stack, request, newId()));
+      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined && before.includes(topOf(stack))) roots.arrive(topOf(stack).id, request.at);'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
 
 [[mutant]]
 id = "phone stack: a page under another page is not given the place"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''      goTo(opened(stack, request, newId()));
+find = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
 replace = '''      const [before, old] = [stack, topOf(stack)];
-      goTo(opened(stack, request, newId()));
+      goTo(opened(stack, request, ids.next()));
       const top = topOf(stack);
       if (request.at !== undefined && (!before.includes(top) || top === old)) roots.arrive(top.id, request.at);'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
@@ -1410,9 +1410,9 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gi
 [[mutant]]
 id = "phone stack: a page is given another place than the request's"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''      goTo(opened(stack, request, newId()));
+find = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
-replace = '''      goTo(opened(stack, request, newId()));
+replace = '''      goTo(opened(stack, request, ids.next()));
       if (request.at !== undefined) roots.arrive(topOf(stack).id, { seq: 999 });'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
 

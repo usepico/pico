@@ -100,4 +100,76 @@ describe("Holding", () => {
       expect(topOf(kept)).toBe(900);
     }),
   );
+  it.effect(
+    "keeps the pixel at which a momentum scroll stops, which it reports one pixel at a time",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        for (const top of [900, 901, 902, 903]) layout.scrollTo(top);
+        yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 300)));
+        expect(topOf(kept)).toBe(903);
+      }),
+  );
+  it.effect("does not put the place back once a finger is on the page", () =>
+    Effect.gen(function* () {
+      const resized: Array<() => void> = [];
+      const real = globalThis.ResizeObserver;
+      globalThis.ResizeObserver = class extends real {
+        constructor(callback: ResizeObserverCallback) {
+          super(callback);
+          resized.push(() => callback([], this));
+        }
+      };
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          globalThis.ResizeObserver = real;
+        }),
+      );
+      const world = yield* disk;
+      yield* world.file("/w/a.txt", "one\ntwo\n");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+      let kept: Schema.Json | null = null;
+      const { element } = yield* show({ path: "/w/a.txt" }, world, [], undefined, null, undefined, {
+        last: Effect.sync(() => kept),
+        keep: (place) =>
+          Effect.sync(() => {
+            kept = place;
+          }),
+      });
+      yield* settled(() => element.querySelector("[role=region]") !== null);
+      const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+      const layout = lay(body);
+      layout.scrollTo(900);
+      // Content too short to reach the place keeps the restoring armed.
+      layout.shorten(600);
+      layout.detached();
+      body.dispatchEvent(new dom.Event("animationstart", { bubbles: true }) as never);
+      expect(layout.top()).toBe(899);
+      layout.detached();
+      body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+      for (const resize of resized) resize();
+      expect(layout.top()).toBe(0);
+    }).pipe(Effect.scoped),
+  );
 });

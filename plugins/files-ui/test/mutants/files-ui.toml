@@ -2404,3 +2404,19 @@ file = 'plugins/files-ui/src/following/follow.ts'
 find = 'if (full) lastFull = yield* millis;'
 replace = 'lastFull = yield* millis;'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry that grows, however often another entry reports a change" }
+
+[[mutant]]
+id = 'files-ui place: the pixel at which a momentum scroll stops is not read'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'moving = setTimeout(stopped, 150);'
+replace = 'moving = undefined;'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the pixel at which a momentum scroll stops, which it reports one pixel at a time" }
+
+[[mutant]]
+id = 'files-ui place: a finger on the page does not end the restoring'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''      const onTouch = () => {
+        armed = false;
+      };'''
+replace = '''      const onTouch = () => {};'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not put the place back once a finger is on the page" }

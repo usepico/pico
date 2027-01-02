@@ -137,12 +137,32 @@ export const Holding = Mount.make(
         rest = node.scrollTop;
         if (goal <= reach()) armed = false;
       };
+      // iOS ends a momentum scroll in steps of 1 px, which the guard in onScroll takes for snapping, so the
+      // place of the reader's last pixels is read once the scroll has stopped.
+      let moving: ReturnType<typeof setTimeout> | undefined;
+      const stopped = () => {
+        moving = undefined;
+        const top = Math.round(node.scrollTop);
+        if (node.clientHeight > 0 && top !== rest) keep(top, blockIn(node));
+      };
+      const follow = () => {
+        clearTimeout(moving);
+        moving = setTimeout(stopped, 150);
+      };
       const onScroll = () => {
         const top = node.scrollTop;
         if (node.clientHeight === 0) return;
-        if (rest !== null && Math.abs(top - rest) <= 1) return;
+        if (rest !== null && Math.abs(top - rest) <= 1) {
+          if (moving !== undefined) follow();
+          return;
+        }
         if (wanted !== null && top < wanted && top >= reach() - 1) return;
         keep(Math.round(top), blockIn(node));
+        follow();
+      };
+      // A finger on the page ends the restoring, since writing scrollTop stops a momentum scroll and fights a drag.
+      const onTouch = () => {
+        armed = false;
       };
       const onScrolled = (event: Event) => {
         const top = Scrolled.topOf(event);
@@ -167,6 +187,7 @@ export const Holding = Mount.make(
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           node.addEventListener("scroll", onScroll, { passive: true });
+          node.addEventListener("touchstart", onTouch, { passive: true });
           node.addEventListener(Scrolled.name, onScrolled);
           node.addEventListener("animationstart", onAttached);
           watching.observe(node);
@@ -176,7 +197,9 @@ export const Holding = Mount.make(
         }),
         () =>
           Effect.sync(() => {
+            clearTimeout(moving);
             node.removeEventListener("scroll", onScroll);
+            node.removeEventListener("touchstart", onTouch);
             node.removeEventListener(Scrolled.name, onScrolled);
             node.removeEventListener("animationstart", onAttached);
             watching.disconnect();

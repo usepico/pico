@@ -97,9 +97,6 @@ const pictures = Effect.gen(function* () {
   );
 });
 
-export const conversationOf = ({ page }: Window) =>
-  page.locator(`section[aria-label="Session ${s1}"]`);
-
 export const scrollerOf = ({ page }: Window) =>
   page.locator('section[aria-label^="Session "] [aria-label="Conversation"]:visible');
 
@@ -257,6 +254,18 @@ export const belowView = (window: Window) =>
       const last = rows[rows.length - 1]?.getBoundingClientRect().bottom ?? Number.NaN;
       return Math.max(0, last - scroller.getBoundingClientRect().bottom);
     }),
+  );
+
+// The first seq of the top-level row before the one that lists `seq`.
+export const seqBefore = (window: Window, seq: number) =>
+  promise(() =>
+    scrollerOf(window).evaluate((scroller, wanted) => {
+      const rows = [...scroller.querySelectorAll<HTMLElement>("[data-seqs]")].filter(
+        (row) => row.parentElement?.closest("[data-seqs]") == null,
+      );
+      const at = rows.findIndex((row) => row.dataset["seqs"]?.split(" ").includes(String(wanted)));
+      return at <= 0 ? null : Number(rows[at - 1]?.dataset["seqs"]?.split(" ")[0]);
+    }, seq),
   );
 
 export const near = (a: Stand | null, b: Stand | null, within = 2) =>

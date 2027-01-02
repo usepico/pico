@@ -47,13 +47,13 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const arrivals = yield* Arrivals;
     const drafts = yield* Drafts;
     let wanted: Wanted | null = null;
-    let restoring = false;
+    let restoring: Wanted | null = null;
     let held: HTMLElement | null = null;
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
     const toEnd = glide(scroller);
-    const keep = yield* keeping(scroller, () => restoring || wanted !== null, toEnd.gliding);
+    const keep = yield* keeping(scroller, () => restoring !== null || wanted !== null, toEnd.gliding);
 
     const unmark = () => {
       stopMarking?.();
@@ -86,7 +86,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const letGo = () => {
       placeRow(null);
       wanted = null;
-      restoring = false;
+      restoring = null;
       stopWaiting?.();
       stopWaiting = null;
       arriving();
@@ -122,12 +122,13 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         else if (gone) release();
       } else if (held !== null) {
         if (held.isConnected) hold.correct();
+        else if (restoring !== null) want(restoring);
         else placeRow(null);
       }
     };
     const want = (next: Wanted) => {
       release();
-      restoring = next.kept;
+      restoring = next.kept ? next : null;
       const mine = after(waitsFor, () => {
         if (stopWaiting === mine) look(true);
       });

@@ -348,7 +348,7 @@ id = "pdf-ui: the place of a reader is the top of the page"
 file = 'plugins/pdf-ui/src/ui/pages/rows.ts'
 find = 'box.top + part * box.height'
 replace = 'box.top + 0 * part'
-catcher = { test = 'plugins/pdf-ui/src/ui/pages/rows.test.ts', title = "is the last page when the document has become shorter" }
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer-place.test.ts', title = "is shown first, once its page is laid out, and only the reader moves it" }
 
 [[mutant]]
 id = "pdf-ui: only twelve pages in view are drawn"

@@ -1949,8 +1949,34 @@ replace = '''h.div.class(styles.left).children(...shown.filter(({ side }) => sid
 catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows the left items in list order and then the right items in list order" }
 
 [[mutant]]
+id = "composer field: a draft that moved to another id starts the field again"
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'const moved = shown.earlier.includes(session);'
+replace = 'const moved = false;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }
+
+[[mutant]]
+id = "composer field: the field is not told which ids its draft had before"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'earlier: draft.earlier ?? [],'
+replace = 'earlier: [],'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }
+
+[[mutant]]
 id = 'composer-ui: an edit of a seq that is no entry of the session is sent after the newest entry'
 file = 'plugins/composer-ui/src/ui/sending.ts'
 find = 'edited?.seq !== replaces || before === undefined'
 replace = 'before === undefined'
 catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "shows an edit of a seq past the session's end as unsent, takes nothing back and sends nothing" }
+
+[[mutant]]
+id = "composer field: an open popup keeps asking for the session its draft moved from"
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '''
+          popup?.refresh();
+        }
+        if (!takesDraft'''
+replace = '''
+        }
+        if (!takesDraft'''
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks for the rows of the session its draft moved to, with the same text and the popup open" }

@@ -147,7 +147,7 @@ describe("a wait for the drafts to be written", () => {
         const { drafts, sql, stored, written, rows, images } = yield* openDrafts(yield* deviceFile);
         const [a] = yield* drafts.attach(s1, [png("a.png", "a")]);
         yield* stored;
-        yield* sql.unsafe(`CREATE TRIGGER stuck BEFORE INSERT ON device_drafts WHEN new.session = '${s1}'
+        yield* sql.unsafe(`CREATE TRIGGER stuck BEFORE INSERT ON device_drafts WHEN new.id = '${s1}'
           BEGIN SELECT RAISE(ABORT, 'the row is stuck'); END`);
         yield* sql`CREATE TRIGGER full BEFORE INSERT ON device_draft_images
           BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`;

@@ -7,8 +7,8 @@ import * as Mount from "effect/ui/Mount";
 import { TabPlace } from "@usepico/ui/client";
 import { Scrolled } from "./scrolled.ts";
 
-// What a FilePage keeps for its tab: for each view that shows the file, how far its reader scrolled it, and
-// the block in view there. A file that another view or another path shows in the same tab, as a page embedded
+// What a FilePage keeps for its tab: for each view that shows the file, how far its reader scrolled it and the
+// block in view there, or the place in the view's own form. A file that another view or another path shows in the same tab, as a page embedded
 // in another plugin's tab may, reads nothing of it.
 const Block = Schema.Struct({
   path: Schema.mutable(Schema.Array(Schema.Int)),
@@ -18,14 +18,46 @@ type Block = typeof Block.Type;
 const Kept = Schema.Struct({
   views: Schema.Record(
     Schema.String,
-    Schema.Struct({ path: Schema.String, top: Schema.Finite, block: Schema.optionalKey(Block) }),
+    Schema.Union([
+      Schema.Struct({ path: Schema.String, top: Schema.Finite, block: Schema.optionalKey(Block) }),
+      Schema.Struct({ path: Schema.String, own: Schema.Json }),
+    ]),
   ),
 });
-const decodeKept = Schema.decodeUnknownOption(Kept);
+type View = (typeof Kept.Type)["views"][string];
+const viewsOf = (value: Schema.Json | null) =>
+  Option.getOrUndefined(Schema.decodeUnknownOption(Kept)(value))?.views ?? {};
+
+const viewOf = (value: Schema.Json | null, viewer: string, path: string) => {
+  const view = viewsOf(value)[viewer];
+  return view?.path === path ? view : null;
+};
 
 const placeOf = (value: Schema.Json | null, viewer: string, path: string) => {
-  const view = Option.getOrUndefined(decodeKept(value))?.views[viewer];
-  return view?.path === path ? view : null;
+  const view = viewOf(value, viewer, path);
+  return view !== null && "top" in view ? view : null;
+};
+
+// Keeps the places of the other views.
+const keepView = (place: typeof TabPlace.Service, viewer: string, view: View) =>
+  Effect.flatMap(place.last, (last) => place.keep({ views: { ...viewsOf(last), [viewer]: view } }));
+
+// The place of a view that scrolls inside itself and keeps its place in a form of its own, such as a page and a
+// part of it. viewer and path are those the view was given. Without a viewer the view is not in a FilePage, and
+// nothing is read or kept.
+export const OwnPlace = {
+  of: (viewer: string | undefined, path: string) =>
+    Effect.map(TabPlace, (place) => ({
+      last:
+        viewer === undefined
+          ? Effect.succeed(null)
+          : Effect.map(place.last, (last) => {
+              const view = viewOf(last, viewer, path);
+              return view !== null && "own" in view ? view.own : null;
+            }),
+      keep: (own: Schema.Json) =>
+        viewer === undefined ? Effect.void : keepView(place, viewer, { path, own }),
+    })),
 };
 
 export const topOf = (value: Schema.Json | null, viewer: string, path: string) =>
@@ -111,14 +143,7 @@ export const Holding = Mount.make(
         armed = false;
         const { viewer, path } = args;
         if (viewer === null) return;
-        run(
-          Effect.flatMap(place.last, (last) => {
-            const views = Option.getOrUndefined(decodeKept(last))?.views ?? {};
-            return place.keep({
-              views: { ...views, [viewer]: { path, top, ...(at === null ? {} : { block: at }) } },
-            });
-          }),
-        );
+        run(keepView(place, viewer, { path, top, ...(at === null ? {} : { block: at }) }));
       };
       const reach = () => Math.max(0, node.scrollHeight - node.clientHeight);
       const goalOf = () => {

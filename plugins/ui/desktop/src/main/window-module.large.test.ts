@@ -29,7 +29,7 @@ it("loads the window code of a page as a module in a home below a package.json t
     mkdirSync(desktop, { recursive: true });
     writeFileSync(join(desktop, "main.js"), "export default () => {};\n");
     expect(imports(join(desktop, "main.js")).stdout).toBe("");
-    writeFileSync(join(desktop, "package.json"), shell.files["package.json"] ?? "");
+    writeFileSync(join(desktop, "package.json"), shell.code["package.json"] ?? "");
     expect(imports(join(desktop, "main.js")).stdout).toBe("loaded\n");
   } finally {
     rmSync(root, { recursive: true, force: true });

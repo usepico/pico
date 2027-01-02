@@ -1873,6 +1873,14 @@ replace = 'd*'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list when the stored stack cannot be read" }
 
 [[mutant]]
+
+id = "mobile app: a page of a draft that moved is built again"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'yield* roots.follow(id, tab);'
+replace = 'yield* roots.show(id, tab);'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
+
+[[mutant]]
 id = "phone attention: `about` is not cut"
 file = 'plugins/ui/mobile/src/app/service/attention.ts'
 find = 'if (kept === MAX_ABOUT) break;'

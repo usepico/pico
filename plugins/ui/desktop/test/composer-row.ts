@@ -4,7 +4,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "./electron.ts";
 import { openFromTree, panels, promise, settled } from "./layout-window.ts";
-import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
+import { type PluginList, picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 import { written, type Files } from "./user-plugins.ts";
 
 export const [s1, s2, s3] = [
@@ -24,9 +24,10 @@ export const opened = (
   storage: Readonly<Record<string, string>> = {},
   sessions: ReadonlyArray<string> = [s1],
   plugins: Readonly<Record<string, Files>> = {},
+  only?: PluginList,
 ) =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith(toml);
+    const home = yield* picoHomeWith(toml, only);
     for (const [folder, files] of Object.entries(plugins)) yield* written(home.home, folder, files);
     const daemon = yield* startDaemon(home);
     const script = yield* scriptOn(home.home);

@@ -5,8 +5,17 @@ import * as Schema from "effect/Schema";
 import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { attach, kept } from "../test/drafts.ts";
+import { atEnd, sendFrom, view, wheel } from "../test/jump-to-latest.ts";
 import { BuiltApp, type Window } from "../test/electron.ts";
-import { click, launch, newSpace, promise, settled, statusOf } from "../test/layout-window.ts";
+import {
+  click,
+  launch,
+  newSpace,
+  promise,
+  resizedTo,
+  settled,
+  statusOf,
+} from "../test/layout-window.ts";
 import {
   betweenPico,
   chooseModel,
@@ -175,6 +184,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const text = yield* promise(() => window.page.locator("body").innerText());
         expect(text.toLowerCase()).not.toMatch(/deleted|new id|as a new session/u);
         expect(yield* unsentLines(window).pipe(Effect.orElseSucceed(() => []))).toStrictEqual([]);
+
+        // The tab kept its conversation view through the move: a message sent from it still takes the view
+        // to the end.
+        yield* resizedTo(window, 1000, 320);
+        yield* wheel(window.page, -3000);
+        yield* settled(view(window.page), (now) => now.scrollTop < -20);
+        yield* sendFrom(window.page, "one more", "enter");
+        yield* atEnd(window.page);
+        yield* promise(() => started(window).getByText(replyTo("one more")).waitFor());
       }).pipe(Effect.scoped),
     180_000,
   );

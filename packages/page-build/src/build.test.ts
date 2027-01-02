@@ -129,13 +129,16 @@ export default { at: [...at, ...lib.at], mode: lib.mode, same: [same(), Effect.s
             { package: "@me/jsx", entry: "plugin.@me+jsx.js", id: expect.any(String) },
           ],
         });
-        const { version, shells } = yield* page(id);
+        const { version, shells, code } = yield* page(id);
         expect(version).toBe("v1");
         const dir = `${home}/page/${id}/desktop`;
-        expect(shells.desktop.map(({ path }) => path).toSorted()).toStrictEqual(
-          (yield* fs.readDirectory(dir)).toSorted(),
-        );
-        for (const file of shells.desktop) {
+        expect(code.desktop.map(({ path }) => path)).toStrictEqual(["program.bin"]);
+        expect(shells.desktop.map(({ path }) => path)).not.toContain("program.bin");
+        expect(code.phone).toStrictEqual([]);
+        expect(
+          [...shells.desktop, ...code.desktop].map(({ path }) => path).toSorted(),
+        ).toStrictEqual((yield* fs.readDirectory(dir)).toSorted());
+        for (const file of [...shells.desktop, ...code.desktop]) {
           const bytes = yield* fs.readFile(`${dir}/${file.path}`);
           expect([file.sha256, file.size]).toStrictEqual([sha256(bytes), bytes.length]);
           expect(new TextDecoder().decode(bytes)).not.toContain(root);
@@ -157,6 +160,29 @@ export default { at: [...at, ...lib.at], mode: lib.mode, same: [same(), Effect.s
         });
         expect(plugins["@me/jsx"]?.["default"]).toBe("made <p>");
         expect((yield* fs.stat(`${home}/page`)).mode & 0o777).toBe(0o700);
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+
+  it.effect(
+    "has a file a plugin imports by its address in both shells as it is, and a .mjs one with the type a module worker starts from",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { build, home, page, run, user } = yield* setup;
+        const text = "export const kept = 'as   written';\n";
+        const { id } = yield* build([
+          yield* user("worker", {
+            "ui.ts": 'import at from "./count.mjs" with { type: "file" };\nexport default at;\n',
+            "count.mjs": text,
+          }),
+        ]);
+        const named = (yield* run(id))["@me/worker"]?.["default"];
+        const { shells } = yield* page(id);
+        for (const name of ["desktop", "phone"] as const) {
+          const file = shells[name].find(({ path }) => `./${path}` === named);
+          expect(file?.type).toBe("text/javascript; charset=utf-8");
+          expect(yield* fs.readFileString(`${home}/page/${id}/${name}/${file?.path}`)).toBe(text);
+        }
       }).pipe(Effect.scoped, Effect.provide(services)),
   );
 
@@ -224,6 +250,7 @@ const damages: Readonly<Record<string, readonly [string, ((text: string) => stri
     "whose page.js has other text": ["desktop/page.js", (text) => text.replaceAll("e", "a")],
     "without the phone's page.js": ["phone/page.js", undefined],
     "whose phone page.js is cut": ["phone/page.js", (text) => text.slice(0, -10)],
+    "whose desktop program is cut": ["desktop/program.bin", (text) => text.slice(0, -5)],
   };
 
 describe("a page that a start builds again", () => {
@@ -254,9 +281,9 @@ describe("a page that a start builds again", () => {
       }
       expect((yield* build([])).id).toBe(id);
       expect((yield* content(id)).id).toBe(id);
-      const { id: listed, shells } = yield* page(id);
+      const { id: listed, shells, code } = yield* page(id);
       expect(listed).toBe(id);
-      for (const each of shells.desktop)
+      for (const each of [...shells.desktop, ...code.desktop])
         expect(sha256(yield* fs.readFile(`${home}/page/${id}/desktop/${each.path}`))).toBe(
           each.sha256,
         );

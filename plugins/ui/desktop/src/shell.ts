@@ -240,8 +240,8 @@ export default {
     "onest-LICENSE.txt": onestLicence,
     "geist-mono.woff2": geistMono,
     "geist-mono-LICENSE.txt": geistMonoLicence,
-    ...(await windowCode()),
   },
+  code: await windowCode(),
   html: async (content) => `<!doctype html>
 <html>
   <head>

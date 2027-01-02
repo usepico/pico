@@ -1,5 +1,5 @@
 import { isOpenAIResponsesRefusedEncryptedReasoningError } from "@oh-my-pi/pi-ai/providers/openai-shared";
-import type { RawSseEvent } from "@oh-my-pi/pi-ai/types";
+import type { ProviderRetry, RawSseEvent } from "@oh-my-pi/pi-ai/types";
 import { getRetryAfterMsFromHeaders } from "@oh-my-pi/pi-ai/utils/retry-after";
 
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -14,6 +14,8 @@ export interface RetryGuard {
   readonly fetch: Fetch;
   readonly signal: AbortSignal;
   readonly onSseEvent: (event: RawSseEvent) => void;
+  readonly onProviderRetry: (retry: ProviderRetry) => void;
+  readonly declined: () => { readonly message: string; readonly status: number } | undefined;
   readonly failure: () => TransientFailure | undefined;
   readonly stopped: () => boolean;
   readonly secrets: () => ReadonlyArray<string>;
@@ -82,7 +84,9 @@ const inBandOf = (event: unknown): InBand | undefined => {
 // found the reply failed, in whatever wire format. It marks a transient status with x-should-retry:
 // false, so pi-ai fails at once and still classifies the failure itself. A definite refusal (any
 // other status, or a refused replay of encrypted reasoning) lets pi-ai send a corrected request:
-// after a 401, the same request with a renewed or another key. The first failure, with its wait, is
+// after a 401, the same request with a renewed or another key. A definite refusal that pi-ai
+// announces through onProviderRetry is not corrected but waited out, and the guard ends the call at
+// the announcement: its first failure is the call's rejection. The first failure, with its wait, is
 // the call's failure.
 export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
   const own = new AbortController();
@@ -90,6 +94,8 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
   let seen: TransientFailure | undefined;
   let stopped = false;
   let inBand: string | undefined;
+  let refused: { readonly status: number } | undefined;
+  let declined: { message: string; status: number } | undefined;
   const answered = new Set<string>();
   const secrets = new Set<string>();
   const stop = (failure?: TransientFailure) => {
@@ -167,6 +173,7 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
         headers,
       });
     }
+    refused = response.ok ? undefined : { status: response.status };
     if (!response.ok) {
       answered.clear();
       return response;
@@ -184,8 +191,17 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
   return {
     fetch,
     signal: AbortSignal.any([interrupt, own.signal]),
-    onSseEvent: ({ data }) => {
-      if (data === "[DONE]") return;
+    onProviderRetry: ({ status, reason: why }) => {
+      if (!refused || seen !== undefined) return;
+      declined = {
+        message: `${host} answered ${status ?? refused.status}${why === undefined ? "" : `: ${why}`}`,
+        status: status ?? refused.status,
+      };
+      stop();
+    },
+    declined: () => declined,
+    onSseEvent: ({ data, comment }) => {
+      if (comment !== undefined || data === "[DONE]") return;
       const event = parsed(data);
       if (event === undefined) return stop({ message: `the reply from ${host} could not be read` });
       const found = inBandOf(event);

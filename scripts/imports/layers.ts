@@ -6,6 +6,7 @@ export type LayerName =
   | "time-text"
   | "host-mark"
   | "ulid"
+  | "release-blob"
   | "highlight"
   | "device-channel"
   | "relay-channel"
@@ -36,6 +37,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
   "time-text": { dir: "packages/time-text", imports: [] },
   "host-mark": { dir: "packages/host-mark", imports: [] },
   ulid: { dir: "packages/ulid", imports: [] },
+  "release-blob": { dir: "packages/release-blob", imports: [] },
   highlight: { dir: "packages/highlight", imports: [] },
   "device-channel": { dir: "packages/device-channel", imports: [] },
   "relay-channel": { dir: "packages/relay-channel", imports: [] },
@@ -89,7 +91,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
   daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "page-build"] },
   runtime: {
     dir: "packages/runtime",
-    imports: ["daemon", "plugin"],
+    imports: ["daemon", "plugin", "release-blob"],
     testImports: ["host", "device-channel", "relay-channel", "relay-service"],
     pluginEntries: "exported",
   },

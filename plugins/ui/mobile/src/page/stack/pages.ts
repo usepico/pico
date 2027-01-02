@@ -298,7 +298,7 @@ export const showStack = (
           stack = next.stack;
           for (const { id, tab } of next.moved) {
             tabTitles.show(id, tab);
-            yield* roots.show(id, tab);
+            yield* roots.follow(id, tab);
           }
           store.save(stack.slice(1));
           tell();

@@ -123,7 +123,10 @@ export const seqsIn = (window: Window) =>
 // The sessions with a draft in the device database, and the size of each image kept there, of any home.
 export const kept = (window: Window) =>
   Effect.gen(function* () {
-    const drafts = yield* query(window, "SELECT session FROM device_drafts ORDER BY session");
+    const drafts = yield* query(
+      window,
+      "SELECT draft ->> 'session' AS session FROM device_drafts ORDER BY session",
+    );
     const images = yield* query(
       window,
       "SELECT length(bytes) AS size FROM device_draft_images ORDER BY size",

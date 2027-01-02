@@ -269,6 +269,10 @@ try {
   if (-not (Test-Path -LiteralPath $modelUrlFile)) { Fail 'the fake model did not start' }
   $env:ANTHROPIC_BASE_URL = (Get-Content -Raw -LiteralPath $modelUrlFile).Trim()
 
+  Write-Host '== the blob and the index rebuild bin, release and app as the archive holds them'
+  & $bun (Join-Path $PSScriptRoot 'verify-blob.ts') --dist $Dist --version $Version --target windows-x64 | Out-Host
+  if ($LASTEXITCODE -ne 0) { Fail 'the blob and the index do not rebuild the archive' }
+
   Write-Host "== package $next, $hung and $broken, which are only built here and never published"
   $hashesNext = Package $next (Join-Path $packages 'next')
   # $hung answers the version check and hangs on every other command, `usepico stop` included, as a release can.

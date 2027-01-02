@@ -27,10 +27,10 @@
       "@noble/ciphers": "2.4.0",
       "@noble/curves": "2.4.0",
       "@noble/hashes": "2.4.0",
-      "@oh-my-pi/pi-ai": "19.4.7",
-      "@oh-my-pi/pi-catalog": "19.4.7",
-      "@oh-my-pi/pi-natives": "19.4.7",
-      "@oh-my-pi/pi-utils": "19.4.7",
+      "@oh-my-pi/pi-ai": "19.9.2",
+      "@oh-my-pi/pi-catalog": "19.9.2",
+      "@oh-my-pi/pi-natives": "19.9.2",
+      "@oh-my-pi/pi-utils": "19.9.2",
       "@pierre/highlights": "0.5.1",
       "@types/bun": "1.4.5",
       "@types/turndown": "5.0.6",
@@ -46,6 +46,7 @@
       "linkedom": "0.18.15",
       "marked": "18.1.3",
       "pako": "3.0.3",
+      "pdfjs-dist": "6.5.438",
       "pele": "1.13.0",
       "playwright": "1.65.1",
       "prosemirror-history": "1.5.3",
@@ -100,6 +101,7 @@
     "@types/bun": "catalog:",
     "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.7/usepico-catchwire-0.1.7.tgz",
     "@usepico/page-build": "workspace:*",
+    "@usepico/release-blob": "workspace:*",
     "effect": "catalog:",
     "knip": "6.57.0",
     "lefthook": "2.2.2",
@@ -115,6 +117,7 @@
     "@types/node": "26.6.11"
   },
   "patchedDependencies": {
-    "effect@4.2.3": "patches/effect@4.2.3.patch"
+    "effect@4.2.3": "patches/effect@4.2.3.patch",
+    "pdfjs-dist@6.5.438": "patches/pdfjs-dist@6.5.438.patch"
   }
 }

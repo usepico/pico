@@ -55,21 +55,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             const old = (yield* idsOf(home.home)).find((id) => !known.includes(id)) ?? "";
             yield* script("pico/loop/archive", { session: old, archived: true });
             yield* script("pico/loop/delete", { session: old });
-            yield* typeMessage(window, `second ${trial}`);
             yield* promise(async () => {
-              await newPage(window).field.press("Enter");
+              await newPage(window)
+                .unsent.getByRole("button", { name: "Retry", exact: true })
+                .click();
               await window.page.keyboard.type(letters, { delay: gap });
             });
             yield* promise(() =>
               started(window)
-                .getByText(replyTo(`second ${trial}`))
+                .getByText(replyTo(`first ${trial}`))
                 .waitFor({ timeout: 30_000 }),
             );
             yield* Effect.sleep("300 millis");
             expect(
-              yield* promise(() =>
-                textIn(started(window).getByRole("textbox", { name: "Message" })),
-              ),
+              yield* promise(() => textIn(started(window).getByTestId("composer-ui/field"))),
             ).toBe(letters);
           }
         }).pipe(Effect.scoped),

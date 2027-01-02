@@ -34,12 +34,9 @@ describe("the desktop app's main process with window code in the page", () => {
       JSON.stringify({
         id,
         version: "1",
-        shells: {
-          desktop: [
-            file("index.html", "<p>the page</p>"),
-            file("main.js", listed.main),
-            file("preload.cjs", listed.preload),
-          ],
+        shells: { desktop: [file("index.html", "<p>the page</p>")], phone: [] },
+        code: {
+          desktop: [file("main.js", listed.main), file("preload.cjs", listed.preload)],
           phone: [],
         },
       }),

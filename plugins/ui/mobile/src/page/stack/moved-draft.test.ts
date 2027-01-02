@@ -133,6 +133,10 @@ describe("the phone's stack of pages and the drafts that move", () => {
         yield* phone.open(item(old));
         yield* stored((json) => json.includes(old));
         yield* phone.drafts.update(SessionId.make(old), (draft) => ({ ...draft, text: "hello" }));
+        const edit = () => phone.inView()[0]?.querySelector("button");
+        edit()?.focus();
+        const before = phone.inView()[0]?.querySelector("article");
+        expect(document.activeElement === edit()).toBe(true);
         yield* phone.drafts.move(SessionId.make(old), SessionId.make(fresh));
         yield* stored((json) => json.includes(fresh) && !json.includes(old));
         expect(decodeJson((yield* kv.get(stackKey)) ?? "[]")).toStrictEqual([
@@ -144,6 +148,10 @@ describe("the phone's stack of pages and the drafts that move", () => {
           { id: "other" },
           {},
         ]);
+        expect([
+          phone.inView()[0]?.querySelector("article") === before,
+          document.activeElement === edit(),
+        ]).toStrictEqual([true, true]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

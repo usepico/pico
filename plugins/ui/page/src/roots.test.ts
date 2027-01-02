@@ -23,12 +23,14 @@ import {
   LayoutLive,
   type OpenRequest,
   type Plugin,
+  PlaceStore,
   Plugins,
   PluginSource,
   shownTabs,
 } from "@usepico/ui-page/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
 import { deviceDbAt } from "@usepico/ui-page/testing";
+import { TabPlace } from "@usepico/ui/client";
 
 const sha = (digit: string) => digit.repeat(64);
 
@@ -94,6 +96,39 @@ const saying = (word: string) =>
     model: Schema.Struct({}),
     message: Schema.Never,
   }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(word) });
+
+class Note extends Feature.Service<Note>()("acme/note/page", {
+  props: Schema.Struct({ name: Schema.String }),
+}) {}
+
+const placeOfNote: { current?: Context.Service.Shape<typeof TabPlace> } = {};
+
+// Says its name above a field that holds what was typed, and hands out the TabPlace its root gets.
+const noteFrom = () =>
+  pluginFrom("acme/note", {
+    features: Note.toLayer(
+      Html.component({
+        name: "Note",
+        props: Note.props,
+        model: Schema.Struct({}),
+        message: Schema.Never,
+      }).make({
+        init: () => ({}),
+        update: ($) => $.model,
+        subscriptions: () => [
+          Subscription.make("place", "once", () =>
+            Stream.unwrap(
+              Effect.map(Effect.service(TabPlace), (place) => {
+                placeOfNote.current = place;
+                return Stream.empty;
+              }),
+            ),
+          ),
+        ],
+        view: (h) => h.div.children(h.p(h.props.name), h.input.attr("aria-label", "Draft")),
+      }),
+    ),
+  });
 
 // A plugin whose features layer built features and whose replaces layer built replaces.
 const pluginFrom = (
@@ -337,6 +372,94 @@ describe("the content of a tab", () => {
         yield* settled(() => input() !== null);
         yield* roots.keepOnly(() => false);
         expect([element.isConnected, holders]).toStrictEqual([false, 0]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "builds its root again for other props with show, and keeps its root for them with follow, also through a later showPlugins",
+    () =>
+      Effect.gen(function* () {
+        const note = yield* noteFrom();
+        const roots = yield* makeTabRoots;
+        const element = roots.elementOf("t1");
+        document.body.append(element);
+        const field = () => element.querySelector("input");
+        const says = () => element.querySelector("p")?.textContent;
+        yield* roots.show("t1", { feature: "acme/note/page", props: { name: "a" } });
+        yield* roots.showPlugins([note]);
+        yield* settled(() => says() === "a");
+        const first = field();
+
+        yield* roots.show("t1", { feature: "acme/note/page", props: { name: "b" } });
+        yield* settled(() => says() === "b");
+        expect(field() === first).toBe(false);
+
+        const second = field();
+        if (second !== null) second.value = "typed";
+        yield* roots.follow("t1", { feature: "acme/note/page", props: { name: "c" } });
+        yield* settled(() => says() === "c");
+        expect([field() === second, field()?.value]).toStrictEqual([true, "typed"]);
+
+        yield* roots.showPlugins([note]);
+        yield* roots.show("t1", { feature: "acme/note/page", props: { name: "c" } });
+        expect([says(), field() === second]).toStrictEqual(["c", true]);
+
+        yield* roots.show("t1", { feature: "acme/note/page", props: { name: "d" } });
+        yield* settled(() => says() === "d");
+        expect(field() === second).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own",
+    () =>
+      Effect.gen(function* () {
+        const kept: Array<string> = [];
+        const store = {
+          of: (_: string, content: string) => ({
+            last: Effect.succeed(content),
+            keep: () => Effect.sync(() => void kept.push(content)),
+          }),
+        } as unknown as Context.Service.Shape<typeof PlaceStore>;
+        const note = yield* noteFrom();
+        const roots = yield* makeTabRoots.pipe(Effect.provideService(PlaceStore, store));
+        document.body.append(roots.elementOf("t1"));
+        const at = (name: string) => ({ feature: "acme/note/page", props: { name } });
+        yield* roots.show("t1", at("a"));
+        yield* roots.showPlugins([note]);
+        yield* settled(() => placeOfNote.current !== undefined);
+        const first = placeOfNote.current;
+        if (first === undefined) return yield* Effect.die("the root got no place");
+        yield* first.keep(null);
+
+        yield* roots.follow("t1", at("c"));
+        const lastAfter = yield* first.last;
+        yield* first.keep(null);
+
+        yield* roots.show("t1", at("d"));
+        yield* first.keep(null);
+        expect(kept[1]).not.toBe(kept[0]);
+        expect([kept[2], lastAfter]).toStrictEqual([kept[1], kept[1]]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows the props a tab follows to when its root is not mounted yet, or shows why it cannot",
+    () =>
+      Effect.gen(function* () {
+        const note = yield* noteFrom();
+        const roots = yield* makeTabRoots;
+        const element = roots.elementOf("t1");
+        document.body.append(element);
+        yield* roots.follow("t1", { feature: "acme/note/page", props: { name: "late" } });
+        yield* roots.showPlugins([note]);
+        yield* settled(() => element.querySelector("p")?.textContent === "late");
+
+        yield* roots.follow("t1", { feature: "acme/note/page", props: { nme: "x" } });
+        yield* settled(() => element.textContent?.startsWith("invalid props") === true);
+        yield* roots.follow("t1", { feature: "acme/note/page", props: { name: "back" } });
+        yield* settled(() => element.querySelector("p")?.textContent === "back");
+        expect(element.querySelector("input")).not.toBeNull();
       }).pipe(Effect.scoped),
   );
 

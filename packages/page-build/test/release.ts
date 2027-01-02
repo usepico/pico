@@ -42,6 +42,7 @@ export default {
   page: \`\${here}/page.ts\`,
   worker: \`\${here}/worker.ts\`,
   files: { "some.wasm": \`\${here}/some.wasm\`, "made.bin": new TextEncoder().encode("bytes of a shell") },
+  code: { "program.bin": new TextEncoder().encode("bytes of a program") },
   html: async (content) => {
     const has = (name) => content.plugins.some((plugin) => plugin.package === name);
     if (has("@me/quits")) process.exit(7);
@@ -61,7 +62,7 @@ Reflect.set(globalThis, "phoneSucceed", Effect.succeed);
 export default {
   page: \`\${here}/page.ts\`,
   worker: \`\${here}/../../desktop/src/worker.ts\`,
-  files: {},
+  files: { "phone-only.bin": new TextEncoder().encode("bytes of the phone") },
   html: async (content) => {
     if (content.plugins.some((plugin) => plugin.package === "@me/phone-quits")) process.exit(7);
     return \`phone \${JSON.stringify(content)}\`;

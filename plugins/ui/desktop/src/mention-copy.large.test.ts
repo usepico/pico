@@ -71,7 +71,7 @@ const chip = (label: string) =>
   writeMention({ label, type: "pico/files-tools/file", id: `/${label}` });
 
 const stored = `Look ${chip("[id].tsx")} and ${chip("100%.md")} please`;
-const twoLines = `First ${chip("[id].tsx")}\nsecond ${chip("100%.md")} line`;
+const twoLines = `One ${chip("[id].tsx")}\nsecond ${chip("100%.md")} line`;
 const plain = "nothing to mention here";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {

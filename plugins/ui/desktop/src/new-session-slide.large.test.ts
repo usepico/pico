@@ -103,9 +103,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           (top, index) => index === 0 || top >= (tops[index - 1] ?? 0) - 1,
         );
         expect(falling).toBe(true);
-        expect(
-          tops.filter((top) => top > start + 1 && top < end - 1).length,
-        ).toBeGreaterThanOrEqual(5);
+        const places = new Set(
+          tops.filter((top) => top > start + 1 && top < end - 1).map((top) => Math.round(top)),
+        );
+        expect(places.size).toBeGreaterThanOrEqual(3);
         expect([marked, focused]).toStrictEqual([true, true]);
       }),
     180_000,

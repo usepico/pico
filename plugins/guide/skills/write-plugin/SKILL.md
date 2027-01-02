@@ -256,7 +256,7 @@ Run both in one command:
 
 A clean check is not a running plugin. It runs no plugin code, so it misses an error thrown while the plugin loads, code that ends the daemon, and a tool name that is taken. Only the restart shows those.
 
-When this pico is the one you run in, the restart stops you too, and your run goes on by itself once pico is back:
+When this pico is the one you run in, the restart stops you too, and your run goes on by itself once pico is back, unless pico came back restricted:
 
 - Use the `bash` tool. Its command outlives the daemon; a restart from `repl` dies halfway and leaves pico stopped. Never run `stop`: nothing would start pico again.
 - The call then answers that the command is now a job. The restart has happened, and its output comes as that job's report, in a notice. Wait for the report instead of restarting again.
@@ -278,4 +278,5 @@ When `update` or a start prints "did not start and was rolled back", the new ver
 - `tool "x" is in both pico/files-tools and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
 - Fix the plugin the problem names, then run the command of step 3 again. Nothing else has to be reset.
 - To get the other plugins back before it is fixed, turn the plugin at fault off in `<home>/user/pico.toml`, with `enabled = false` under `[plugins."<name in its package.json>"]`, and restart.
+- A run that was open before the restricted start stays paused. It goes on when the user sends a message to its session, so tell the user to write to the session.
 - A `pico.toml` problem such as a syntax error names the file and the place. Fix the file and restart. `pico.toml` itself is not changed by a restricted start.

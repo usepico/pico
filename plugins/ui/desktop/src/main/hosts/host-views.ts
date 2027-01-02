@@ -57,6 +57,7 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
   }: HostViewsInput<W, V>,
 ) => {
   const live = new Map<string, Live<V>>();
+  const opened = new Set<string>();
   let shownKey: string | undefined;
   // The host that was asked for last, which a view that paints later than that shows only if it still is.
   let wanted: string | undefined;
@@ -107,7 +108,9 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
       startsAgain: (code) => startsAgain(home, code),
       relaunch,
       reached: () => onReached(key, home),
+      reopened: opened.has(key),
     });
+    opened.add(key);
     const entry: Live<V> = { view, home, painted: false, crashed: false };
     live.set(key, entry);
     const { webContents } = view;

@@ -90,3 +90,37 @@ export const layerBounds = ({ app }: Window) =>
         ),
       )[0],
   );
+
+// The page of the host whose home this is, once the window has opened it.
+export const pageOfHome = ({ app }: Window, home: string) =>
+  app.windows().find((each) => {
+    if (!each.url().startsWith("app://pico/")) return false;
+    const launch = launchIn(new URL(each.url()).search);
+    return launch._tag === "Home" && launch.serverDir === `${home}/data/@usepico/server`;
+  });
+
+// A page of the home that is not pico's own, as a pico of an older release made it: it has window code of its own, which
+// is not the code that runs, and it does not say that it leaves room in its strip.
+export const writeOldPage = (home: string) => {
+  const id = "0123456789ab";
+  const desktop = `${home}/page/${id}/desktop`;
+  mkdirSync(desktop, { recursive: true });
+  writeFileSync(`${desktop}/index.html`, "<!doctype html><title>old</title><p>an older page</p>");
+  writeFileSync(`${desktop}/main.js`, "// the window code of an older release");
+  writeFileSync(`${desktop}/preload.cjs`, "// its preload script");
+  writeFileSync(`${desktop}/layer-preload.cjs`, "// its app page's preload script");
+  const file = (path: string, type: string) => ({ path, type, sha256: "", size: 1 });
+  writeFileSync(
+    `${home}/page/${id}/page.json`,
+    JSON.stringify({
+      id,
+      version: "1",
+      shells: { desktop: [file("index.html", "text/html")], phone: [] },
+      code: { desktop: [file("main.js", "text/javascript")], phone: [] },
+    }),
+  );
+  writeFileSync(
+    `${home}/page/current.json`,
+    JSON.stringify({ page: id, plugins: [], previous: null, pid: 1 }),
+  );
+};

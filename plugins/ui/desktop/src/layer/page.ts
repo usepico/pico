@@ -83,7 +83,7 @@ style.textContent = markStyles;
 document.head.append(style);
 
 let state: LayerState | undefined;
-let closedAt = -Infinity;
+let pressedWhileOpen = false;
 let announcedProblem = false;
 // The hosts already asked who they are: each is asked once for a start of the app.
 const asked = new Set<string>();
@@ -220,14 +220,19 @@ const open = async (focusRow: boolean) => {
 
 menu.addEventListener("toggle", (event) => {
   if ((event as ToggleEvent).newState !== "closed") return;
-  closedAt = performance.now();
   button.setAttribute("aria-expanded", "false");
   void bridge.opening(false);
 });
 
+// A press on the button while the menu is open first closes the menu as a press elsewhere does, and must not open it again.
+button.addEventListener("pointerdown", () => {
+  pressedWhileOpen = isOpen();
+});
 button.addEventListener("click", () => {
-  // A press on the button first closes the menu as a press elsewhere, and must not open it again.
-  if (performance.now() - closedAt < 150) return;
+  if (pressedWhileOpen) {
+    pressedWhileOpen = false;
+    return;
+  }
   void open(true);
 });
 button.addEventListener("keydown", (event) => {

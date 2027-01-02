@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
@@ -58,6 +59,13 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "3 minutes" })(
             await poll(focused(1)).toBe(true);
             await page.keyboard.press("Escape");
             await poll(expanded).toBe("false");
+            // A press on the button closes an open menu, and does not open it again.
+            await button.click();
+            await poll(expanded).toBe("true");
+            await button.click();
+            await poll(expanded).toBe("false");
+            await new Promise((done) => setTimeout(done, 300));
+            expect(await expanded()).toBe("false");
             await poll(async () => (await layerBounds(window))?.height).toBe(44);
             await button.click();
             await poll(() => rows.count()).toBe(2);

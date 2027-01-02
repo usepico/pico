@@ -110,6 +110,7 @@ export const fakeElectron = (
     readonly args: ReadonlyArray<unknown>;
   }> = [];
   const zoom = { level: 0, factor: 1 };
+  const handledPartitions = new Set<string>();
   const events: Array<string> = [];
   const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
   const opened: Array<string> = [];
@@ -263,7 +264,15 @@ export const fakeElectron = (
           mainFrame,
           session: {
             setPermissionRequestHandler: (handler) => void permissionHandlers.push(handler),
-            protocol: { handle: (_scheme, handler) => void handlers.push(handler) },
+            protocol: {
+              handle: (_scheme, handler) => {
+                // As Electron, which refuses a second handler of a scheme in one session, and a partition is one session.
+                if (handledPartitions.has(options.partition))
+                  throw new Error("the scheme is already handled");
+                handledPartitions.add(options.partition);
+                handlers.push(handler);
+              },
+            },
             webRequest: {
               onBeforeRequest: (_filter, listener) => void socketListeners.push(listener),
             },

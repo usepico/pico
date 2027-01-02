@@ -158,6 +158,9 @@ export interface HomeViewInput<W> {
   readonly relaunch: () => void;
   // The page opens a WebSocket to its own pico/server, which it does each time it connects.
   readonly reached: () => void;
+  // Whether a view of this home was opened before in this run. Its session, which belongs to the partition and not to the
+  // view, then has the handlers and rules already, and Electron refuses a second handler for the scheme.
+  readonly reopened: boolean;
 }
 
 // Everything bound to one pico: its partition with the scheme handler, the permission and socket rules and
@@ -165,40 +168,42 @@ export interface HomeViewInput<W> {
 // arguments, so a second home is a second call.
 export const openHomeView = <W extends HostWindow<V>, V extends HomeView>(
   parts: HomeViewParts<W, V>,
-  { window, home, preload, platform, startsAgain, relaunch, reached }: HomeViewInput<W>,
+  { window, home, preload, platform, startsAgain, relaunch, reached, reopened }: HomeViewInput<W>,
 ) => {
   const launch = launchOf(home);
   const url = pageUrl(launch);
   const view = parts.openView({ partition: partitionOf(launch), preload });
   const { webContents } = view;
   const { session } = webContents;
-  session.protocol.handle(scheme, async (request) => {
-    const { pathname } = new URL(request.url);
-    if (pathname !== "/" && pathname !== "/index.html") return respond(request, home);
-    const open = await openPage(home);
-    if (open._tag === "Page" && startsAgain(open.code)) {
-      relaunch();
-      // No content leaves the view on its page, which then writes its drafts at the quit.
-      return new Response(null, { status: 204 });
-    }
-    return indexOf(open);
-  });
-  // Electron grants every permission a handler does not refuse, and a page that runs in a frame may ask.
-  session.setPermissionRequestHandler((_contents, _permission, answer, { isMainFrame }) =>
-    answer(isMainFrame),
-  );
-  session.webRequest.onBeforeRequest({ urls: ["ws://*/*", "wss://*/*"] }, (details, callback) => {
-    let origin: string | undefined;
-    try {
-      origin = details.frame?.origin;
-    } catch {
-      origin = undefined;
-    }
-    void serverPort(launch).then((port) => {
-      callback({ cancel: !mayOpenSocket(details.url, origin, port) });
-      if (reachesPico(details.url, origin, port)) reached();
+  if (!reopened) {
+    session.protocol.handle(scheme, async (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname !== "/" && pathname !== "/index.html") return respond(request, home);
+      const open = await openPage(home);
+      if (open._tag === "Page" && startsAgain(open.code)) {
+        relaunch();
+        // No content leaves the view on its page, which then writes its drafts at the quit.
+        return new Response(null, { status: 204 });
+      }
+      return indexOf(open);
     });
-  });
+    // Electron grants every permission a handler does not refuse, and a page that runs in a frame may ask.
+    session.setPermissionRequestHandler((_contents, _permission, answer, { isMainFrame }) =>
+      answer(isMainFrame),
+    );
+    session.webRequest.onBeforeRequest({ urls: ["ws://*/*", "wss://*/*"] }, (details, callback) => {
+      let origin: string | undefined;
+      try {
+        origin = details.frame?.origin;
+      } catch {
+        origin = undefined;
+      }
+      void serverPort(launch).then((port) => {
+        callback({ cancel: !mayOpenSocket(details.url, origin, port) });
+        if (reachesPico(details.url, origin, port)) reached();
+      });
+    });
+  }
   // A page that opens itself again, as it does for a new page of pico's, navigates too.
   webContents.on("will-navigate", (event) => {
     if (event.url !== url) event.preventDefault();

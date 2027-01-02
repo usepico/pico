@@ -130,6 +130,7 @@ describe("the view of a home", () => {
           startsAgain: () => false,
           relaunch: () => {},
           reached: () => {},
+          reopened: false,
         });
       open(a.dir);
       open(b.dir);

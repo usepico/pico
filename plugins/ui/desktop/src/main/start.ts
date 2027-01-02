@@ -12,7 +12,7 @@ import { scheme } from "../launch.ts";
 import { layerPreloadFile, preloadFile } from "../window-files.ts";
 import type { LayerPage } from "../layer/html.ts";
 import { type PageRole, templateOf } from "./menu.ts";
-import { type HostsShown, openLayer } from "./layer.ts";
+import { type HostsShown, openLayer } from "./layer/layer.ts";
 import { serverEndpoint } from "./socket-rule.ts";
 import { typed } from "./waiting.ts";
 import { codeIn } from "./code.ts";

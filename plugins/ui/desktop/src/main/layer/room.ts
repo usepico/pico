@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { colorTokens, type Colors } from "../layer/bridge.ts";
+import { colorTokens, type Colors } from "../../layer/bridge.ts";
 
 const Byte = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 }));
 const Rgb = Schema.Tuple([Byte, Byte, Byte]);

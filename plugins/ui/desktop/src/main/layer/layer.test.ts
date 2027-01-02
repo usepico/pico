@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "@effect/vitest";
 import { roomChannels } from "@usepico/ui-desktop/bridge";
 import { type LayerState, layerChannels } from "@usepico/ui-desktop/layer-bridge";
 import { start } from "@usepico/ui-desktop/main";
-import { appDir, blankLayer, fakeElectron, item } from "../../test/fake-electron.ts";
+import { appDir, blankLayer, fakeElectron, item } from "../../../test/fake-electron.ts";
 
 const homes = ["/homes/a", "/homes/b"];
 

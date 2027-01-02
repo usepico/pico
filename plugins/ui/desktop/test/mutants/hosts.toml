@@ -174,76 +174,76 @@ catcher = { test = 'plugins/ui/desktop/src/main/hosts/second-start.test.ts', tit
 
 [[mutant]]
 id = 'desktop app layer: a size that is not numbers of pixels is taken'
-file = 'plugins/ui/desktop/src/main/layer.ts'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
 find = '''if (size._tag === "None") throw new Error("the size is two numbers of pixels");'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''answers no room to a frame of the page that is not the page, and refuses the sizes that are not numbers of pixels''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''answers no room to a frame of the page that is not the page, and refuses the sizes that are not numbers of pixels''' }
 
 [[mutant]]
 id = '''desktop app layer: any frame may ask the app's own page's questions'''
-file = 'plugins/ui/desktop/src/main/layer.ts'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
 find = '''if (senderFrame !== webContents.mainFrame)
         throw new Error("only the app's own page may ask this");'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''switches to the host chosen in its menu after the menu closed, and only when the page itself chooses''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''switches to the host chosen in its menu after the menu closed, and only when the page itself chooses''' }
 
 [[mutant]]
 id = 'desktop app layer: a page with no strip of its own sits at the top'
-file = 'plugins/ui/desktop/src/main/layer.ts'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
 find = '''const needsStrip = (key: string | undefined) =>
     key !== undefined && says.get(key)?.start === false;'''
 replace = '''const needsStrip = (key: string | undefined) => key === undefined;'''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''gives a page that says it leaves no room a strip of its own and sits below it, and a page that says it does none''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''gives a page that says it leaves no room a strip of its own and sits below it, and a page that says it does none''' }
 
 [[mutant]]
 id = 'desktop app layer: a page that needs a strip gets room for a name too'
-file = 'plugins/ui/desktop/src/main/layer.ts'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
 find = '''start: needsStrip(shown) ? 0 : (measured?.room ?? 0),'''
 replace = '''start: measured?.room ?? 0,'''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''gives a page that says it leaves no room a strip of its own and sits below it, and a page that says it does none''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''gives a page that says it leaves no room a strip of its own and sits below it, and a page that says it does none''' }
 
 [[mutant]]
 id = 'desktop app layer: the colors of a page may hold more than the tokens'
-file = 'plugins/ui/desktop/src/main/room.ts'
+file = 'plugins/ui/desktop/src/main/layer/room.ts'
 find = '''if (Object.keys(value).length !== colorTokens.length) return undefined;'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''takes the colors of the page on screen as numbers, and nothing else''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''takes the colors of the page on screen as numbers, and nothing else''' }
 
 [[mutant]]
 id = 'desktop app layer: the closed view ignores the zoom'
-file = 'plugins/ui/desktop/src/main/layer.ts'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
 find = '''Math.ceil(measured.right * zoom())'''
 replace = '''Math.ceil(measured.right)'''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''takes the zoom of the page on screen, in its size and its room''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''takes the zoom of the page on screen, in its size and its room''' }
 
 [[mutant]]
 id = 'desktop app layer: the open menu does not take the keys'
-file = 'plugins/ui/desktop/src/main/layer.ts'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
 find = '''if (open) webContents.focus();'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''covers only the name while closed, and the whole window while its menu is open, and gives the keys back to the page when it closes''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''covers only the name while closed, and the whole window while its menu is open, and gives the keys back to the page when it closes''' }
 
 [[mutant]]
 id = 'desktop app layer: the room is not told again'
-file = 'plugins/ui/desktop/src/main/layer.ts'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
 find = '''    for (const host of livingHosts.values())
       if (!host.isDestroyed()) host.send(roomChannels.roomChanged, room());'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''answers a page that asks for its room, when the name has been measured, and tells the pages the room again when it changes''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''answers a page that asks for its room, when the name has been measured, and tells the pages the room again when it changes''' }
 
 [[mutant]]
 id = 'desktop hosts: a damaged file is written over'
 file = 'plugins/ui/desktop/src/main/hosts/hosts.ts'
 find = '''if (list === undefined) return shows({ key, home });'''
 replace = '''if (list === undefined) list = { current: null, hosts: [] };'''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''says that the hosts could not be read, with the path and why, and leaves the file as it was''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''says that the hosts could not be read, with the path and why, and leaves the file as it was''' }
 
 [[mutant]]
 id = 'desktop hosts: a failed save is not told'
 file = 'plugins/ui/desktop/src/main/hosts/hosts.ts'
 find = '''failure = result._tag === "Failed" ? result.reason : undefined;'''
 replace = '''failure = undefined;'''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''says that the hosts could not be saved, with the path and why, and switches all the same''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''says that the hosts could not be saved, with the path and why, and switches all the same''' }
 
 [[mutant]]
 id = 'desktop hosts: the id of a host is not saved'
@@ -251,21 +251,21 @@ file = 'plugins/ui/desktop/src/main/hosts/hosts.ts'
 find = '''    list = withHostId(list, key, hostId);
 '''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''saves the id a host's pico gave, also a different one than was saved, and takes nothing else''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''saves the id a host's pico gave, also a different one than was saved, and takes nothing else''' }
 
 [[mutant]]
 id = 'desktop hosts: a sandboxed frame reaches the pico of its host'
 file = 'plugins/ui/desktop/src/main/socket-rule.ts'
 find = '''frameOrigin !== opaqueOrigin && mayOpenSocket(url, frameOrigin, port)'''
 replace = '''mayOpenSocket(url, frameOrigin, port)'''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''tells the page where the pico of a host listens once the host's page opened its WebSocket, and not for a sandboxed frame''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''tells the page where the pico of a host listens once the host's page opened its WebSocket, and not for a sandboxed frame''' }
 
 [[mutant]]
 id = 'desktop menu: the zoom item acts on the page that has the focus'
 file = 'plugins/ui/desktop/src/main/menu.ts'
 find = '''click: () => page(item.role as PageRole),'''
 replace = '''role: item.role,'''
-catcher = { test = 'plugins/ui/desktop/src/main/layer.test.ts', title = '''acts with the menu's zoom, reload and developer tools on the page on screen, and takes its zoom over''' }
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''acts with the menu's zoom, reload and developer tools on the page on screen, and takes its zoom over''' }
 
 [[mutant]]
 id = '''desktop window code: the app's page preload is left out of its name'''

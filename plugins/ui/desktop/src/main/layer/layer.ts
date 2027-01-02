@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type Room, roomChannels } from "../bridge.ts";
+import { type Room, roomChannels } from "../../bridge.ts";
 import {
   type Colors,
   type HostEndpoint,
@@ -8,10 +8,10 @@ import {
   layerChannels,
   type LayerState,
   type MenuCommand,
-} from "../layer/bridge.ts";
-import type { LayerPage } from "../layer/html.ts";
-import type { HomeView, HostWindow, ViewContents } from "./home-view.ts";
-import { type HostKey, hostKeyListener } from "./hosts/keys.ts";
+} from "../../layer/bridge.ts";
+import type { LayerPage } from "../../layer/html.ts";
+import type { HomeView, HostWindow, ViewContents } from "../home-view.ts";
+import { type HostKey, hostKeyListener } from "../hosts/keys.ts";
 import { decodeColors, decodeRoomSays } from "./room.ts";
 
 // The height of the page's strip, which the app's name sits in, in CSS pixels at the page's zoom.

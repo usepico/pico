@@ -30,7 +30,10 @@ const plugins = manifests.map(({ name }) => name.replace(/^@usepico\//u, ""));
 
 type Shown = Readonly<Record<string, readonly [name: string, status: string]>>;
 
-const offByDefault: Shown = { relay: ["pico/relay", "off  off by default"] };
+const offByDefault: Shown = {
+  "hold-runs": ["pico/hold-runs", "off  off by default"],
+  relay: ["pico/relay", "off  off by default"],
+};
 
 const picoRow = (plugin: string, changed: Shown = {}) =>
   row(

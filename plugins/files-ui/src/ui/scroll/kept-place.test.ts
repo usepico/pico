@@ -2,6 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { disk, dom, found, settled, show } from "../../../test/page.ts";
 
 // A browser lays the text out after it has put the place, and then shows it 1 px above the value that was set.
@@ -127,7 +128,7 @@ describe("Holding", () => {
         const body = element.querySelector("[role=region]") as unknown as HTMLElement;
         const layout = lay(body);
         for (const top of [900, 901, 902, 903]) layout.scrollTo(top);
-        yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 300)));
+        yield* TestClock.adjust("200 millis");
         expect(topOf(kept)).toBe(903);
       }),
   );

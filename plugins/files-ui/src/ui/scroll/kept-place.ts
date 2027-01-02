@@ -143,21 +143,29 @@ export const Holding = Mount.make(
       };
       // iOS ends a momentum scroll in steps of 1 px, which the guard in onScroll takes for snapping, so the
       // place of the reader's last pixels is read once the scroll has stopped.
-      let moving: ReturnType<typeof setTimeout> | undefined;
+      const fork = Effect.runForkWith(services);
+      let moving = false;
+      let latest = 0;
       const stopped = () => {
-        moving = undefined;
+        moving = false;
         const top = Math.round(node.scrollTop);
         if (node.clientHeight > 0 && top !== rest) keep(top, blockIn(node));
       };
       const follow = () => {
-        clearTimeout(moving);
-        moving = setTimeout(stopped, 150);
+        moving = true;
+        latest += 1;
+        const mine = latest;
+        fork(
+          Effect.sleep("150 millis").pipe(
+            Effect.andThen(Effect.sync(() => (mine === latest ? stopped() : undefined))),
+          ),
+        );
       };
       const onScroll = () => {
         const top = node.scrollTop;
         if (node.clientHeight === 0) return;
         if (rest !== null && Math.abs(top - rest) <= 1) {
-          if (moving !== undefined) follow();
+          if (moving) follow();
           return;
         }
         if (wanted !== null && top < wanted && top >= reach() - 1) return;
@@ -201,7 +209,7 @@ export const Holding = Mount.make(
         }),
         () =>
           Effect.sync(() => {
-            clearTimeout(moving);
+            latest = -1;
             node.removeEventListener("scroll", onScroll);
             node.removeEventListener("touchstart", onTouch);
             node.removeEventListener(Scrolled.name, onScrolled);

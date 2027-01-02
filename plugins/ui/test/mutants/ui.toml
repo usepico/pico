@@ -871,8 +871,9 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harn
 [[mutant]]
 id = "ui frame: a reader's scroll does not end the place the page is put back at"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'wanted = scrollY;'
-replace = ''
+find = '''if (!placing) {
+          wanted = scrollY;'''
+replace = 'if (!placing) {'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "puts a page back at its place when it grows after it has loaded, until its reader scrolls it elsewhere" }
 
 [[mutant]]

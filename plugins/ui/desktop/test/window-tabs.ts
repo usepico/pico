@@ -76,11 +76,13 @@ export const openFromMenu = (
   group: Locator = onlyPanel(window),
 ) =>
   promise(async () => {
-    const tabs = group.locator(".dv-tab");
-    const before = await tabs.count();
+    const panel = await group.elementHandle();
+    if (panel === null) throw new Error("the Panel is not on screen");
+    const tabCount = () => panel.evaluate((each) => each.querySelectorAll(".dv-tab").length);
+    const before = await tabCount();
     await group.getByRole("button", { name: "Open a tab" }).click();
     await chosen(window, entry, rows).click();
-    for (let tries = 0; tries < 100 && (await tabs.count()) <= before; tries++)
+    for (let tries = 0; tries < 100 && (await tabCount()) <= before; tries++)
       await window.page.waitForTimeout(50);
   });
 

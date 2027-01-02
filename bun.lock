@@ -579,6 +579,19 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/hold-runs": {
+      "name": "@usepico/hold-runs",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+      },
+    },
     "plugins/html": {
       "name": "@usepico/html",
       "dependencies": {
@@ -2774,6 +2787,8 @@
     "@usepico/history": ["@usepico/history@workspace:plugins/history"],
 
     "@usepico/history-ui": ["@usepico/history-ui@workspace:plugins/history-ui"],
+
+    "@usepico/hold-runs": ["@usepico/hold-runs@workspace:plugins/hold-runs"],
 
     "@usepico/host": ["@usepico/host@workspace:packages/host"],
 

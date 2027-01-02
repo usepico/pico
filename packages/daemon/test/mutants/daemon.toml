@@ -8,14 +8,14 @@ find = '''
 '''
 replace = '''
 '''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay and pico/hold-runs, which are off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the ready line goes to stderr'
 file = 'packages/daemon/src/daemon.ts'
 find = 'yield* Console.log("pico-daemon ready");'
 replace = 'yield* Console.error("pico-daemon ready");'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay and pico/hold-runs, which are off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the home lock is never taken'
@@ -148,7 +148,7 @@ id = 'daemon: pico/server is reported under another name'
 file = 'plugins/server/src/api.ts'
 find = 'Plugin.api("pico/server", {'
 replace = 'Plugin.api("pico/serve", {'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay and pico/hold-runs, which are off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: a failure exits without a line on stderr'
@@ -233,7 +233,7 @@ find = '''
   },
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay and pico/hold-runs, which are off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the restart action answers without restarting'
@@ -740,3 +740,12 @@ file = 'packages/daemon/src/failed-starts.ts'
 find = '...record.failures.flatMap((failure, index) =>'
 replace = '...record.failures.slice(1).flatMap((failure, index) =>'
 catcher = { test = 'packages/daemon/src/failed-starts.test.ts', title = 'names the version, what it rolled back to, each start with its problems or last lines, and where the record is' }
+
+[[mutant]]
+id = 'daemon: the restricted preset leaves out pico/hold-runs'
+file = 'packages/daemon/src/restricted-preset.ts'
+find = '''
+  "@usepico/hold-runs",
+'''
+replace = ''
+catcher = { test = 'packages/daemon/src/restricted-preset.test.ts', title = "holds runs, so that a restricted start resumes none by itself" }

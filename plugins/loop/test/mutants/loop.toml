@@ -3020,3 +3020,64 @@ file = 'plugins/loop/src/run/run.ts'
 find = 'content: structuredClone(reply.content)'
 replace = 'content: reply.content'
 catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "keeps the call as the model wrote it when a handler changes its input in place" }
+
+[[mutant]]
+id = 'loop: a run starts although resume-runs answered false'
+file = 'plugins/loop/src/run/run-fibers.ts'
+find = 'if (!gate.allows(run.session)) return;'
+replace = ''
+catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "keeps an open run paused with no request and no entry, and the next start without the handler resumes it with no message" }
+
+[[mutant]]
+id = 'loop: the answer of resume-runs is ignored'
+file = 'plugins/loop/src/index.ts'
+find = 'gate.decide(resume);'
+replace = 'gate.decide(true);'
+catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "keeps an open run paused with no request and no entry, and the next start without the handler resumes it with no message" }
+
+[[mutant]]
+id = 'loop: a notice wakes a paused run'
+file = 'plugins/loop/src/index.ts'
+find = 'if (sender === "send" && gate.wake(session))'
+replace = 'if (gate.wake(session))'
+catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "stores a notice for an idle session and a second for the run it made, starts nothing, and the next start without the handler runs both" }
+
+[[mutant]]
+id = 'loop: a notice to an idle session wakes it'
+file = 'plugins/loop/src/index.ts'
+find = 'if (sender === "send") gate.wake(session);'
+replace = 'gate.wake(session);'
+catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "stores a notice for an idle session and a second for the run it made, starts nothing, and the next start without the handler runs both" }
+
+[[mutant]]
+id = 'loop: a message to a paused run does not resume it'
+file = 'plugins/loop/src/index.ts'
+find = 'start: delivery.start, resume: true'
+replace = 'start: delivery.start, resume: false'
+catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "goes on with a message, and the request holds the earlier message and the new one" }
+
+[[mutant]]
+id = 'loop: a message wakes every session'
+file = 'plugins/loop/src/run/resume-gate.ts'
+find = 'resume || awake.has(session)'
+replace = 'resume || awake.size > 0'
+catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "wakes only the session a message was sent to" }
+
+[[mutant]]
+id = 'loop: a session stays paused after a message was sent to it'
+file = 'plugins/loop/src/index.ts'
+find = 'if (sender === "send") gate.wake(session);'
+replace = ''
+catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "starts a notice's run in an idle session once a message has been sent to it" }
+
+[[mutant]]
+id = 'loop: the answer of resume-runs comes after deliveries can start'
+file = 'plugins/loop/src/index.ts'
+find = '''
+            gate.decide(resume);
+            yield* Effect.forkIn(recover, scope);
+'''
+replace = '''
+            yield* Effect.forkIn(Effect.andThen(recover, Effect.sync(() => gate.decide(resume))), scope);
+'''
+catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "keeps a run paused when the message that would wake it arrives while pico starts" }

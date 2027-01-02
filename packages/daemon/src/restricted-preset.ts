@@ -6,6 +6,7 @@ export const restrictedPreset = [
   "@usepico/conversation-ui",
   "@usepico/files-tools",
   "@usepico/guide",
+  "@usepico/hold-runs",
   "@usepico/images",
   "@usepico/instructions",
   "@usepico/jobs",

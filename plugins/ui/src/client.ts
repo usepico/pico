@@ -36,7 +36,7 @@ export {
   tailSeq,
   View,
 } from "./lines.ts";
-export { lineAtom, readingLines, shownLines, steady } from "./shown.ts";
+export { lineAtom, readingLines, shownLines, steady } from "./live/shown.ts";
 export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
 export { FolderDialog } from "./system/folder-dialog.ts";
 export { OpenFile } from "./system/open-file.ts";

@@ -992,10 +992,10 @@ catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "sets the line o
 
 [[mutant]]
 id = 'ui shown lines: a reader of a part of the line draws again for the same data'
-file = 'plugins/ui/src/shown.ts'
+file = 'plugins/ui/src/live/shown.ts'
 find = 'JSON.stringify(before) === JSON.stringify(next)'
 replace = 'false'
-catcher = { test = 'plugins/ui/src/shown.test.ts', title = "gives back the value it gave for a key when the new one is the same data, and the new one otherwise" }
+catcher = { test = 'plugins/ui/src/live/shown.test.ts', title = "gives back the value it gave for a key when the new one is the same data, and the new one otherwise" }
 
 [[mutant]]
 id = "ui frame: a finger on a page that is too short for its place does not end the restoring"

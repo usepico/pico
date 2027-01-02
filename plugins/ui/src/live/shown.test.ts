@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { steady } from "./shown.ts";
+import { steady } from "@usepico/ui/client";
 
 describe("steady", () => {
   it("gives back the value it gave for a key when the new one is the same data, and the new one otherwise", () => {

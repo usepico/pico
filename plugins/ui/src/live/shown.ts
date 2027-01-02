@@ -3,7 +3,7 @@ import * as Layer from "effect/Layer";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { SessionId } from "@usepico/transcript/api";
-import { type Line, Lines } from "./lines.ts";
+import { type Line, Lines } from "../lines.ts";
 
 // The line each session shows in this window, set by LinesLive in the task that changed what it is made
 // from. A component reads it through an Atom, so what a press changes is drawn in the press's own task.

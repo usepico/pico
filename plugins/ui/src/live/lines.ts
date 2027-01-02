@@ -20,7 +20,7 @@ import {
   viewHolding,
   type Window,
 } from "../lines.ts";
-import { shownLines } from "../shown.ts";
+import { shownLines } from "./shown.ts";
 
 const nothingHeld: Held = { edits: [], unsent: [] };
 

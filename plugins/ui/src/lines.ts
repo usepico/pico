@@ -352,8 +352,8 @@ export class Lines extends Context.Service<
     // Turns this window to the version that holds the entry seq when the line it shows does not, so that a
     // link or a search hit that names it finds its row. It waits until the entries this window holds of the
     // session hold the seq, for as long as it runs: the caller interrupts it. Does nothing when the line holds
-    // the seq or no version does.
-    readonly reveal: (session: SessionId, seq: Seq) => Effect.Effect<void>;
+    // the seq or no version does. Gives true when it turned the window, false when it did not.
+    readonly reveal: (session: SessionId, seq: Seq) => Effect.Effect<boolean>;
     // Changes what this window shows of the session, and nothing else: nothing is written, no run stops,
     // and other windows keep their view. heir names what the focus goes back to if the element that has it goes.
     readonly turn: (session: SessionId, view: View, heir?: Heir) => Effect.Effect<void>;

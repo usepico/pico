@@ -163,11 +163,13 @@ export const LinesLive = Layer.effect(
                 Stream.filter(() => held.get(session)?.some((e) => e.seq === seq) === true),
               ),
             );
-            if (latest.get(session)?.entries.some((entry) => entry.seq === seq)) return;
+            if (latest.get(session)?.entries.some((entry) => entry.seq === seq)) return false;
             const view = viewHolding(held.get(session) ?? [], seq);
-            if (view !== null) yield* turn(session, view);
+            if (view === null) return false;
+            yield* turn(session, view);
+            return true;
           }),
-        ).pipe(Effect.ignore),
+        ).pipe(Effect.orElseSucceed(() => false)),
       turn,
       sent: (session, id) =>
         Effect.flatMap(windowOf(session), (window) =>

@@ -43,6 +43,15 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
     let revealing: Fiber.Fiber<unknown> = yield* Effect.forkScoped(Effect.void);
+    // Whether the rows on the screen may be judged for the place: not while the window may still turn to an
+    // older version for it, and not until the rows change after it did, as they are the rows of the version it
+    // turned away from, with the newest seq they were made from.
+    let turning:
+      | { readonly _tag: "Pending" }
+      | { readonly _tag: "Turned"; readonly through: string | null }
+      | null = null;
+    const throughNow = () =>
+      scroller.querySelector(`[${throughAttribute}]`)?.getAttribute(throughAttribute) ?? null;
     const toEnd = glide(scroller);
 
     const unmark = () => {
@@ -74,6 +83,8 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       letGo();
     };
     const letGo = () => {
+      revealing.interruptUnsafe();
+      turning = null;
       placeRow(null);
       wanted = null;
       stopWaiting?.();
@@ -84,14 +95,16 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const look = () => {
       if (wanted !== null) {
         const row = rowOf(scroller, wanted.seq);
-        const through = scroller
-          .querySelector(`[${throughAttribute}]`)
-          ?.getAttribute(throughAttribute);
-        const outcome = outcomeOf({
-          found: row !== null,
-          through: through ? Number(through) : null,
-          seq: wanted.seq,
-        });
+        const through = throughNow();
+        if (turning?._tag === "Turned" && through !== turning.through) turning = null;
+        const outcome =
+          turning !== null && row === null
+            ? "wait"
+            : outcomeOf({
+                found: row !== null,
+                through: through ? Number(through) : null,
+                seq: wanted.seq,
+              });
         if (outcome === "land" && row !== null) {
           stopWaiting?.();
           stopWaiting = null;
@@ -205,7 +218,19 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         // entries hold it, for as long as the place waits.
         yield* Fiber.interrupt(revealing);
         revealing = yield* Effect.forkScoped(
-          lines.reveal(session, Seq.make(place.value.seq)).pipe(Effect.timeoutOption(waitsFor)),
+          lines.reveal(session, Seq.make(place.value.seq)).pipe(
+            Effect.timeoutOption(waitsFor),
+            Effect.tap((turned) =>
+              Effect.sync(() => {
+                if (turning === null) return;
+                turning =
+                  turned._tag === "Some" && turned.value
+                    ? { _tag: "Turned", through: throughNow() }
+                    : null;
+                look();
+              }),
+            ),
+          ),
         );
         const { seq, align } = place.value;
         const mine = after(waitsFor, () => {
@@ -213,6 +238,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         });
         stopWaiting = mine;
         wanted = { seq, align };
+        turning = { _tag: "Pending" };
         arriving();
         look();
       }),

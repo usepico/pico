@@ -22,7 +22,7 @@ export const conversationLines = Layer.succeed(
         announcement: null,
       }),
     before: () => Effect.undefined,
-    reveal: () => Effect.void,
+    reveal: () => Effect.succeed(false),
     turn: () => Effect.void,
     sent: () => Effect.void,
   }),

@@ -318,7 +318,7 @@ id = 'desktop switch: a view is added above the page on screen'
 file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
 find = '''window.contentView.addChildView(view, 0);'''
 replace = '''window.contentView.addChildView(view);'''
-catcher = { test = 'plugins/ui/desktop/src/switch.large.test.ts', harness = 'vitest-large', title = '''keeps the page, the draft and the focus of a host through a switch to another and back, without loading it again''' }
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''keeps a view for each host visited, and shows the one asked for with the others hidden''' }
 
 [[mutant]]
 id = 'desktop main: the window of any platform has no title bar'
@@ -405,7 +405,7 @@ id = "desktop app layer: the preload script of its page has the name of the page
 file = 'plugins/ui/desktop/src/window-files.ts'
 find = '''export const layerPreloadFile = "layer-preload.cjs";'''
 replace = '''export const layerPreloadFile = "preload.cjs";'''
-catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }
+catcher = { test = 'plugins/ui/desktop/src/switch.large.test.ts', harness = 'vitest-large', title = '''shows a host's page nothing of the other hosts: not the list, a home, a port, a stored key or a connection to another pico''' }
 
 [[mutant]]
 id = "desktop pictures: the app's page covers the page whatever its alpha"

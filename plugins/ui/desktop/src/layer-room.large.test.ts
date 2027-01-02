@@ -60,22 +60,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             layerPage.evaluate(() =>
               getComputedStyle(document.documentElement).getPropertyValue("--sidebar"),
             );
-          await page.evaluate(() =>
-            document.documentElement.style.setProperty("--sidebar", "rgb(1 2 3)"),
-          );
+          // A style sheet of the test wins over what the page sets on its root, whenever it sets it.
+          const theme = (css: string) =>
+            page.evaluate((text) => {
+              let style = document.getElementById("probe-theme");
+              if (style === null) {
+                style = document.createElement("style");
+                style.id = "probe-theme";
+                document.head.append(style);
+              }
+              style.textContent = text;
+            }, css);
+          await theme(":root { --sidebar: rgb(1 2 3) !important; }");
           await expect.poll(sidebar, { timeout: 10_000 }).toBe("rgb(1 2 3)");
           // The page's appearance changes what its light-dark colors are, and the app's page follows.
-          await page.evaluate(() => {
-            document.documentElement.style.setProperty(
-              "--sidebar",
-              "light-dark(rgb(200 201 202), rgb(10 11 12))",
-            );
-            document.documentElement.style.colorScheme = "light";
-          });
+          await theme(
+            ":root { --sidebar: light-dark(rgb(200 201 202), rgb(10 11 12)) !important; color-scheme: light !important; }",
+          );
           await expect.poll(sidebar, { timeout: 10_000 }).toBe("rgb(200 201 202)");
-          await page.evaluate(() => {
-            document.documentElement.style.colorScheme = "dark";
-          });
+          await theme(
+            ":root { --sidebar: light-dark(rgb(200 201 202), rgb(10 11 12)) !important; color-scheme: dark !important; }",
+          );
           await expect.poll(sidebar, { timeout: 10_000 }).toBe("rgb(10 11 12)");
         });
       }),

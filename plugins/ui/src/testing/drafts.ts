@@ -35,13 +35,14 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
           PubSub.publishUnsafe(moves, { from, to: draft.session });
       const draftOf = (session: SessionId): Draft =>
         drafts.get(session) ?? { session, start: null, text: "", images: [], messages: [] };
-      const show = () => {
-        PubSub.publishUnsafe(
-          shown,
-          [...drafts.values()].filter(
-            (draft) => draft.start !== null || draft.text !== "" || !isBlank(draft),
-          ),
+      const listeners = new Set<(all: ReadonlyArray<Draft>) => void>();
+      const present = () =>
+        [...drafts.values()].filter(
+          (draft) => draft.start !== null || draft.text !== "" || !isBlank(draft),
         );
+      const show = () => {
+        for (const listener of listeners) listener(present());
+        PubSub.publishUnsafe(shown, present());
         PubSub.publishUnsafe(taken, [...discarded.values()]);
       };
       show();
@@ -55,6 +56,14 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
       return Drafts.of(
         atHead((session) => headOf([...drafts.values()], session), {
           all: Stream.fromPubSub(shown),
+          listen: (listener) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                listeners.add(listener);
+                listener(present());
+              }),
+              () => Effect.sync(() => void listeners.delete(listener)),
+            ),
           of: (session) => Effect.sync(() => draftOf(session)),
           update: (session, change) => Effect.sync(() => update(session, change)),
           attach: (session, attached, to) =>

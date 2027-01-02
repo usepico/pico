@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ImageHash } from "@usepico/images/api";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";
-import { Drafts, Entries } from "@usepico/ui/client";
+import { Drafts, Entries, Lines } from "@usepico/ui/client";
 import { memoryDrafts, withLines } from "@usepico/ui/testing";
 import { beginEdit, newestMessage } from "@usepico/rewind-ui/testing";
 
@@ -38,6 +38,7 @@ describe("beginning an edit from the entries the window holds", () => {
         const draft = yield* Effect.gen(function* () {
           const drafts = yield* Drafts;
           const begin = yield* beginEdit;
+          yield* Stream.runHead((yield* Lines).of(s1));
           yield* drafts.update(s1, (d) => ({ ...d, text: "half a thought" }));
           yield* begin(s1, Seq.make(5));
           return yield* drafts.of(s1);
@@ -74,6 +75,7 @@ describe("beginning an edit of something that is no message of the user", () => 
     Effect.gen(function* () {
       const drafts = yield* Drafts;
       const begin = yield* beginEdit;
+      yield* Stream.runHead((yield* Lines).of(s1));
       yield* begin(s1, Seq.make(6));
       yield* begin(s1, Seq.make(3));
       yield* begin(s1, Seq.make(99));

@@ -21,6 +21,8 @@ export const conversationLines = Layer.succeed(
         heir: null,
         announcement: null,
       }),
+    attach: () => Effect.void,
+    entries: () => Effect.succeed([]),
     before: () => Effect.undefined,
     reveal: () => Effect.succeed(false),
     turn: () => Effect.void,

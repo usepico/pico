@@ -9,15 +9,19 @@ interface Pressing {
   readonly model: {
     readonly open: { readonly watched: SessionId; readonly run: Seq } | null;
     readonly away: boolean;
+  };
+  readonly reads: {
+    readonly draft: Draft;
+    readonly stop: string | null | undefined;
     readonly line: ShownLine;
   };
-  readonly reads: { readonly draft: Draft; readonly stop: string | null | undefined };
 }
 
 // What the button at the bottom is: the run it could stop is the one of the conversation, so no run is
 // open while the window shows another version or a slot. The view and a press both read this.
 export const buttonFor = ($: Pressing): SendState => {
-  const { open, line } = $.model;
+  const { open } = $.model;
+  const { line } = $.reads;
   const { session } = $.props;
   const run = open?.watched === session && line.live ? open.run : null;
   return buttonOf($.reads.draft, run, $.reads.stop === null ? run : null);

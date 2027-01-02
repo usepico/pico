@@ -1,47 +1,30 @@
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
-import * as Query from "effect/ui/Query";
+import * as UiAtom from "effect/ui/UiAtom";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { icon, Lines, type Pager, pagerOf, View } from "@usepico/ui/client";
+import { icon, lineAtom, Lines, type Pager, pagerOf, steady, View } from "@usepico/ui/client";
 import { PagerItem } from "../api.ts";
 import styles from "./pager.module.css";
 
-class PagerOf extends Query.StreamService<PagerOf>()("pico/rewind-ui/PagerOf", {
-  args: { session: SessionId, seq: Seq },
-  success: Schema.NullOr(
-    Schema.Struct({
-      place: Schema.NullOr(Seq),
-      at: Schema.Int,
-      of: Schema.Int,
-      draft: Schema.Boolean,
-      sending: Schema.Boolean,
-      previous: Schema.NullOr(View),
-      next: Schema.NullOr(View),
-      marks: Schema.Struct({
-        previous: Schema.optionalKey(Schema.Literals(["running", "unsent"])),
-        next: Schema.optionalKey(Schema.Literals(["running", "unsent"])),
-      }),
+const steadily = steady<Pager | null>();
+
+// The pager of the message at seq in the line this window shows, read from the line in the task that turned it.
+const PagerAt = UiAtom.family(
+  Atom.family((key: string) =>
+    Atom.make((get) => {
+      const [session, seq] = key.split("|");
+      const line = get(lineAtom(SessionId.make(session ?? "")));
+      return steadily(
+        key,
+        line === undefined ? null : (pagerOf(line, Seq.make(Number(seq))) ?? null),
+      );
     }),
   ),
-  error: Schema.Never,
-}) {}
-
-const pagers = PagerOf.toLayer(
-  Lines.useSync(
-    (lines) =>
-      ({ session, seq }) =>
-        lines.of(session).pipe(
-          Stream.map((line): Pager | null => pagerOf(line, seq) ?? null),
-          Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-          Stream.catch(() => Stream.empty),
-        ),
-  ),
+  { name: "PagerAt" },
 );
 
 class Turn extends Command.Service<Turn>()("pico/rewind-ui/Turn", {
@@ -76,10 +59,10 @@ const Pager_ = Html.component({
   props: PagerItem.props,
   model: Schema.Struct({}),
   message: Message,
-  queries: {
+  reads: {
     pager: {
-      query: PagerOf,
-      args: ({ props }) => ({ session: props.session, seq: props.seq }),
+      provider: PagerAt,
+      select: (_model, { session, seq }) => `${session}|${seq}`,
     },
   },
 }).make({
@@ -94,7 +77,7 @@ const Pager_ = Html.component({
     Turned: ($) => $.model,
   },
   view: (h) => {
-    const pager = Option.getOrNull(AsyncResult.value(h.queries.pager));
+    const { pager } = h.reads;
     if (pager === null) return h.span;
     const arrow = (side: "previous" | "next") => {
       const view = pager[side];
@@ -141,4 +124,4 @@ const Pager_ = Html.component({
   },
 });
 
-export const pagerItem = PagerItem.toLayer(Pager_).pipe(Layer.provide([pagers, turn]));
+export const pagerItem = PagerItem.toLayer(Pager_).pipe(Layer.provide(turn));

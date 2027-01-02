@@ -52,9 +52,13 @@ it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon,
     "isEmpty",
     "isMod",
     "isSending",
+    "lineAtom",
     "noWorkspace",
     "openEdit",
     "pagerOf",
+    "readingLines",
+    "shownLines",
+    "steady",
     "tailSeq",
   ]);
   expect(Client.Arrivals.key).toBe("pico/ui/Arrivals");

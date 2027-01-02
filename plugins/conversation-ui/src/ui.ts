@@ -1,7 +1,8 @@
 import * as Layer from "effect/Layer";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { ActionName } from "@usepico/kernel-api";
 import { KeysUi } from "@usepico/keys-ui/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { readingLines, UiPlugin } from "@usepico/ui/client";
 import { ComposerUi } from "@usepico/composer-ui/api";
 import {
   archivedNoticeType,
@@ -15,7 +16,6 @@ import {
 import { foldRows } from "./rows.ts";
 import { archivedNotice } from "./ui/archived/notice.ts";
 import { ConversationView } from "./ui/conversation.ts";
-import { slot } from "./ui/rows/slot.ts";
 import { restore } from "./ui/new-page/restore.ts";
 import { rows } from "./ui/rows/rows-query.ts";
 import { focusMessage } from "./ui/focus-message.ts";
@@ -53,9 +53,10 @@ export default UiPlugin.define(ConversationUi, {
     Layer.provideMerge(RowFooter.toLayer(RowFooterView).pipe(Layer.provide(footerList))),
     Layer.provideMerge(TailFooter.toLayer(TailFooterView).pipe(Layer.provide(footerList))),
     Layer.provideMerge(toolViewList),
-    Layer.provideMerge(slot),
     Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
     Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),
+    Layer.merge(readingLines),
+    Layer.provide(AtomRegistry.layer),
   ),
   commands: [focusMessage],
   titles: [UiPlugin.title(Conversation, conversationTitle)],

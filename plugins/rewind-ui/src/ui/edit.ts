@@ -1,12 +1,11 @@
 import * as Layer from "effect/Layer";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import * as Query from "effect/ui/Query";
+import * as Atom from "effect/reactivity/Atom";
+import * as UiAtom from "effect/ui/UiAtom";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { icon, Lines, pagerOf } from "@usepico/ui/client";
+import { icon, lineAtom, pagerOf } from "@usepico/ui/client";
 import { EditItem } from "../api.ts";
 import { begin, BeginEdit } from "./begin.ts";
 import styles from "./edit.module.css";
@@ -14,22 +13,15 @@ import styles from "./edit.module.css";
 const Message = UiSchema.TaggedEnum({ Pressed: {} });
 
 // Whether a message sent from the place of the message is on its way: the place takes no edit until it arrives.
-class Sending extends Query.StreamService<Sending>()("pico/rewind-ui/Sending", {
-  args: { session: SessionId, seq: Seq },
-  success: Schema.Boolean,
-  error: Schema.Never,
-}) {}
-
-const sending = Sending.toLayer(
-  Lines.useSync(
-    (lines) =>
-      ({ session, seq }) =>
-        lines.of(session).pipe(
-          Stream.map((line) => pagerOf(line, seq)?.sending === true),
-          Stream.changes,
-          Stream.catch(() => Stream.empty),
-        ),
+const Sending = UiAtom.family(
+  Atom.family((key: string) =>
+    Atom.make((get) => {
+      const [session, seq] = key.split("|");
+      const line = get(lineAtom(SessionId.make(session ?? "")));
+      return line === undefined ? false : pagerOf(line, Seq.make(Number(seq)))?.sending === true;
+    }),
   ),
+  { name: "Sending" },
 );
 
 const View = Html.component({
@@ -37,8 +29,8 @@ const View = Html.component({
   props: EditItem.props,
   model: Schema.Struct({}),
   message: Message,
-  queries: {
-    sending: { query: Sending, args: ({ props }) => ({ session: props.session, seq: props.seq }) },
+  reads: {
+    sending: { provider: Sending, select: (_model, { session, seq }) => `${session}|${seq}` },
   },
 }).make({
   init: () => ({}),
@@ -46,7 +38,7 @@ const View = Html.component({
     Pressed: ($) => $.run(BeginEdit.make({ session: $.props.session, input: $.props.seq })),
   },
   view: (h) =>
-    AsyncResult.getOrElse(h.queries.sending, () => false)
+    h.reads.sending
       ? h.span
       : h.button
           .class(styles.button)
@@ -62,4 +54,4 @@ const View = Html.component({
           .children(icon(h, "pencil", styles.icon), "Edit"),
 });
 
-export const editItem = EditItem.toLayer(View).pipe(Layer.provide([begin, sending]));
+export const editItem = EditItem.toLayer(View).pipe(Layer.provide(begin));

@@ -1,4 +1,6 @@
 import * as Context from "effect/Context";
+import type * as Scope from "effect/Scope";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
@@ -346,6 +348,13 @@ export class Lines extends Context.Service<
     // The line on screen at this moment: the last one of.* gave, or the conversation of a session no
     // reader has loaded, which has no line to continue.
     readonly now: (session: SessionId) => Effect.Effect<Line>;
+    // Has the window keep shownLines of the registry up to date until the scope ends, in the task of each
+    // change of the line, and at once. A plugin whose components read lineAtom attaches the registry they read in.
+    readonly attach: (
+      registry: AtomRegistry.AtomRegistry,
+    ) => Effect.Effect<void, never, Scope.Scope>;
+    // Every entry this window holds of the session, none until a reader has loaded it.
+    readonly entries: (session: SessionId) => Effect.Effect<ReadonlyArray<Entry>>;
     // The entry directly before the message from in the entries this window holds of the session, or
     // undefined when it holds no such message or nothing precedes it.
     readonly before: (session: SessionId, from: Seq) => Effect.Effect<Seq | undefined>;

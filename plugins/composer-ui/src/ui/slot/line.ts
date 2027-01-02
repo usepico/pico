@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import * as Query from "effect/ui/Query";
+import * as Atom from "effect/reactivity/Atom";
+import * as UiAtom from "effect/ui/UiAtom";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { type Line, Lines } from "@usepico/ui/client";
+import { type Line, lineAtom, steady } from "@usepico/ui/client";
 
 // What the composer reads of the line a window shows: whether it is the conversation, the slot it
 // holds, and the version a send from the bottom field would continue.
@@ -45,20 +45,15 @@ const shownOf = (line: Line): ShownLine => ({
         },
 });
 
-export class LineOf extends Query.StreamService<LineOf>()("pico/composer-ui/Line", {
-  args: { session: SessionId },
-  success: ShownLine,
-  error: Schema.Never,
-}) {}
+const steadily = steady<ShownLine>();
 
-export const line = LineOf.toLayer(
-  Lines.useSync(
-    (lines) =>
-      ({ session }) =>
-        lines.of(session).pipe(
-          Stream.map(shownOf),
-          Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-          Stream.catch(() => Stream.succeed(noLine)),
-        ),
+// What the composer reads of the line of its session, which the line itself says in the task that turned it.
+export const SessionShown = UiAtom.family(
+  Atom.family((session: SessionId) =>
+    Atom.make((get) => {
+      const line = get(lineAtom(session));
+      return steadily(session, line === undefined ? noLine : shownOf(line));
+    }),
   ),
+  { name: "SessionShown" },
 );

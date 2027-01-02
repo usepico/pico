@@ -7,8 +7,9 @@ import { s1 } from "@usepico/conversation-ui/testing";
 import { daemonDouble, entry, reply, said, show } from "../test/conversation.ts";
 import { scrollerOf } from "../test/stood.ts";
 
-const position = (element: HTMLElement) =>
-  element.querySelector('[data-testid="rewind-ui/position"]')?.textContent;
+const position = (element: {
+  readonly querySelector: (selector: string) => { readonly textContent: string | null } | null;
+}) => element.querySelector('[data-testid="rewind-ui/position"]')?.textContent;
 
 describe("a jump to a message of an older version", () => {
   it.effect("turns a tab that shows the conversation, lands on the row and marks it", () =>

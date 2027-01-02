@@ -25,7 +25,6 @@ import {
   View,
 } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
-import { ShownLine } from "./slot/line.ts";
 import { isImage, notAnImage, notAttached } from "./attaching.ts";
 import {
   fail,
@@ -79,7 +78,6 @@ export const ComposerMessage = UiSchema.TaggedEnum({
     run: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
   },
   LinkChanged: { away: Schema.Boolean },
-  LineChanged: { line: ShownLine },
   Escaped: {},
   Pressed: {},
 });
@@ -177,7 +175,7 @@ export const drafts = ChangeDraft.toLayer(
         new Set([...registry.get(shown).keys(), ...all.map(({ session }) => session)]),
         (key) => Effect.map(held.of(key), (draft) => [key, draft] as const),
       ).pipe(Effect.map(show), inOneTask);
-    yield* held.all.pipe(Stream.runForEach(follow), Effect.forkScoped);
+    yield* held.listen((all) => run(follow(all)));
 
     const take = <A>(session: SessionId, f: (draft: Draft) => readonly [A, Draft]) =>
       Effect.gen(function* () {

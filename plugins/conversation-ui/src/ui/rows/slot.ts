@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import * as Query from "effect/ui/Query";
+import * as Atom from "effect/reactivity/Atom";
+import * as UiAtom from "effect/ui/UiAtom";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { Lines } from "@usepico/ui/client";
+import { lineAtom, steady } from "@usepico/ui/client";
 
 export const ShownSlot = Schema.NullOr(
   Schema.Struct({
@@ -15,30 +15,25 @@ export const ShownSlot = Schema.NullOr(
 );
 export type ShownSlot = typeof ShownSlot.Type;
 
-// The slot of the line this window shows: the user row of slot.from draws the edit or unsent message there.
-export class SlotOf extends Query.StreamService<SlotOf>()("pico/conversation-ui/Slot", {
-  args: { session: SessionId },
-  success: ShownSlot,
-  error: Schema.Never,
-}) {}
+const steadily = steady<ShownSlot>();
 
-export const slot = SlotOf.toLayer(
-  Lines.useSync(
-    (lines) =>
-      ({ session }) =>
-        lines.of(session).pipe(
-          Stream.map(({ slot: held }): ShownSlot =>
-            held === null
-              ? null
-              : {
-                  from: held.from,
-                  place: held.place,
-                  holds: held.holds._tag,
-                  row: held.holds._tag === "Editing" || held.holds.message.state._tag !== "Sending",
-                },
-          ),
-          Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-          Stream.catch(() => Stream.empty),
-        ),
+// The slot of the line this window shows: the user row of slot.from draws the edit or unsent message there.
+export const SessionSlot = UiAtom.family(
+  Atom.family((session: SessionId) =>
+    Atom.make((get): ShownSlot => {
+      const held = get(lineAtom(session))?.slot ?? null;
+      return steadily(
+        session,
+        held === null
+          ? null
+          : {
+              from: held.from,
+              place: held.place,
+              holds: held.holds._tag,
+              row: held.holds._tag === "Editing" || held.holds.message.state._tag !== "Sending",
+            },
+      );
+    }),
   ),
+  { name: "SessionSlot" },
 );

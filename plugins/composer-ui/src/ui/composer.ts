@@ -1,4 +1,3 @@
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Command from "effect/ui/Command";
@@ -13,7 +12,7 @@ import styles from "./composer.module.css";
 import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
 import { asksForWorkspace, needsModel, isTurning } from "./draft.ts";
 import { editAt } from "@usepico/ui/client";
-import { LineOf, noLine, ShownLine } from "./slot/line.ts";
+import { SessionShown } from "./slot/line.ts";
 import { Recorded } from "./device.ts";
 import {
   Change,
@@ -43,20 +42,10 @@ export const ComposerView = Html.component({
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
     open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
     away: Schema.Boolean,
-    line: ShownLine,
     // The number of the last change of the message field whose text the draft holds.
     seen: Schema.Finite,
   }),
   queries: {
-    line: {
-      query: LineOf,
-      args: ({ props }) => ({ session: props.session }),
-      onChange: (result) =>
-        Option.match(AsyncResult.value(result), {
-          onNone: () => undefined,
-          onSome: (line) => ComposerMessage.LineChanged({ line }),
-        }),
-    },
     panels: { query: PanelList, args: () => ({}) },
     row: { query: RowList, args: () => ({}) },
   },
@@ -68,6 +57,7 @@ export const ComposerView = Html.component({
       provider: SessionRefusals,
       select: (_model, { session }) => session,
     },
+    line: { provider: SessionShown, select: (_model, { session }) => session },
     lastRow: { provider: LastRow },
     stop: {
       provider: RunStop,
@@ -81,7 +71,6 @@ export const ComposerView = Html.component({
     taking: [],
     open: null,
     away: false,
-    line: noLine,
     seen: 0,
   }),
   update: ($, input) => {
@@ -109,17 +98,16 @@ export const ComposerView = Html.component({
       });
     }
     if (message._tag === "Ignored") return $.model;
-    if (message._tag === "LineChanged") return $.evolve({ line: message.line });
     // The bottom field folds while an edit is open, and attach and paste then go to the edit.
-    const folded = $.props.edit === undefined && $.model.line.slot?.holds === "Editing";
+    const folded = $.props.edit === undefined && $.reads.line.slot?.holds === "Editing";
     const edit =
       $.props.edit ??
-      (folded && $.model.line.slot !== null ? { place: $.model.line.slot.place } : undefined);
+      (folded && $.reads.line.slot !== null ? { place: $.reads.line.slot.place } : undefined);
     const about = edit === undefined ? {} : { edit };
     if (message._tag === "Escaped") {
       const held =
         $.props.edit === undefined ? undefined : editAt($.reads.draft, $.props.edit.place);
-      const { slot } = $.model.line;
+      const { slot } = $.reads.line;
       if (held === undefined || slot === null) return $.model;
       const unchanged =
         held.text === slot.text &&
@@ -175,8 +163,8 @@ export const ComposerView = Html.component({
       ? changed.run(HtmlCommand.focus(Field, () => Component.noop))
       : changed;
   },
-  view: (h, { asking, modelProblem, taking, open, away, line, seen }) => {
-    const { draft, refusals, stop } = h.reads;
+  view: (h, { asking, modelProblem, taking, open, away, seen }) => {
+    const { draft, refusals, stop, line } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const items = AsyncResult.getOrElse(h.queries.row, () => h.reads.lastRow);
     const { session, answer, edit } = h.props;
@@ -188,8 +176,8 @@ export const ComposerView = Html.component({
     const started = draft.start !== null ? "" : undefined;
     const button = buttonFor({
       props: h.props,
-      model: { open, away, line },
-      reads: { draft, stop },
+      model: { open, away },
+      reads: { draft, stop, line },
     });
     const unavailable = button === "Stopping" || (button === "Stop" && away);
     const root = h.div

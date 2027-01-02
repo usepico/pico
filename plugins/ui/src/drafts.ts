@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ImageRef } from "@usepico/images/api";
@@ -176,6 +177,11 @@ export class Drafts extends Context.Service<
   {
     // The drafts that hold something or have a start, now and after each change.
     readonly all: Stream.Stream<ReadonlyArray<Draft>>;
+    // Runs the listener with the drafts all gives, at once and then inside the call that changes them, so
+    // that what shows a draft is set in the task that changed it. The listener must not wait.
+    readonly listen: (
+      listener: (drafts: ReadonlyArray<Draft>) => void,
+    ) => Effect.Effect<void, never, Scope.Scope>;
     // of and update answer from memory, at once; a session without a draft has an empty one.
     readonly of: (session: SessionId) => Effect.Effect<Draft>;
     readonly update: (session: SessionId, change: (draft: Draft) => Draft) => Effect.Effect<Draft>;

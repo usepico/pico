@@ -8,7 +8,7 @@ import * as Html from "effect/ui/html/Html";
 import { SessionId } from "@usepico/transcript/api";
 import { tailSeq } from "@usepico/ui/client";
 import { ConversationUi, Footer, FooterView, type Row, RowFooter, rowTypes } from "../../api.ts";
-import { SlotOf } from "../rows/slot.ts";
+import { SessionSlot } from "../rows/slot.ts";
 import styles from "./footer.module.css";
 
 class FooterList extends Query.StreamService<FooterList>()("pico/conversation-ui/Footer", {
@@ -66,7 +66,9 @@ export const RowFooterView = Html.component({
   message: Schema.Never,
   queries: {
     items: { query: FooterList, args: () => ({}) },
-    slot: { query: SlotOf, args: ({ props }) => ({ session: props.session }) },
+  },
+  reads: {
+    slot: { provider: SessionSlot, select: (_model, { session }) => session },
   },
 }).make({
   init: () => ({}),
@@ -79,7 +81,7 @@ export const RowFooterView = Html.component({
     const { text: source, at, last, under } = text.value;
     const itemProps = { session, seq, text: source, at, last };
     // The composer of a slot draws the row of this message itself, its pager included.
-    const held = Option.getOrNull(AsyncResult.value(h.queries.slot));
+    const held = h.reads.slot;
     if (under === "message" && held?.from === seq && held.row) return h.span;
     const pending = AsyncResult.isInitial(h.queries.items);
     const listed = AsyncResult.getOrElse(h.queries.items, () => []);

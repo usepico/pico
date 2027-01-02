@@ -92,7 +92,12 @@ export class DraftStore extends Context.Service<
         // A slow reader gets the newest drafts, not each state before them.
         const newest = PubSub.sliding<ReadonlyArray<Draft>>({ capacity: 1, replay: 1 });
         const [shown, taken] = [yield* newest, yield* newest];
-        const show = Effect.suspend(() => PubSub.publish(shown, draftsThat(false)));
+        const listeners = new Set<(drafts: ReadonlyArray<Draft>) => void>();
+        const show = Effect.suspend(() => {
+          const drafts = draftsThat(false);
+          for (const listener of listeners) listener(drafts);
+          return PubSub.publish(shown, drafts);
+        });
         const showTaken = Effect.suspend(() => PubSub.publish(taken, draftsThat(true)));
         yield* Effect.andThen(show, showTaken);
 
@@ -225,6 +230,14 @@ export class DraftStore extends Context.Service<
 
         const core: Omit<Context.Service.Shape<typeof Drafts>, "move" | "moves"> = {
           all: Stream.fromPubSub(shown),
+          listen: (listener) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                listeners.add(listener);
+                listener(draftsThat(false));
+              }),
+              () => Effect.sync(() => void listeners.delete(listener)),
+            ),
           of: (session) => Effect.sync(() => draftOf(session)),
           update: change,
           attach: (session, given, to) =>

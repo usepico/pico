@@ -59,8 +59,8 @@ catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is hollow gr
 [[mutant]]
 id = "host mark: an offline host keeps its colour"
 file = 'packages/host-mark/src/index.ts'
-find = '${offline ? "var(--muted-foreground, gray)" : colour(hue)}'
-replace = '${colour(hue)}'
+find = 'offline || hostId === null ? "var(--muted-foreground, gray)" : colour(hue)'
+replace = 'hostId === null ? "var(--muted-foreground, gray)" : colour(hue)'
 catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is hollow grey dots when the host is offline, and the small dots as they were" }
 
 [[mutant]]

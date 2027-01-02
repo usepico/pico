@@ -490,7 +490,7 @@ file = 'scripts/imports/layers.ts'
 find = '''
   desktop: {
     dir: "plugins/ui/desktop",
-    imports: ["page", "plugin", "page-build", "daemon"],
+    imports: ["page", "plugin", "page-build", "daemon", "host-mark"],
     testImports: ["kernel"],
     pluginEntries: "exported",
   },

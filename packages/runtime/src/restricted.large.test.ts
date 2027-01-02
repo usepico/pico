@@ -38,6 +38,7 @@ const statuses = (home: string) =>
     return new Map(plugins.map((row) => [row.package, row.status]));
   }).pipe(Effect.scoped);
 
+// The plugins added to the restricted preset so that a session from a normal start keeps what they do to its requests.
 const agreed = ["instructions", "rewind", "rewind-ui", "compaction", "completion"];
 
 // The entry points agreed for a restricted start, written out so that leaving one out of the preset fails.
@@ -131,6 +132,11 @@ describe("a restricted start", () => {
           problem: true,
           reason: expect.stringContaining("pico runs restricted"),
         });
+        expect(restricted.get("@usepico/ask")).toMatchObject({
+          _tag: "Off",
+          problem: true,
+          reason: expect.stringContaining("pico runs restricted"),
+        });
         expect(restricted.get("@me/notes")).toMatchObject({ _tag: "Off", problem: true });
         expect(yield* fileText(`${home}/user/pico.toml`)).toBe(toml);
 
@@ -217,15 +223,7 @@ describe("a restricted start", () => {
           id: "01KDVDNAZ9GMVY4WD7SY5WWXRS",
           text: "make the marker",
         });
-        const end = (yield* Clock.currentTimeMillis) + 60_000;
-        let entries = yield* entriesOf(home, session);
-        while (
-          !entries.some(({ kind }) => kind === "run-end") &&
-          (yield* Clock.currentTimeMillis) < end
-        ) {
-          yield* Effect.sleep("100 millis");
-          entries = yield* entriesOf(home, session);
-        }
+        const entries = yield* untilRunEnds(home, session, 1);
         expect(yield* exists(marker)).toBe(true);
         expect(provider.requests).toHaveLength(2);
         expect(
@@ -246,80 +244,107 @@ describe("a restricted start", () => {
     300_000,
   );
 
+  const earlierSession = (
+    prepare: (home: string, session: string, n: number) => Effect.Effect<unknown, unknown, never>,
+  ) =>
+    Effect.gen(function* () {
+      const root = yield* tempDir;
+      const { home, run } = yield* homeWith(built, "plain", shared());
+      const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
+      yield* seedSettings(`${home}/data/@usepico/settings`, {
+        "pico/pi-providers/authFile": auth,
+      });
+      yield* writeFile(`${root}/work/AGENTS.md`, "Answer in haiku.\n");
+      const provider = fakeAnthropic((body) => [
+        said(
+          asText(body).includes("Write a summary of the conversation above")
+            ? "Summary: the first question was settled."
+            : `reply to ${asText(messagesOf(body).at(-1)).match(/"text":"([^"]*)"/u)?.[1]}`,
+        ),
+      ]);
+      const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
+      expect((yield* run(["start"], env)).code).toBe(0);
+      expect(yield* restrictedSpawns(home)).toHaveLength(0);
+
+      const sessions = ["01KDVDNA006WS0A7AS7VS1T4R1", "01KDVDNA006WS0A7AS7VS1T4R2"] as const;
+      for (const [at, session] of sessions.entries()) {
+        expect(yield* created(home, session, `${root}/work`)).toMatchObject({ _tag: "Success" });
+        yield* prepare(home, session, at * 10);
+      }
+
+      yield* turn(home, sessions[0], 91, "one more");
+      const normal = provider.requests.at(-1)?.body;
+      const seen = provider.requests.length;
+
+      yield* run(["stop"]);
+      yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
+      expect((yield* run(["start"], env)).code).toBe(0);
+      expect(yield* restrictedSpawns(home)).toHaveLength(1);
+      yield* turn(home, sessions[1], 91, "one more");
+      expect(provider.requests).toHaveLength(seen + 1);
+      const restricted = provider.requests.at(-1)?.body;
+      expect(messagesOf(restricted)).toEqual(messagesOf(normal));
+      return { home, session: sessions[1], restricted };
+    });
+
+  const withdrawn = "WITHDRAWN-MESSAGE";
+
   it.live(
-    "keeps what a normal start does to an earlier session: a rewound message stays out, AGENTS.md is in, and a compacted session sends its summary and what came after",
+    "after a rewind, a restricted start sends the messages a normal start sends: the withdrawn one is out and AGENTS.md is in",
     () =>
       Effect.gen(function* () {
-        const root = yield* tempDir;
-        const { home, run } = yield* homeWith(built, "plain", shared());
-        const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-        yield* seedSettings(`${home}/data/@usepico/settings`, {
-          "pico/pi-providers/authFile": auth,
-        });
-        yield* writeFile(`${root}/work/AGENTS.md`, "Answer in haiku.\n");
-        const provider = fakeAnthropic((body) => [
-          said(
-            asText(body).includes("Write a summary of the conversation above")
-              ? "Summary: the first question was settled."
-              : `reply to ${asText(messagesOf(body).at(-1)).match(/"text":"([^"]*)"/u)?.[1]}`,
-          ),
-        ]);
-        const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
-        expect((yield* run(["start"], env)).code).toBe(0);
-        expect(yield* restrictedSpawns(home)).toHaveLength(0);
+        const { restricted } = yield* earlierSession((home, session, n) =>
+          Effect.gen(function* () {
+            yield* turn(home, session, n + 1, "first question");
+            const entries = yield* turn(home, session, n + 2, withdrawn);
+            const input = entries.filter(({ kind }) => kind === "input").at(-1);
+            const before = entries.filter(({ seq }) => seq < (input?.seq ?? 0)).at(-1);
+            expect(
+              yield* call(home, "pico/rewind/to", {
+                session,
+                id: idOf(n + 3),
+                after: before?.seq ?? 0,
+              }),
+            ).toMatchObject({ output: { _tag: "Rewound" } });
+          }),
+        );
+        expect(asText(messagesOf(restricted))).toContain("first question");
+        expect(asText(messagesOf(restricted))).not.toContain(withdrawn);
+        expect(asText(restricted)).toContain("Answer in haiku.");
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 
-        const rewound = "WITHDRAWN-MESSAGE";
-        const sessions = ["01KDVDNA006WS0A7AS7VS1T4R1", "01KDVDNA006WS0A7AS7VS1T4R2"] as const;
-        for (const [at, session] of sessions.entries()) {
-          expect(yield* created(home, session, `${root}/work`)).toMatchObject({ _tag: "Success" });
-          yield* turn(home, session, at * 10 + 1, "first question");
-          const entries = yield* turn(home, session, at * 10 + 2, rewound);
-          const withdrawn = entries.filter(({ kind }) => kind === "input").at(-1);
-          const before = entries.filter(({ seq }) => seq < (withdrawn?.seq ?? 0)).at(-1);
-          expect(
-            yield* call(home, "pico/rewind/to", {
-              session,
-              id: idOf(at * 10 + 3),
-              after: before?.seq ?? 0,
-            }),
-          ).toMatchObject({ output: { _tag: "Rewound" } });
-          expect(yield* call(home, "pico/compaction/compact", { session })).toMatchObject({
-            output: { _tag: "Compacted" },
-          });
-          yield* turn(home, session, at * 10 + 4, "later question");
-        }
-
-        yield* turn(home, sessions[0], 91, "one more");
-        const normal = provider.requests.at(-1)?.body;
-        const seen = provider.requests.length;
-
-        yield* run(["stop"]);
-        yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
-        expect((yield* run(["start"], env)).code).toBe(0);
-        expect(yield* restrictedSpawns(home)).toHaveLength(1);
-        yield* turn(home, sessions[1], 91, "one more");
-        expect(provider.requests).toHaveLength(seen + 1);
-        const restricted = provider.requests.at(-1)?.body;
-        expect(asText(messagesOf(restricted))).not.toContain(rewound);
+  it.live(
+    "after a compaction, a restricted start sends the summary and what came after, as a normal start does, and the compaction works without pico/stats",
+    () =>
+      Effect.gen(function* () {
+        const { home, session, restricted } = yield* earlierSession((home, session, n) =>
+          Effect.gen(function* () {
+            yield* turn(home, session, n + 1, "first question");
+            yield* turn(home, session, n + 2, "second question");
+            expect(yield* call(home, "pico/compaction/compact", { session })).toMatchObject({
+              output: { _tag: "Compacted" },
+            });
+            yield* turn(home, session, n + 4, "later question");
+          }),
+        );
         expect(asText(messagesOf(restricted))).toContain("Summary: the first question");
         expect(asText(messagesOf(restricted))).not.toContain('first question"');
-        expect(asText(restricted)).toContain("Answer in haiku.");
-        expect(messagesOf(restricted)).toEqual(messagesOf(normal));
+        expect(asText(messagesOf(restricted))).toContain("later question");
 
-        const compactions = (session: string) =>
+        const compactions = () =>
           Effect.map(entriesOf(home, session), (entries) =>
             entries.filter(
               ({ kind, data }) =>
                 kind === "completion" && (data as { purpose: string }).purpose === "compaction",
             ),
           );
-        expect(yield* compactions(sessions[1])).toHaveLength(1);
-        expect(
-          yield* call(home, "pico/compaction/compact", { session: sessions[1] }),
-        ).toMatchObject({
+        expect(yield* compactions()).toHaveLength(1);
+        expect(yield* call(home, "pico/compaction/compact", { session })).toMatchObject({
           output: { _tag: "Compacted" },
         });
-        expect(yield* compactions(sessions[1])).toHaveLength(2);
+        expect(yield* compactions()).toHaveLength(2);
       }).pipe(Effect.scoped),
     300_000,
   );

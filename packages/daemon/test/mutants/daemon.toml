@@ -608,7 +608,7 @@ file = 'packages/daemon/src/restricted-preset.ts'
 find = """  "@usepico/instructions",
 """
 replace = ''
-catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "keeps what a normal start does to an earlier session: a rewound message stays out, AGENTS.md is in, and a compacted session sends its summary and what came after" }
+catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "after a rewind, a restricted start sends the messages a normal start sends: the withdrawn one is out and AGENTS.md is in" }
 
 [[mutant]]
 id = 'daemon: the restricted preset lacks pico/rewind'
@@ -616,7 +616,7 @@ file = 'packages/daemon/src/restricted-preset.ts'
 find = """  "@usepico/rewind",
 """
 replace = ''
-catcher = { test = 'packages/daemon/src/restricted-preset.test.ts', title = 'names only plugins of the release, and none of them requires a plugin outside it' }
+catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "after a rewind, a restricted start sends the messages a normal start sends: the withdrawn one is out and AGENTS.md is in" }
 
 [[mutant]]
 id = 'daemon: the restricted preset lacks pico/rewind-ui'
@@ -632,7 +632,7 @@ file = 'packages/daemon/src/restricted-preset.ts'
 find = """  "@usepico/compaction",
 """
 replace = ''
-catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "keeps what a normal start does to an earlier session: a rewound message stays out, AGENTS.md is in, and a compacted session sends its summary and what came after" }
+catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "after a compaction, a restricted start sends the summary and what came after, as a normal start does, and the compaction works without pico/stats" }
 
 [[mutant]]
 id = 'daemon: the restricted preset lacks pico/completion'

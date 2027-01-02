@@ -96,4 +96,25 @@ describe("Host.layer restricted", () => {
         ]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "lists a preset plugin that is off by default as off at start, though a restricted start runs it",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const preset = yield* presetPlugin(home, false);
+        const { plugins, switches } = yield* reportOf(home, [plain], { preset }, undefined, {
+          reason,
+          preset: ["@acme/plugin-quiet"],
+        });
+        expect(plugins.map((row) => [row.package, row.status])).toStrictEqual([
+          ["@acme/plugin-quiet", on],
+          ["@usepico/test-plain", on],
+        ]);
+        expect(switches.map((row) => [row.package, row.enabledAtStart])).toStrictEqual([
+          ["@acme/plugin-quiet", false],
+          ["@usepico/test-plain", true],
+        ]);
+      }).pipe(Effect.scoped),
+  );
 });

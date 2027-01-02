@@ -7,6 +7,7 @@ The app holds no page. The main process serves the one that `page/current.json` 
 - At each connection the window asks `pico/daemon/plugins`, before it runs a plugin. When pico has another page, the window writes its drafts and its layout and opens that page in its own place.
 - Without pico, the window runs the plugins that `page/current.json` says were on.
 - The window finds pico/server through the `server.json` of its home, which the main process serves by a route of the app's scheme. What it stores for each home goes under that home's keys in the device database.
+- The window is a `BaseWindow` that holds the page in one `WebContentsView`. `openHomeView` in `src/main/home-view.ts` makes everything that belongs to one home from the home alone: the view's session partition, the scheme handler, the permission and WebSocket rules and the bridge handlers. The partition is named by a hash of the string that keys the home in the device database, so two homes never share storage, and the app started with no home has a partition no home can get.
 
 ## Where the window's code comes from
 
@@ -23,6 +24,7 @@ The code of the window, its `main.js` and the `preload.cjs` of its page, is part
 - Except the page's files and the routes of the app's scheme, such as `server.json` and `current.json`, everything goes through `src/main/preload.ts`, which no frame in the page gets.
 - A request to open a file is judged by the main process. It opens the real path of a regular file in the system's default app, and shows a file the system could run, judged by its mode, name or first bytes, in its folder instead.
 - A route of the app's scheme answers every frame, and cannot tell which one asked.
+- The page may open a WebSocket only to the port that the `server.json` of its home names when it asks, which can change when pico restarts. A frame of the page with the page's own origin, such as an empty iframe it appends, and a worker of the page are held to the same port. The rule leaves a frame the page sandboxed, and a worker of that frame, alone: `frame.html` is served without the page's CSP, so such a frame may open a WebSocket to any host, and a page can load its own `frame.html` and connect from there. A request that names no frame is judged as the page's.
 - The window never leaves its page or opens a window of its own. A frame of the page asks the main process for nothing: any frame but the page itself is answered no to a permission, and the app's scheme is not CORS enabled, so a frame cannot read `server.json` or any other file the main process serves.
 - A URL a page opens in a new window, such as an `<a target="_blank">` link, opens in the system's browser or mail app when its scheme is http, https or mailto, and nowhere otherwise.
 - The window loads an image only from a `blob:` URL, never from the web.

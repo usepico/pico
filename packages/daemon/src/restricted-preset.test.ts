@@ -31,4 +31,8 @@ describe("the restricted preset", () => {
       .map(([pkg, required]) => `${pkg} requires ${required}`);
     expect(outside).toStrictEqual([]);
   });
+
+  it("holds runs, so that a restricted start resumes none by itself", () => {
+    expect(restrictedPreset).toContain("@usepico/hold-runs");
+  });
 });

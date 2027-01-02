@@ -1,0 +1,15 @@
+select = ['plugins/hold-runs/**', '!plugins/hold-runs/test/mutants/**']
+
+[[mutant]]
+id = 'hold-runs: the handler lets runs resume'
+file = 'plugins/hold-runs/src/index.ts'
+find = 'Effect.succeed({ resume: false })'
+replace = 'Effect.succeed({ resume: true })'
+catcher = { test = 'plugins/hold-runs/src/index.test.ts', title = "keeps an open run from resuming at a start, and is off unless it is turned on" }
+
+[[mutant]]
+id = 'hold-runs: the plugin is on by default'
+file = 'plugins/hold-runs/src/index.ts'
+find = 'defaultEnabled: false,'
+replace = 'defaultEnabled: true,'
+catcher = { test = 'plugins/hold-runs/src/index.test.ts', title = "keeps an open run from resuming at a start, and is off unless it is turned on" }

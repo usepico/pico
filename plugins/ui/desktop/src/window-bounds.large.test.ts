@@ -47,11 +47,12 @@ const editSaved = async (userData: string, change: Record<string, unknown>) => {
   );
 };
 
-const inside = (bounds: Bounds, area: Bounds) =>
-  bounds.x >= area.x &&
-  bounds.y >= area.y &&
-  bounds.x + bounds.width <= area.x + area.width &&
-  bounds.y + bounds.height <= area.y + area.height;
+// The work area of a display can change by a point between the restore and the read, as the Dock does on the macOS runner.
+const inside = (bounds: Bounds, area: Bounds, slack = 1) =>
+  bounds.x >= area.x - slack &&
+  bounds.y >= area.y - slack &&
+  bounds.x + bounds.width <= area.x + area.width + slack &&
+  bounds.y + bounds.height <= area.y + area.height + slack;
 
 const keys = ["x", "y", "width", "height"] as const;
 
@@ -171,8 +172,9 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
               bottom: goneArea.y + 60 + target.height,
             }),
           );
-          const moved = (yield* reopened(home, userData)).bounds;
-          expect(inside(moved, area)).toBe(true);
+          const movedOpening = yield* reopened(home, userData);
+          const moved = movedOpening.bounds;
+          expect(inside(moved, movedOpening.area)).toBe(true);
           expect(sizeOf(moved)).toStrictEqual(sizeOf(target));
 
           // A display larger than this one saved a window as large as its own work area.
@@ -186,9 +188,10 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
               bottom: large.y + large.height,
             }),
           );
-          const cut = (yield* reopened(home, userData)).bounds;
-          expect(inside(cut, area)).toBe(true);
-          within(cut, { ...cut, ...sizeOf(area) });
+          const cutOpening = yield* reopened(home, userData);
+          const cut = cutOpening.bounds;
+          expect(inside(cut, cutOpening.area)).toBe(true);
+          within(cut, { ...cut, ...sizeOf(cutOpening.area) });
         }),
       120_000,
     );

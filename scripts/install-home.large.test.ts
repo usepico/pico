@@ -100,6 +100,8 @@ const firstParty = readdirSync(join(repo, "plugins"))
   )
   .toSorted();
 
+const offByDefault = ["@usepico/hold-runs", "@usepico/relay"];
+
 const deadPid = () => {
   const done = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" });
   return Number(done.stdout.trim());
@@ -117,7 +119,7 @@ describe("install:home", () => {
     expect(existsSync(join(root, "home"))).toBe(false);
   });
 
-  it("installs usepico and pico-launcher into the home's bin and a release of this checkout as current, with no plugin outside it, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
+  it("installs usepico and pico-launcher into the home's bin and a release of this checkout as current, with no plugin outside it, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay and pico/hold-runs, which are off by default; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
     const root = tempRoot();
     const home = join(root, "home");
     const bin = join(home, "bin");
@@ -150,7 +152,7 @@ describe("install:home", () => {
     expect(running).toMatchObject({ running: version });
     const report = readFileSync(join(home, "logs", "launcher.log"), "utf8");
     for (const name of ["@usepico/daemon", ...firstParty]) {
-      const status = name === "@usepico/relay" ? "off  off by default" : "on";
+      const status = offByDefault.includes(name) ? "off  off by default" : "on";
       expect(report).toMatch(new RegExp(`^${RegExp.escape(name)} +\\S+ +${status}$`, "mu"));
     }
 

@@ -242,6 +242,12 @@ export const LoopApi = Plugin.api("pico/loop", {
       value: ToolCallValue,
       onFailure: "skip",
     }),
+    "resume-runs": Hook.define({
+      description:
+        "Runs once each time pico starts, to decide whether runs go on without a person. resume starts true. A handler sets it false to keep every session as it is: an open run is not resumed, and a notice from pico/loop/notify is stored in the session but starts no run and does not go on with a paused run. Nothing is written for a paused run, so the next start that leaves resume true resumes it, with the notices stored meanwhile. A session goes on, for the rest of this start, once pico/loop/send has written a message in it: its open run resumes with that message, and later notices start runs in it. Each further message to that open run offers it again, and a run that is already going on is left alone. A send that fails or is interrupted while its write is under way may have stored the message, so it counts as written. A send answered Duplicate or NoSession, or one that fails before its write, does not. interrupt, archive, delete, set-model and render work as usual on a paused session, and pico/loop/states still lists it as running. A handler that fails or runs past its timeout leaves resume as it was. Sends and notices do not wait for the handlers and store their entries at once. No run starts until the handlers have answered, and then only those of sessions that a send reached, or all of them when resume is true.",
+      value: Schema.Struct({ resume: Schema.Boolean }),
+      onFailure: "skip",
+    }),
     archived: Hook.define({
       description:
         "Runs after pico/loop/archive or a send changes whether a session is archived, and each time pico starts with archived true for every archived session, before a send, archive or delete of it goes ahead. Handlers return the value unchanged. On true a handler stops the work its plugin runs for the session; on false it restarts nothing. A handler must leave the same state when it runs twice for one change. Sends, archives and deletes of the session wait for the handlers, so a handler must not send to, archive or delete its own session or one that may be archiving it, such as its parent; use notify instead.",

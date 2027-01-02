@@ -49,7 +49,7 @@ const listed = { _tag: "Success", output: [] };
 
 describe("pico-runtime daemon", () => {
   it.live(
-    "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp",
+    "boots an empty home with pico's own plugins: reports each on but pico/relay and pico/hold-runs, which are off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;

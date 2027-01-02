@@ -24,10 +24,12 @@ const bringPage = (home: string, id: string, copy: string) => {
   mkdirSync(desktop, { recursive: true });
   const main = `${readFileSync(`${copy}/main.js`, "utf8")}\n// page ${id}\n`;
   const preload = readFileSync(`${copy}/preload.cjs`);
+  const layerPreload = readFileSync(`${copy}/layer-preload.cjs`);
   const index = "<!doctype html><p>the page</p>";
   writeFileSync(`${desktop}/index.html`, index);
   writeFileSync(`${desktop}/main.js`, main);
   writeFileSync(`${desktop}/preload.cjs`, preload);
+  writeFileSync(`${desktop}/layer-preload.cjs`, layerPreload);
   writeFileSync(`${desktop}/package.json`, '{"type":"module"}\n');
   const file = (path: string, bytes: Uint8Array | string, type: string) => ({
     path,

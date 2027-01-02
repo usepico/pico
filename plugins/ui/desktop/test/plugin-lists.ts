@@ -6,7 +6,8 @@ import type { PluginList } from "./pico.ts";
 // a model that answers.
 const windowPlugins: PluginList = ["server", "settings", "ui", "models", "images", "pi-providers"];
 
-// A conversation that a person reads and writes to, and the tree that lists its sessions and its workspaces.
+// A conversation that a person reads and writes to, the model picker, and the tree that lists its sessions
+// and its workspaces: the tree asks pico/sessions, which needs jobs, which need tools.
 export const conversationPlugins: PluginList = [
   ...windowPlugins,
   "transcript",
@@ -14,20 +15,11 @@ export const conversationPlugins: PluginList = [
   "tools",
   "jobs",
   "sessions",
-  "completion",
-  "titles",
-  "unread",
-  "pins",
-  "mentions",
   "conversation-ui",
   "composer-ui",
   "workspaces",
   "workspaces-ui",
   "models-ui",
-  "images-ui",
-  "markdown-ui",
-  "mentions-ui",
-  "keys-ui",
 ];
 
 // A conversation with the tree's History entry, the palette that the entry and the + of a Panel open, and the
@@ -43,6 +35,7 @@ export const newSessionPlugins: PluginList = [
 // A conversation with the ring beside the model picker.
 export const composerRowPlugins: PluginList = [
   ...conversationPlugins,
+  "completion",
   "compaction",
   "context-window-ui",
 ];
@@ -61,9 +54,21 @@ export const jobsPlugins: PluginList = [
   "ask",
 ];
 
+// A conversation that keeps what it showed while pico is stopped: pictures of files the model read and a
+// markdown image.
+export const offlinePlugins: PluginList = [
+  ...conversationPlugins,
+  "files-tools",
+  "files-ui",
+  "markdown-ui",
+  "images-ui",
+];
+
 // A conversation whose messages hold chips of files, skills, sessions and automations.
 export const mentionLinksPlugins: PluginList = [
   ...conversationPlugins,
+  "mentions",
+  "mentions-ui",
   "files-tools",
   "files-ui",
   "skills",
@@ -74,16 +79,17 @@ export const mentionLinksPlugins: PluginList = [
   "scratch",
 ];
 
-// A conversation that keeps what it showed while pico is stopped: pictures of files the model read and a
-// markdown image.
-export const offlinePlugins: PluginList = [...conversationPlugins, "files-tools", "files-ui"];
-
-// The search box's Messages group, and a conversation that hides the messages a rewind took back.
+// The search box's Messages group with the keyboard shortcuts its launch helper waits for, the titles and
+// unread marks of its sessions, and a conversation that hides the messages a rewind took back.
 export const historyPlugins: PluginList = [
   ...conversationPlugins,
   "history",
   "history-ui",
   "palette-ui",
+  "keys-ui",
+  "titles",
+  "completion",
+  "unread",
   "rewind",
   "rewind-ui",
 ];

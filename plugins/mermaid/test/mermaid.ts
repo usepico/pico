@@ -37,6 +37,7 @@ type Mounted = readonly [string, Parameters<typeof withKernel>[0][number][1]];
 
 export interface Options {
   readonly sessions?: typeof sessions | undefined;
+  readonly completion?: typeof completion;
   readonly without?: ReadonlyArray<"completion" | "settings">;
   readonly model?: ModelRef;
   readonly dir?: string;
@@ -55,7 +56,9 @@ export const asMermaid = <A>(models: Models, script: Script<A>, options: Options
       ...(without.includes("settings") ? [] : [settingsMount]),
       ["transcript", transcript],
       ["models", models.definition],
-      ...(without.includes("completion") ? [] : [["completion", completion] as const]),
+      ...(without.includes("completion")
+        ? []
+        : [["completion", options.completion ?? completion] as const]),
       ["loop", loop],
       ["tools", tools],
       ["jobs", jobs],

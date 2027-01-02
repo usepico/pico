@@ -7,11 +7,6 @@ interface Line {
   readonly end: string;
 }
 
-interface Out {
-  readonly content: string;
-  readonly end: string;
-}
-
 const linesOf = (source: string): ReadonlyArray<Line> =>
   (source.match(/[^\r\n]*(?:\r\n|\r|\n|$)/gu) ?? [])
     .filter((line) => line !== "")
@@ -33,24 +28,23 @@ const bare = (line: string) => line.replace(/^[\s>]*/u, "");
 
 const indentOf = (line: string) => /^\s*/u.exec(line)?.[0] ?? "";
 
-// The lines of `old` that `now` keeps, in order, as pairs of indexes.
-const kept = (old: ReadonlyArray<string>, now: ReadonlyArray<string>) => {
-  const width = now.length + 1;
-  const table: Array<number> = Array.from({ length: (old.length + 1) * width }, () => 0);
-  const cell = (i: number, j: number) => table[i * width + j] ?? 0;
-  for (let i = old.length - 1; i >= 0; i--)
-    for (let j = now.length - 1; j >= 0; j--)
-      table[i * width + j] =
-        old[i] === now[j] ? cell(i + 1, j + 1) + 1 : Math.max(cell(i + 1, j), cell(i, j + 1));
-  const pairs: Array<readonly [number, number]> = [];
-  let i = 0;
-  let j = 0;
-  while (i < old.length && j < now.length) {
-    if (old[i] === now[j]) pairs.push([i++, j++] as const);
-    else if (cell(i + 1, j) >= cell(i, j + 1)) i++;
-    else j++;
-  }
-  return pairs;
+// The source line each line of `now` comes from: the lines both texts share at the start and at the end,
+// and, when the changed middles are equally long, the middle lines one for one.
+const origins = (old: ReadonlyArray<string>, now: ReadonlyArray<string>) => {
+  const most = Math.min(old.length, now.length);
+  let head = 0;
+  while (head < most && old[head] === now[head]) head++;
+  let tail = 0;
+  while (tail < most - head && old.at(-1 - tail) === now.at(-1 - tail)) tail++;
+  const sameMiddle = old.length - tail - head === now.length - tail - head;
+  return (at: number) =>
+    at < head
+      ? at
+      : at >= now.length - tail
+        ? at - now.length + old.length
+        : sameMiddle
+          ? at
+          : undefined;
 };
 
 // Replaces the diagram fence at `index` (in diagramFences order) of `source` with `after`, keeping every
@@ -73,16 +67,7 @@ export const spliceFence = (source: string, index: number, after: string) =>
         blocksOf(spliced),
         (blocks) => same(blanked(blocks), shape) && same(diagramFences(blocks), expected),
       );
-    const keeps = new Map<number, number>();
-    const paired = new Map<number, number>();
-    let i = 0;
-    let j = 0;
-    for (const [from, to] of [...kept(text, written), [text.length, written.length] as const]) {
-      for (; j < to; j++, i++) if (i < from) paired.set(j, i);
-      if (to < written.length) keeps.set(to, from);
-      i = from + 1;
-      j = to + 1;
-    }
+    const origin = origins(text, written);
     for (const [open, opening] of lines.entries()) {
       if (!hasFenceMark(opening.content)) continue;
       const inside = lines.slice(open + 1, open + 1 + text.length);
@@ -96,25 +81,22 @@ export const spliceFence = (source: string, index: number, after: string) =>
         .replace(/[^\s>]/gu, " ");
       const between = opening.end === "" ? "\n" : opening.end;
       const lastEnd = text.length === 0 ? between : (inside.at(-1)?.end ?? "");
-      const out: Array<Out> = written.map((line, at) => {
-        const whole = keeps.get(at);
-        if (whole !== undefined) {
-          const raw = inside[whole];
-          return { content: raw?.content ?? "", end: raw?.end ?? "" };
-        }
-        const from = paired.get(at);
+      const out: ReadonlyArray<Line> = written.map((line, at) => {
+        const from = origin(at);
         const raw = from === undefined ? undefined : inside[from];
         const old = from === undefined ? undefined : text[from];
+        if (raw !== undefined && old === line) return raw;
         const lead =
           raw !== undefined &&
-          old?.trim() !== "" &&
           old !== undefined &&
+          old.trim() !== "" &&
           indentOf(old) === indentOf(line) &&
           raw.content.endsWith(old.trimStart())
             ? raw.content.slice(0, raw.content.length - old.trimStart().length)
             : undefined;
-        if (lead !== undefined) return { content: lead + line.trimStart(), end: raw?.end ?? "" };
-        return { content: line === "" ? prefix.trimEnd() : prefix + line, end: raw?.end ?? "" };
+        const end = raw?.end ?? "";
+        if (lead !== undefined) return { content: lead + line.trimStart(), end };
+        return { content: line === "" ? prefix.trimEnd() : prefix + line, end };
       });
       const replacement = out.map(
         (line, at) => line.content + (at === out.length - 1 ? lastEnd : line.end || between),

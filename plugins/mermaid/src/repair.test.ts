@@ -3,7 +3,8 @@ import { render } from "pele";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { warningsInto } from "@usepico/kernel/testing";
-import { Actions, Hooks } from "@usepico/kernel-api";
+import { completion } from "@usepico/completion";
+import { ActionFailed, Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import type { ReplyOutput } from "@usepico/models/testing";
 import {
@@ -31,7 +32,12 @@ const broken = fence("flowchart TD", "  A[send (retry)] --> B[Done]");
 const fixed = fence("flowchart TD", '  A["send (retry)"] --> B[Done]');
 const original = `Flow:\n\n${broken}\n\nDone.`;
 const repaired = `Flow:\n\n${fixed}\n\nDone.`;
-const stillBroken = fence("flowchart TD", "  A[send (retry)] --> B[Done]");
+const stillBroken = (lines: number) =>
+  fence(
+    "flowchart TD",
+    "  A[send (retry)] --> B[Done",
+    ...Array.from({ length: lines }, () => "  %%"),
+  );
 
 const brokenText = "flowchart TD\n  A[send (retry)] --> B[Done]";
 const wrongText = "flowchart TD\n  A[send (retry)] --> B[Done";
@@ -218,9 +224,9 @@ describe("a root session's reply", () => {
     () =>
       Effect.gen(function* () {
         const { models, entries, warnings } = yield* repairing(original, [
-          stillBroken,
-          stillBroken,
-          stillBroken,
+          stillBroken(0),
+          stillBroken(1),
+          stillBroken(2),
         ]);
         expect(storedReplies(entries)).toStrictEqual([original]);
         expect(completionsIn(entries)).toHaveLength(3);
@@ -231,6 +237,32 @@ describe("a root session's reply", () => {
         expect(warnings[0]).toContain("flowchart");
         expect(warnings[0]).not.toMatch(/retry|Done/u);
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("an answer that leaves the diagram as it was asked", () => {
+  it.effect(
+    "stops asking for that fence, stores the reply as written and warns once, when the first answer is the original text",
+    () =>
+      Effect.gen(function* () {
+        const { models, entries, warnings } = yield* repairing(original, [broken]);
+        expect(storedReplies(entries)).toStrictEqual([original]);
+        expect(completionsIn(entries)).toHaveLength(1);
+        expect(models.seen).toHaveLength(2);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain("left it unchanged");
+        expect(warnings[0]).not.toMatch(/retry|Done/u);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("stops asking when a later answer repeats the one before it", () =>
+    Effect.gen(function* () {
+      const { entries, warnings } = yield* repairing(original, [stillBroken(0), stillBroken(0)]);
+      expect(storedReplies(entries)).toStrictEqual([original]);
+      expect(completionsIn(entries)).toHaveLength(2);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("left it unchanged");
+    }).pipe(Effect.scoped),
   );
 });
 
@@ -328,6 +360,37 @@ describe("a repair that does not finish", () => {
         );
         expect(storedReplies(seen)).toStrictEqual([original]);
         expect(models.stopped).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stores the reply as written, with one warning that names the failure and holds none of the diagram's words, when the repair call fails",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const warnings: Array<string> = [];
+        const failing: typeof completion = {
+          ...completion,
+          setup: () =>
+            Effect.map(completion.setup(), (handlers) => ({
+              ...handlers,
+              run: { run: () => ActionFailed.failed(`locked while asking about ${broken}`) },
+            })),
+        };
+        const entries = yield* asMermaid(
+          models,
+          Effect.gen(function* () {
+            yield* start();
+            yield* answer(models, text(original));
+            return yield* until(R1, runEnds(1));
+          }),
+          { completion: failing },
+        ).pipe(Effect.provide(warningsInto(warnings)));
+        expect(storedReplies(entries)).toStrictEqual([original]);
+        expect(models.seen).toHaveLength(1);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain("ActionFailed");
+        expect(warnings[0]).not.toMatch(/retry|Done|locked/u);
       }).pipe(Effect.scoped),
   );
 });

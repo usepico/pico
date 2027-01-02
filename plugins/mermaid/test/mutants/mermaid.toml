@@ -221,8 +221,8 @@ catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = "names the model t
 [[mutant]]
 id = 'mermaid: a line the answer keeps loses its trailing spaces'
 file = 'plugins/mermaid/src/splice.ts'
-find = '''return { content: raw?.content ?? "", end: raw?.end ?? "" };'''
-replace = '''return { content: (raw?.content ?? "").trimEnd(), end: raw?.end ?? "" };'''
+find = '''if (raw !== undefined && old === line) return raw;'''
+replace = '''if (raw !== undefined && old === line) return { ...raw, content: raw.content.trimEnd() };'''
 catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in no container with "\n", when one line changed, keeps every byte outside the changed lines and reads back as the new text' }
 
 [[mutant]]
@@ -266,3 +266,24 @@ file = 'plugins/mermaid/src/reply.ts'
 find = '''askAgain(text, remaining?.message ?? "")'''
 replace = '''askAgain(text, "")'''
 catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'asks again with the first answer and its error when it still does not draw, and stores the second answer after 2 calls' }
+
+[[mutant]]
+id = 'mermaid: the warning holds the message of a failed repair call'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (error instanceof ActionFailed) return `${error._tag} ${error.reason._tag}`;'''
+replace = '''if (error instanceof ActionFailed) return Cause.pretty(cause);'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = "stores the reply as written, with one warning that names the failure and holds none of the diagram's words, when the repair call fails" }
+
+[[mutant]]
+id = 'mermaid: an answer equal to the asked text is asked again'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (text === asked) return'''
+replace = '''if (text === asked && false) return'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stops asking for that fence, stores the reply as written and warns once, when the first answer is the original text' }
+
+[[mutant]]
+id = 'mermaid: a repeated answer is compared with the original instead of the answer before it'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''asked = text ?? asked;'''
+replace = '''asked = failing.text;'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stops asking when a later answer repeats the one before it' }

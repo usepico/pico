@@ -68,6 +68,7 @@ const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
     let messages: ReadonlyArray<Message> = [
       { role: "user", parts: [{ type: "text", text: firstAsk(failing.text, failing.message) }] },
     ];
+    let asked = failing.text;
     for (let call = 1; call <= maxCalls; call++) {
       const answer = yield* Actions.call(CompletionApi.actions.run, {
         session,
@@ -82,6 +83,8 @@ const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
         return { _tag: "GaveUp", reason: modelFailure(answer.error) } as const;
       const said = textOf(answer.content);
       const text = yield* firstFence(said);
+      if (text === asked) return { _tag: "GaveUp", reason: "the model left it unchanged" } as const;
+      asked = text ?? asked;
       const remaining = text === undefined ? undefined : yield* notDrawn(text);
       if (text !== undefined && remaining === undefined) return { _tag: "Fixed", text } as const;
       messages = [

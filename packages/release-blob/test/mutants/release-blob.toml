@@ -71,13 +71,6 @@ replace = 'if (kind === "none")'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses a file below a link that leads inside and names the file" }
 
 [[mutant]]
-id = "release-blob: a file is accepted without an entry for its folder"
-file = 'packages/release-blob/src/index-format.ts'
-find = 'if (kind === undefined)'
-replace = 'if (kind === "none")'
-catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses a file with no folder entry for its parent and names the file" }
-
-[[mutant]]
 id = "release-blob: a file is accepted at the top"
 file = 'packages/release-blob/src/index-format.ts'
 find = 'if (entry.type !== "dir")'

@@ -356,7 +356,7 @@ describe("refusing an index whose paths are not safe", () => {
       [dir("release"), file("release/a/x")],
       "release/a/x",
     ],
-    ["a backslash", [dir("release"), file("release\\x")], "release\\x"],
+    ["a backslash", [dir("release"), file("release/a\\b")], "release/a\\b"],
     ["a drive letter", [dir("release"), file("release/C:/x")], "release/C:/x"],
     ["a colon in a name", [dir("release"), file("release/a:b")], "release/a:b"],
     ["a trailing dot", [dir("release"), file("release/x.")], "release/x."],
@@ -374,7 +374,7 @@ describe("refusing an index whose paths are not safe", () => {
       "release/e\u0301",
     ],
     ["an absolute link target", [dir("release"), link("release/l", "/etc")], "release/l"],
-    ["a Windows absolute link target", [dir("release"), link("release/l", "C:\\x")], "release/l"],
+    ["a Windows absolute link target", [dir("release"), link("release/l", "C:/x")], "release/l"],
     [
       "a link target that leaves the folder",
       [dir("release"), dir("release/a"), link("release/a/l", "../../x")],

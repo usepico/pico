@@ -15,7 +15,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
-import { Daemon, type Drafts, NewTabRequests, type ShownTabs, UiPlugin } from "@usepico/ui/client";
+import { Daemon, type Drafts, type ShownTabs, UiPlugin } from "@usepico/ui/client";
 import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
@@ -85,7 +85,7 @@ export class Greeting extends Feature.Service<Greeting>()("acme/greet/hello", {
 }) {}
 
 // Listed in the greet plugin's tabs without UiPlugin.define's type, which would reject it.
-class Letter extends Feature.Service<Letter>()("acme/greet/letter", {
+export class Letter extends Feature.Service<Letter>()("acme/greet/letter", {
   props: Schema.Struct({ to: Schema.String }),
 }) {}
 
@@ -170,8 +170,7 @@ export const showWith = (
       ),
       Effect.provideService(ShellCommands, shell),
       Effect.provideService(ShellOpeners, shellOpeners),
-      Effect.provideService(NewTabListeners, { send: listeners.send }),
-      Effect.provideService(NewTabRequests, listeners.listen),
+      Effect.provideService(NewTabListeners, { send: listeners.send, root: listeners.root }),
       Effect.provide(drafts),
       Scope.provide(scope),
     );

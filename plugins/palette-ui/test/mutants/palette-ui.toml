@@ -200,7 +200,7 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "has a group th
 [[mutant]]
 id = "palette-ui: the box is not opened by its command"
 file = 'plugins/palette-ui/src/ui/open.ts'
-find = 'for (const open of listening) open();'
+find = 'for (const each of listening) Queue.offerUnsafe(each.queue, undefined);'
 replace = ''
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }
 
@@ -724,3 +724,17 @@ find = '''                              .attr("data-testid", "palette-ui/group-h
 replace = '''                              .attr("data-testid", "palette-ui/group-heading")
                               .children(),'''
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }
+
+[[mutant]]
+id = 'palette-ui: a press that finds no box is lost'
+file = 'plugins/palette-ui/src/ui/open.ts'
+find = '''    if (listening.size === 0) unshown = Date.now();'''
+replace = ''''''
+catcher = { test = 'plugins/palette-ui/src/open.test.ts', title = "opens the box that comes within a second of a press nobody took" }
+
+[[mutant]]
+id = 'palette-ui: a press nobody took opens a box that comes much later'
+file = 'plugins/palette-ui/src/ui/open.ts'
+find = '''Date.now() - unshown < unshownFor'''
+replace = '''true'''
+catcher = { test = 'plugins/palette-ui/src/open.test.ts', title = "does not open a box that comes more than a second after a press nobody took" }

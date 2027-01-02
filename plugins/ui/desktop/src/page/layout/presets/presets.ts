@@ -57,7 +57,7 @@ export const makePresets = (host: {
   };
   readonly open: (space: Space, request: OpenRequest) => Effect.Effect<void>;
   readonly focusTab: (id: string) => void;
-  readonly send: (id: string, request: NewTabRequest) => boolean;
+  readonly send: (id: string, request: NewTabRequest, fallback: () => void) => boolean;
 }) => {
   let presets: ReadonlyArray<ReadyPreset> = [];
   let openers: ReadonlyArray<UiPlugin.Opener> = [];

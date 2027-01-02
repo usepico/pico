@@ -17,10 +17,18 @@ export const makeBarSlot = (roots: TabRoots, changed: () => void) => {
         const features = plugins.flatMap((plugin) =>
           plugin._tag === "Loaded" ? plugin.bar.map((each) => each[Feature.TypeId].name) : [],
         );
-        if (features.length === ids.size && features.every((feature) => ids.has(idOf(feature))))
-          return;
         ids = new Set(features.map(idOf));
-        end.replaceChildren(...features.map((feature) => roots.elementOf(idOf(feature))));
+        const elements = features.map((feature) => roots.elementOf(idOf(feature)));
+        for (const child of Array.from(end.children))
+          if (!elements.includes(child as HTMLElement)) child.remove();
+        // An element that is taken out and put back closes the modal dialog in it, so only the
+        // ones out of place move.
+        let next: HTMLElement | null = null;
+        for (const each of elements.toReversed()) {
+          if (each.parentNode !== end || each.nextElementSibling !== next)
+            end.insertBefore(each, next);
+          next = each;
+        }
         yield* Effect.forEach(features, (feature) =>
           roots.show(idOf(feature), { feature, props: {} }),
         );

@@ -153,6 +153,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   "unloaded",
                   JSON.stringify({
                     seq: Number(row?.dataset["seqs"]?.split(" ")[0]),
+                    key: row?.dataset["key"] ?? "",
                     top: (row?.getBoundingClientRect().top ?? 0) - view,
                     scrollTop: scroller.scrollTop,
                     gap: performance.timeOrigin + performance.now() - lastWheel,
@@ -179,6 +180,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
           const unloaded = JSON.parse(recorded ?? "null") as {
             seq: number;
+            key: string;
             top: number;
             scrollTop: number;
             gap: number;

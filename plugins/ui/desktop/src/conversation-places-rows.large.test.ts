@@ -14,8 +14,8 @@ import {
   rowsListing,
   scrollerOf,
   scrollToSeq,
-  setup,
   setupPages,
+  setupSplit,
   textShownAt,
   topOfText,
 } from "../test/conversation-places-window.ts";
@@ -35,7 +35,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "comes back in the last text of a reply with a tool call between its texts, and in its steps row",
     () =>
       Effect.gen(function* () {
-        const ctx = yield* setup;
+        const ctx = yield* setupSplit;
         const seq = yield* replySeq(ctx, "Split 6 begins.");
         yield* scrollToSeq(ctx.window, seq);
         const rows = yield* rowsListing(ctx.window, seq);

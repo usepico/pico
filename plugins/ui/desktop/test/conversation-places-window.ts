@@ -38,7 +38,7 @@ const reply = (text: string, extra: ReadonlyArray<Schema.Json> = []): NewEntry =
 // Turn n is a question and an answer with a paragraph and a code block; every eighth has a step between
 // them, every eighth from 6 has a reply of a text, a tool call and a text, and turn 5 links a picture that loads
 // late.
-const turn = (n: number, web: string, word: string): ReadonlyArray<NewEntry> => [
+const turn = (n: number, web: string, word: string, split = false): ReadonlyArray<NewEntry> => [
   {
     kind: "input",
     key: inputId(n),
@@ -61,7 +61,7 @@ const turn = (n: number, web: string, word: string): ReadonlyArray<NewEntry> => 
         } as NewEntry,
       ]
     : []),
-  ...(n % 8 === 6
+  ...(split && n % 8 === 6
     ? [
         reply(`Split ${n} begins.`, [
           { type: "call", id: `s${n}`, name: "bash", input: { command: `ls quay-${n}` } },
@@ -81,8 +81,8 @@ const turn = (n: number, web: string, word: string): ReadonlyArray<NewEntry> => 
   { kind: "run-end", data: { _tag: "Done" } },
 ];
 
-const entriesOf = (web: string, word = "Question"): ReadonlyArray<NewEntry> =>
-  Array.from({ length: turns }, (_, n) => turn(n, web, word)).flat();
+const entriesOf = (web: string, word = "Question", split = false): ReadonlyArray<NewEntry> =>
+  Array.from({ length: turns }, (_, n) => turn(n, web, word, split)).flat();
 
 // A web server that answers the picture after a pause, each time it is asked.
 const pictures = Effect.gen(function* () {
@@ -162,15 +162,24 @@ const started = (fill: (filling: Filling) => Effect.Effect<void, unknown, never>
     };
   });
 
+const conversationOf = (split: boolean) =>
+  started(
+    ({ script, project, web }) =>
+      Effect.gen(function* () {
+        yield* script("pico/transcript/create", { id: s1, cwd: project });
+        yield* script("pico/transcript/write", {
+          session: s1,
+          entries: entriesOf(web, "Question", split),
+        });
+      }),
+    lastRow,
+  );
+
 // A window on a home with the conversation, and a way to open the app again on the same data.
-export const setup = started(
-  ({ script, project, web }) =>
-    Effect.gen(function* () {
-      yield* script("pico/transcript/create", { id: s1, cwd: project });
-      yield* script("pico/transcript/write", { session: s1, entries: entriesOf(web) });
-    }),
-  lastRow,
-);
+export const setup = conversationOf(false);
+
+// The same, with a reply of a text, a tool call and a text in every eighth turn from the sixth.
+export const setupSplit = conversationOf(true);
 
 const pagesTurns = 30;
 
@@ -223,8 +232,9 @@ export const setupPages = started(
 );
 
 export interface Stand {
-  // The seq of the first row that reaches below the top of the view, and how far its top is from that top.
+  // The seq and key of the first row that reaches below the top of the view, and how far its top is from that top.
   readonly seq: number;
+  readonly key: string;
   readonly top: number;
   readonly scrollTop: number;
 }
@@ -244,6 +254,7 @@ const standing = (window: Window) =>
         ? null
         : {
             seq,
+            key: row.dataset["key"] ?? "",
             top: row.getBoundingClientRect().top - view,
             scrollTop: scroller.scrollTop,
           };
@@ -371,31 +382,35 @@ export const seqBefore = (window: Window, seq: number) =>
     }, seq),
   );
 
-// The top of the row that lists the seq, from the top of the view; NaN while it is not drawn.
-export const topOfSeq = (window: Window, seq: number) =>
+// The top of the row with the key that lists the seq, from the top of the view; NaN while it is not drawn.
+export const topOfSeq = (window: Window, seq: number, key?: string) =>
   promise(() =>
-    scrollerOf(window).evaluate((scroller, wanted) => {
-      const row = [...scroller.querySelectorAll<HTMLElement>("[data-seqs]")].find(
-        (each) =>
-          each.parentElement?.closest("[data-seqs]") == null &&
-          each.dataset["seqs"]?.split(" ").includes(String(wanted)),
-      );
-      return row === undefined
-        ? Number.NaN
-        : row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    }, seq),
+    scrollerOf(window).evaluate(
+      (scroller, wanted) => {
+        const row = [...scroller.querySelectorAll<HTMLElement>("[data-seqs]")].find(
+          (each) =>
+            each.parentElement?.closest("[data-seqs]") == null &&
+            each.dataset["seqs"]?.split(" ").includes(String(wanted.seq)) === true &&
+            (wanted.key === undefined || each.dataset["key"] === wanted.key),
+        );
+        return row === undefined
+          ? Number.NaN
+          : row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      },
+      { seq, key },
+    ),
   );
 
 // Waits until the row stands where it stood, within 2 px, and the view has stopped moving.
 export const shownAt = (window: Window, wanted: Stand) =>
   Effect.gen(function* () {
     yield* settled(
-      topOfSeq(window, wanted.seq),
+      topOfSeq(window, wanted.seq, wanted.key),
       (top) => Math.abs(top - wanted.top) <= 2,
       "20 seconds",
     );
     const quiet = yield* still(window);
-    const top = yield* topOfSeq(window, wanted.seq);
+    const top = yield* topOfSeq(window, wanted.seq, wanted.key);
     expect(Math.abs(top - wanted.top)).toBeLessThanOrEqual(2);
     return quiet;
   });

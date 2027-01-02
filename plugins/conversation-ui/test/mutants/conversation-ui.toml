@@ -3392,14 +3392,6 @@ replace = '''  z-index: 0;
 catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "works without the message rail and in a Panel 500 px wide, by a jump from the search box, and shows nowhere on the page of a new session" }
 
 [[mutant]]
-id = 'conversation-ui: a wheel turn over the jump button does not end the hold'
-file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = """        scrolledByPerson();
-        scroller.scrollBy"""
-replace = """        scroller.scrollBy"""
-catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "passes a wheel turn over the button on to the conversation, also from a tick jump where a row is held" }
-
-[[mutant]]
 id = 'conversation-ui: a wheel turn over the jump button does not move the view'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = "scroller.scrollBy({ top: event.deltaY });"

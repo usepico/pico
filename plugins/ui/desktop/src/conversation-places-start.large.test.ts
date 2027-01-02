@@ -22,8 +22,9 @@ import {
 
 // INSTRUMENTATION (temporary): logs wheels, scrolls, our writes and animations in the page.
 const instrument = (window: Pick<Window, "page">) =>
-  promise(() =>
-    window.page.evaluate(() => {
+  promise(async () => {
+    await window.page.waitForSelector('[aria-label="Conversation"]', { state: "attached" });
+    return window.page.evaluate(() => {
       const log: Array<string> = [];
       (window as unknown as { __log: Array<string> }).__log = log;
       const at = () => performance.now().toFixed(1);
@@ -70,9 +71,14 @@ const instrument = (window: Pick<Window, "page">) =>
           },
         });
       }
+      new MutationObserver((_, watch) => {
+        if (scroller.querySelector("[data-seqs]") === null) return;
+        watch.disconnect();
+        log.push(`${at()} rows drawn, top=${scroller.scrollTop}`);
+      }).observe(scroller, { childList: true, subtree: true });
       return scroller.scrollTop;
-    }),
-  );
+    });
+  });
 const printLog = (name: string, window: Pick<Window, "page">) =>
   promise(async () => {
     const lines = await window.page.evaluate(
@@ -164,8 +170,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           const first = yield* restart(ctx, ctx.window);
           yield* quit(first);
           const window = yield* ctx.launch();
-          yield* rowsDrawn(window);
           const before = yield* instrument(window);
+          yield* rowsDrawn(window);
           if (wait > 0) yield* Effect.sleep(`${wait} millis`);
           yield* wheelBy(window, kept ? 600 : -600);
           yield* still(window);

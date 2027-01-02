@@ -2,7 +2,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import { Actions } from "@usepico/kernel-api";
-import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { archivedRuns } from "../archived-runs.ts";
 import { deliveryOf, entriesOf, type Sender, startWithin } from "../delivery.ts";
 import { type Input, newEntry } from "../entry.ts";
@@ -25,18 +25,18 @@ interface Deliveries {
 export const delivering =
   ({ recovered, gate, fibers, archivedHook, changed }: Deliveries) =>
   (session: SessionId, id: InputId, data: typeof Input.Type, sender: Sender) => {
-    let writing = false;
+    let writing: { readonly start: Seq | undefined } | undefined;
     return Effect.gen(function* () {
       yield* Deferred.await(recovered);
       const input = newEntry.input(id, data);
       while (true) {
-        writing = false;
+        writing = undefined;
         const { state, last } = yield* stateOf(session);
         const delivery = deliveryOf(state, sender);
         if (delivery._tag === "Refuse") return { _tag: "NoSession" } as const;
         const within = yield* startWithin(session, data.start, last);
         if (within._tag === "NoSession") return within;
-        writing = true;
+        writing = { start: delivery._tag === "Join" ? delivery.start : undefined };
         const answer = yield* Actions.call(TranscriptApi.actions.write, {
           session,
           entries: entriesOf(delivery, input),
@@ -68,7 +68,11 @@ export const delivering =
     }).pipe(
       Effect.onError(() => {
         const held = !gate.allows(session);
-        if (sender === "send" && writing) gate.wake(session);
+        if (sender === "send" && writing !== undefined) {
+          gate.wake(session);
+          if (writing.start !== undefined)
+            return fibers.offer({ session, start: writing.start, resume: held });
+        }
         return fibers.find(session, held);
       }),
       Effect.ensuring(PubSub.publish(changed, session)),

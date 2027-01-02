@@ -3075,18 +3075,21 @@ catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "starts a
 [[mutant]]
 id = 'loop: a send that may have stored its input and then failed leaves the paused session asleep'
 file = 'plugins/loop/src/run/deliver.ts'
-find = 'if (sender === "send" && writing) gate.wake(session);'
-replace = ''
+find = '''
+          gate.wake(session);
+          if (writing.start'''
+replace = '''
+          if (writing.start'''
 catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "goes on with a message whose send was interrupted after the input was stored" }
 
 [[mutant]]
 id = 'loop: a send that failed before its write wakes the session'
 file = 'plugins/loop/src/run/deliver.ts'
 find = '''
-        writing = false;
+        writing = undefined;
         const { state, last }'''
 replace = '''
-        writing = true;
+        writing = { start: undefined };
         const { state, last }'''
 catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "wakes nothing for a send that fails before its write" }
 
@@ -3095,7 +3098,7 @@ id = 'loop: a paused run that a failed send woke is not resumed'
 file = 'plugins/loop/src/run/run-fibers.ts'
 find = ': start({ session: woken.session, start: open, resume: woken.resume }),'
 replace = ': start({ session: woken.session, start: open, resume: false }),'
-catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "asks resume-tool-call, and runs no call again, for a paused run that a stored message woke" }
+catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "resumes a paused run as a resumed one when a message stored after a send that failed before its write woke it" }
 
 [[mutant]]
 id = 'loop: resume-runs accepts only true'
@@ -3134,3 +3137,25 @@ file = 'plugins/loop/src/run/resume-gate.ts'
 find = 'let resume = false;'
 replace = 'let resume = true;'
 catcher = { test = 'plugins/loop/src/run/resume-runs-before-answer.test.ts', title = "stores a send and a notice, then the answer false lets only the sent session go on" }
+
+[[mutant]]
+id = 'loop: a send into an open run that failed unknown is searched for instead of offered'
+file = 'plugins/loop/src/run/deliver.ts'
+find = '''          if (writing.start !== undefined)
+            return fibers.offer({ session, start: writing.start, resume: held });'''
+replace = ''
+catcher = { test = 'plugins/loop/src/run/resume-runs-repeated-wake.test.ts', title = "goes on with an interrupted message although the next read of the run state fails" }
+
+[[mutant]]
+id = 'loop: only the first message to a paused session offers a run'
+file = 'plugins/loop/src/run/resume-gate.ts'
+find = 'if (resume) return false;'
+replace = 'if (allows(session)) return false;'
+catcher = { test = 'plugins/loop/src/run/resume-runs-repeated-wake.test.ts', title = "starts the run for a later message after the search for the run failed" }
+
+[[mutant]]
+id = 'loop: an offer for a run that is driven restarts it'
+file = 'plugins/loop/src/run/run-fibers.ts'
+find = 'if (newest !== undefined && newest.start >= run.start) return;'
+replace = ''
+catcher = { test = 'plugins/loop/src/run/resume-runs-repeated-wake.test.ts', title = "leaves a run that waits for the model alone when another message arrives" }

@@ -10,7 +10,7 @@ export const resumeGate = () => {
     },
     allows,
     wake: (session: SessionId) => {
-      if (allows(session)) return false;
+      if (resume) return false;
       awake.add(session);
       return true;
     },

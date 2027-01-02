@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { start } from "@usepico/ui-desktop/main";
 import { appDir, fakeElectron } from "../../test/fake-electron.ts";
-import { openHomeView } from "./home-view.ts";
+import { openHomeView } from "@usepico/ui-desktop/home-view";
 
 const token = "a".repeat(43);
 

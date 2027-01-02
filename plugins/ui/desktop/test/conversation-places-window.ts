@@ -335,7 +335,9 @@ export const reload = (window: Window) =>
 export const append = (ctx: Effect.Success<typeof setup>, from: number, count: number) =>
   ctx.script("pico/transcript/write", {
     session: s1,
-    entries: Array.from({ length: count }, (_, at) => turn(from + at, "Later", false, `${ctx.project}/harbor.png`)).flat(),
+    entries: Array.from({ length: count }, (_, at) =>
+      turn(from + at, "Later", false, `${ctx.project}/harbor.png`),
+    ).flat(),
   });
 
 // Quits the app and opens it again on the same data, and waits for the conversation to draw rows. `between`

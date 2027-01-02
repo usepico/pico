@@ -110,8 +110,6 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
     });
     const entry: Live<V> = { view, home, painted: false, crashed: false };
     live.set(key, entry);
-    // Hidden until it has painted, so that the page on screen stays until then and no white frame comes first.
-    view.setVisible(false);
     const { webContents } = view;
     webContents.on("before-input-event", keyListener);
     webContents.on("zoom-changed", () => onZoom(key));
@@ -134,7 +132,9 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
       if (wanted === key) reveal(key, focus);
     });
     fit();
-    window.contentView.addChildView(view);
+    // Below the page on screen, which covers it until it has painted: a view that is not visible paints no first frame,
+    // and one above would show its blank page first.
+    window.contentView.addChildView(view, 0);
     attach(key, view);
     return load();
   };

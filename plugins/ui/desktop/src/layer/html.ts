@@ -19,6 +19,7 @@ const styles = (font: string) => `
   .hosts-button { position: fixed; top: 8px; left: max(16px, env(titlebar-area-x, 16px)); box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 28px; max-width: calc(var(--name-max, 230px) + 70px); margin: 0; padding: 0 8px 0 9px; border: 0; border-radius: var(--radius); background: none; color: var(--foreground); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; -webkit-app-region: no-drag; transition: background-color 0.16s; }
   .hosts-button:hover, .hosts-button[aria-expanded="true"] { background: var(--hover); }
   .hosts-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .hosts-button[hidden] { display: none; }
   .hosts-button svg { flex: none; }
   .hosts-button > svg:last-child { color: var(--muted-foreground); }
   .name { display: flex; min-width: 0; max-width: var(--name-max, 230px); white-space: nowrap; }

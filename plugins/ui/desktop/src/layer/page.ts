@@ -112,26 +112,12 @@ const choose = async (key: string) => {
   await bridge.choose(key);
 };
 
-const render = (next: LayerState) => {
-  const previous = state;
-  state = next;
-  root.style.setProperty("--name-max", `${nameMax(next.windowWidth)}px`);
-  for (const token of colorTokens) {
-    const color = next.colors?.[token];
-    if (color === undefined) root.style.removeProperty(`--${token}`);
-    else root.style.setProperty(`--${token}`, `rgb(${color[0]} ${color[1]} ${color[2]})`);
-  }
-  strip.hidden = !next.strip;
-  for (const endpoint of next.endpoints) {
-    if (asked.has(endpoint.key)) continue;
-    asked.add(endpoint.key);
-    void askHostId(endpoint).then((id) =>
-      id === undefined ? undefined : bridge.hostId(endpoint.key, id),
-    );
-  }
+const drawButtonAndMenu = (next: LayerState) => {
   const host = next.hosts.find(({ key }) => key === next.current);
   const tooltip = next.platform === "darwin" ? "Control+0" : "Alt+0";
   button.title = `Hosts (${tooltip})`;
+  // With no host to name, and no problem to report, there is nothing to press.
+  button.hidden = host === undefined && next.problem === null;
   button.replaceChildren();
   if (next.problem !== null) {
     button.append(warning(), element("span", "name", "Hosts unreadable"), chevron());
@@ -161,6 +147,40 @@ const render = (next: LayerState) => {
   if (next.saveFailure !== null) menu.append(element("p", "pico-menu-problem", next.saveFailure));
   if (isOpen() && focused !== undefined)
     menu.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+};
+
+let drawn = "";
+
+const render = (next: LayerState) => {
+  const previous = state;
+  state = next;
+  root.style.setProperty("--name-max", `${nameMax(next.windowWidth)}px`);
+  for (const token of colorTokens) {
+    const color = next.colors?.[token];
+    if (color === undefined) root.style.removeProperty(`--${token}`);
+    else root.style.setProperty(`--${token}`, `rgb(${color[0]} ${color[1]} ${color[2]})`);
+  }
+  strip.hidden = !next.strip;
+  for (const endpoint of next.endpoints) {
+    if (asked.has(endpoint.key)) continue;
+    asked.add(endpoint.key);
+    void askHostId(endpoint).then((id) =>
+      id === undefined ? undefined : bridge.hostId(endpoint.key, id),
+    );
+  }
+  // The button and the menu are drawn again only when what they show changed: a press that lands while they are drawn
+  // again is lost.
+  const shown = JSON.stringify([
+    next.hosts,
+    next.current,
+    next.problem,
+    next.saveFailure,
+    next.platform,
+  ]);
+  if (shown !== drawn) {
+    drawn = shown;
+    drawButtonAndMenu(next);
+  }
   if (previous === undefined && next.problem !== null && !announcedProblem) {
     announcedProblem = true;
     void open(false);
@@ -174,7 +194,9 @@ let reported = "";
 const report = () =>
   setTimeout(() => {
     const box = button.getBoundingClientRect();
-    const size = { right: Math.ceil(box.right + gap), room: Math.ceil(box.width + gap) };
+    const size = button.hidden
+      ? { right: 0, room: 0 }
+      : { right: Math.ceil(box.right + gap), room: Math.ceil(box.width + gap) };
     const said = `${size.right}:${size.room}`;
     if (said === reported) return;
     reported = said;

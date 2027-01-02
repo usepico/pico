@@ -348,7 +348,9 @@ BrowserWindow.getAllWindows = () => [
         configurable: true,
         get: () =>
           each.contentView.children.flatMap((child) =>
-            child instanceof WebContentsView ? [child.webContents] : [],
+            child instanceof WebContentsView && child.webContents.getURL().startsWith("app://pico/")
+              ? [child.webContents]
+              : [],
           )[0],
       }),
     ) as unknown as Array<BrowserWindow>),

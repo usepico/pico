@@ -105,7 +105,7 @@ export interface HomeView {
 
 export interface HostWindow<V> {
   readonly contentView: {
-    readonly addChildView: (view: V) => void;
+    readonly addChildView: (view: V, index?: number) => void;
     readonly removeChildView: (view: V) => void;
     readonly on: (event: "bounds-changed", listener: () => void) => unknown;
   };

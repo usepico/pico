@@ -67,10 +67,11 @@ describe("the hosts the window keeps", () => {
     // Only the host shown has a view, so the host already shown opens nothing.
     expect(electron.key(0, control(2))).toBe(true);
     expect(electron.partitions).toHaveLength(1);
+    const shownBefore = electron.visibility.length;
     expect(electron.key(0, control(1))).toBe(true);
     expect(electron.partitions).toHaveLength(2);
     // The new page paints first, so the page on screen stays until then.
-    expect(electron.visibility.at(-1)).toBe("hide view 1");
+    expect(electron.visibility.length).toBe(shownBefore);
     electron.ready();
     expect(electron.visibility.slice(-2)).toStrictEqual(["hide view 0", "show view 1"]);
     expect(electron.events.at(-1)).toBe("focus view 1");

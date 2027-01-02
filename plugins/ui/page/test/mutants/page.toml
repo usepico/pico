@@ -3628,3 +3628,10 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'return wasDiscarded || each.discarded ? Effect.andThen(show, showTaken) : show;'
 replace = 'return show;'
 catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', title = "is shown as discarded at the new session, and a restore brings it back there" }
+
+[[mutant]]
+id = "page drafts: a move puts back a draft that was emptied while it was written"
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
+find = 'const latest = yield* moved;'
+replace = 'const latest = (yield* moved) ?? next;'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "leaves no row on the device when the draft was emptied while its move was written" }

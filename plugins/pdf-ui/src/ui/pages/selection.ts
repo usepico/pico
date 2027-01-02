@@ -157,8 +157,11 @@ export const handlesOverText = (node: HTMLElement, signal: AbortSignal) => {
     "selectionchange",
     () => {
       const selection = getSelection();
-      if (selection === null || selection.rangeCount === 0) return gap.remove();
-      if (!selection.isCollapsed) edge.remove();
+      if (selection === null || selection.isCollapsed) {
+        before = null;
+        return gap.remove();
+      }
+      edge.remove();
       const range = selection.getRangeAt(0);
       const meets = (how: number) =>
         before !== null && range.compareBoundaryPoints(how, before) === 0;

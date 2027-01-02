@@ -3,11 +3,9 @@ select = ['plugins/mermaid/**', '!plugins/mermaid/test/mutants/**']
 [[mutant]]
 id = 'mermaid: requests get no diagrams text'
 file = 'plugins/mermaid/src/index.ts'
-find = '''                system: [
-                  ...request.system,
-                  { priority: diagramsPromptPriority, text: diagramsPrompt },
-                ],'''
-replace = '                system: request.system,'
+find = '''                    ...request.system,
+                    { priority: diagramsPromptPriority, text: diagramsPrompt },'''
+replace = '                    ...request.system,'
 catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diagrams text once in a root session's request, the same in two requests, and in no request of its child or grandchild" }
 
 [[mutant]]
@@ -26,37 +24,31 @@ catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diag
 
 [[mutant]]
 id = 'mermaid: a child session gets the text'
-file = 'plugins/mermaid/src/index.ts'
-find = '''
-          return child
-'''
-replace = '''
-          return false
-'''
+file = 'plugins/mermaid/src/root.ts'
+find = '(found) => found === null'
+replace = '(found) => found !== null'
 catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diagrams text once in a root session's request, the same in two requests, and in no request of its child or grandchild" }
 
 [[mutant]]
 id = 'mermaid: a session whose parent lookup fails gets the text'
-file = 'plugins/mermaid/src/index.ts'
-find = 'Effect.catchCause(() => Effect.succeed(true))'
-replace = 'Effect.catchCause(() => Effect.succeed(false))'
+file = 'plugins/mermaid/src/root.ts'
+find = 'Effect.catchCause(() => Effect.succeed(false))'
+replace = 'Effect.catchCause(() => Effect.succeed(true))'
 catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "leaves the text out when pico/sessions cannot say whether the session is a child" }
 
 [[mutant]]
 id = 'mermaid: the text needs pico/sessions'
-file = 'plugins/mermaid/src/index.ts'
-find = '''const child = Option.isNone(parent)
-            ? false'''
-replace = '''const child = Option.isNone(parent)
-            ? true'''
+file = 'plugins/mermaid/src/root.ts'
+find = 'if (Option.isNone(parent)) return true;'
+replace = 'if (Option.isNone(parent)) return false;'
 catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the text in every session while pico/sessions is off" }
 
 [[mutant]]
 id = 'mermaid: the plugin stays on without pico/mermaid-ui'
 file = 'plugins/mermaid/src/index.ts'
-find = 'requires: [MermaidUiApi],'
-replace = 'requires: [],'
-catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = "is on beside pico/mermaid-ui, and off without it" }
+find = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+replace = 'requires: [LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = "is off without mermaid-ui, with the plugin named as the reason" }
 
 [[mutant]]
 id = 'mermaid: the relation example of the text does not parse'
@@ -71,3 +63,304 @@ file = 'plugins/mermaid/src/text.ts'
 find = 'merge #35;12'
 replace = 'merge #12'
 catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "shows a sequenceDiagram statement that pele draws with merge #12" }
+
+[[mutant]]
+id = 'mermaid: the plugin stays on without pico/completion'
+file = 'plugins/mermaid/src/index.ts'
+find = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+replace = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, ModelsApi, SettingsApi],'
+catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = 'is off without completion, with the plugin named as the reason' }
+
+[[mutant]]
+id = 'mermaid: the reply handler keeps the default 10 seconds of a hook'
+file = 'plugins/mermaid/src/index.ts'
+find = '{ stage: "init", timeout: repairTimeout }'
+replace = '{ stage: "init" }'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stores the reply as written 20 seconds after the hook began, and cancels the request that never answered' }
+
+[[mutant]]
+id = 'mermaid: the repair budget is a minute'
+file = 'plugins/mermaid/src/reply.ts'
+find = 'Duration.seconds(20)'
+replace = 'Duration.seconds(60)'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'keeps a fence that was fixed in time when another one never answers' }
+
+[[mutant]]
+id = 'mermaid: fences are repaired one after the other'
+file = 'plugins/mermaid/src/reply.ts'
+find = '{ concurrency: "unbounded", discard: true }'
+replace = '{ concurrency: 1, discard: true }'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'fixes two broken fences with two requests that are out at the same time and leaves the fence that draws as it was' }
+
+[[mutant]]
+id = 'mermaid: a fence gets four repair calls'
+file = 'plugins/mermaid/src/reply.ts'
+find = 'const maxCalls = 3;'
+replace = 'const maxCalls = 4;'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = "keeps the reply as written with one warning that holds none of the diagram's words after 3 answers that do not draw" }
+
+[[mutant]]
+id = 'mermaid: a child session reply is repaired'
+file = 'plugins/mermaid/src/reply.ts'
+find = 'if (!mentionsMermaid(reply) || !(yield* isRoot(reply.session))) return reply;'
+replace = 'if (!mentionsMermaid(reply)) return reply;'
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = "is stored byte for byte with no repair call" }
+
+[[mutant]]
+id = 'mermaid: the repair model setting is ignored'
+file = 'plugins/mermaid/src/reply.ts'
+find = 'if (chosen !== null) return chosen;'
+replace = ''
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = "names the model the repair request asks, and none asks the session's own" }
+
+[[mutant]]
+id = 'mermaid: the completion has another purpose'
+file = 'plugins/mermaid/src/reply.ts'
+find = 'purpose: "diagram",'
+replace = 'purpose: "aside",'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with only the broken line changed and the next request carries it, after one completion with the purpose diagram' }
+
+[[mutant]]
+id = 'mermaid: a fixed reply is dropped'
+file = 'plugins/mermaid/src/reply.ts'
+find = 'return fixed.size === 0 ? reply : yield* applied(reply, failing, fixed);'
+replace = 'return reply;'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with only the broken line changed and the next request carries it, after one completion with the purpose diagram' }
+
+[[mutant]]
+id = 'mermaid: a fence that draws is repaired'
+file = 'plugins/mermaid/src/reply.ts'
+find = 'if (failed !== undefined) failing.push'
+replace = 'failing.push'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'makes no repair call for a reply without a mermaid fence or with fences that draw, and stores it byte for byte, while a broken fence in the next reply is asked once' }
+
+[[mutant]]
+id = 'mermaid: the second request leaves out the error'
+file = 'plugins/mermaid/src/repair-prompt.ts'
+find = 'Renderer error:\n${error}\n\nAnswer'
+replace = 'Answer'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'asks again with the first answer and its error when it still does not draw, and stores the second answer after 2 calls' }
+
+[[mutant]]
+id = 'mermaid: the handler changes the text after the embeds are looked up'
+file = 'plugins/mermaid/src/index.ts'
+find = '{ stage: "init", timeout: repairTimeout }'
+replace = '{ stage: "extend", timeout: repairTimeout }'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with only the broken line changed and the next request carries it, after one completion with the purpose diagram' }
+
+[[mutant]]
+id = 'mermaid: a spliced text is written without reading it back'
+file = 'plugins/mermaid/src/splice.ts'
+find = 'if (yield* reads(spliced)) return spliced;'
+replace = 'return spliced;'
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'refuses a text with a line that closes the fence early' }
+
+[[mutant]]
+id = 'mermaid: the prefix of a fence in a list item is not written'
+file = 'plugins/mermaid/src/splice.ts'
+find = 'prefix.trimEnd() : prefix + line,'
+replace = 'prefix.trimEnd() : line,'
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in list item own line with "\n", when two lines added after the first, keeps every byte outside the changed lines and reads back as the new text' }
+
+[[mutant]]
+id = 'mermaid: the line ending of the text is not kept'
+file = 'plugins/mermaid/src/splice.ts'
+find = 'const between = opening.end === "" ? "\n" : opening.end;'
+replace = 'const between = "\n";'
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in no container with "\r\n", when two lines added after the first, keeps every byte outside the changed lines and reads back as the new text' }
+
+[[mutant]]
+id = 'mermaid: the second of two identical fences is not found'
+file = 'plugins/mermaid/src/splice.ts'
+find = 'if (yield* reads(spliced)) return spliced;'
+replace = 'return (yield* reads(spliced)) ? spliced : undefined;'
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'changes the second of two identical fences when only that one is asked for' }
+
+[[mutant]]
+id = 'mermaid: the warning holds the diagram'
+file = 'plugins/mermaid/src/reply.ts'
+find = 'pico/mermaid kept a diagram as written (${failing.where})'
+replace = 'pico/mermaid kept ${failing.text} as written (${failing.where})'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = "keeps the reply as written with one warning that holds none of the diagram's words after 3 answers that do not draw" }
+
+[[mutant]]
+id = 'mermaid: the treemap rule of the repair prompt shows a leaf without its value'
+file = 'plugins/mermaid/src/repair-prompt.ts'
+find = 'A leaf is \`"core": 30\`.'
+replace = 'A leaf is \`"core"\`.'
+catcher = { test = 'plugins/mermaid/src/repair-prompt.test.ts', title = 'has its "\"core\": 30" rule draw with pele and the text without it fail' }
+
+[[mutant]]
+id = 'mermaid: the plugin stays on without pico/markdown-ui'
+file = 'plugins/mermaid/src/index.ts'
+find = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+replace = 'requires: [MermaidUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = 'is off without markdown-ui, with the plugin named as the reason' }
+
+[[mutant]]
+id = 'mermaid: the text of a reply is not parsed'
+file = 'plugins/mermaid/src/blocks.ts'
+find = '{ text }'
+replace = '{ text: "" }'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with only the broken line changed and the next request carries it, after one completion with the purpose diagram' }
+
+[[mutant]]
+id = 'mermaid: every fence draws'
+file = 'plugins/mermaid/src/draw.ts'
+find = 'render(text, { links: false, images: false });'
+replace = 'void text;'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with only the broken line changed and the next request carries it, after one completion with the purpose diagram' }
+
+[[mutant]]
+id = 'mermaid: the setting has another key'
+file = 'plugins/mermaid/src/settings.ts'
+find = 'key: "pico/mermaid/model",'
+replace = 'key: "pico/mermaid/diagram-model",'
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = "names the model the repair request asks, and none asks the session's own" }
+
+[[mutant]]
+id = 'mermaid: a line the answer keeps loses its trailing spaces'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''if (raw !== undefined && old === line) return raw;'''
+replace = '''if (raw !== undefined && old === line) return { ...raw, content: raw.content.trimEnd() };'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in no container with "\n", when one line changed, keeps every byte outside the changed lines and reads back as the new text' }
+
+[[mutant]]
+id = 'mermaid: a changed line loses the lead of its source line'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''indentOf(old) === indentOf(line) &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in list with tabs with "\n", when one line changed, keeps every byte outside the changed lines and reads back as the new text' }
+
+[[mutant]]
+id = 'mermaid: source lines are matched by their ends'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''bare(line.content) === bare(text[at] ?? "")'''
+replace = '''line.content.endsWith(text[at] ?? "")'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in list with tabs with "\n", when one line changed, keeps every byte outside the changed lines and reads back as the new text' }
+
+[[mutant]]
+id = 'mermaid: the warning holds the provider message'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''the model answered ${error._tag}'''
+replace = '''the model answered ${error.message} ${error._tag}'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stores the reply as written, with one warning, when the provider answers an error' }
+
+[[mutant]]
+id = 'mermaid: a blank last line of the answer is dropped'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (diagram !== undefined) return diagram;'''
+replace = '''if (diagram !== undefined) return diagram.replace(/\n+$/u, "");'''
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with a fence whose last line is blank, which the answer keeps is read by markdown-ui as the same blocks around the fence' }
+
+[[mutant]]
+id = 'mermaid: a reply with no lowercase mermaid is skipped'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''!/mermaid/iu.test(content.text)'''
+replace = '''!/mermaid/u.test(content.text)'''
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with a ~~~MERMAID fence in a reply that has no lowercase mermaid is read by markdown-ui as the same blocks around the fence' }
+
+[[mutant]]
+id = 'mermaid: the second request holds another error'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''askAgain(text, remaining?.message ?? "")'''
+replace = '''askAgain(text, "")'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'asks again with the first answer and its error when it still does not draw, and stores the second answer after 2 calls' }
+
+[[mutant]]
+id = 'mermaid: the warning holds the message of a failed repair call'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (error instanceof ActionFailed) return `${error._tag} ${error.reason._tag}`;'''
+replace = '''if (error instanceof ActionFailed) return Cause.pretty(cause);'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = "stores the reply as written, with one warning that names the failure and holds none of the diagram's words, when the repair call fails" }
+
+[[mutant]]
+id = 'mermaid: an answer equal to the asked text is asked again'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (text === asked) return'''
+replace = '''if (text === asked && false) return'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stops asking for that fence, stores the reply as written and warns once, when the first answer is the original text' }
+
+[[mutant]]
+id = 'mermaid: a repeated answer is compared with the original instead of the answer before it'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''asked = text ?? asked;'''
+replace = '''asked = failing.text;'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stops asking when a later answer repeats the one before it' }
+
+[[mutant]]
+id = 'mermaid: the prompt no longer lets the model answer unchanged'
+file = 'plugins/mermaid/src/repair-prompt.ts'
+find = '''When the diagram cannot draw without a different one, answer it unchanged.'''
+replace = '''Answer with a diagram that draws.'''
+catcher = { test = 'plugins/mermaid/src/repair-prompt.test.ts', title = 'tells the model to answer unchanged a diagram that cannot draw without an invented value' }
+
+[[mutant]]
+id = 'mermaid: the answer is read by its first code block of any language'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (diagram !== undefined) return diagram;'''
+replace = '''if (diagram !== undefined && false) return diagram;'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is read by its first mermaid fence, in a list item, and not by a later top-level text block that draws' }
+
+[[mutant]]
+id = 'mermaid: a reply is parsed before the session is known to be a root'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''if (!mentionsMermaid(reply) || !(yield* isRoot(reply.session))) return reply;'''
+replace = '''if (!mentionsMermaid(reply) || ((yield* failingFences(reply, [])), !(yield* isRoot(reply.session)))) return reply;'''
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'is not parsed by pico/markdown-ui before it is stored' }
+
+[[mutant]]
+id = 'mermaid: lines of a gap are not paired'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''if (nextRow - row === nextCol - col)'''
+replace = '''if (false)'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'keeps the source bytes of every kept line: one changed line in a gap of one' }
+
+[[mutant]]
+id = 'mermaid: lines of a gap of unequal sizes are paired'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''if (nextRow - row === nextCol - col)'''
+replace = '''if (nextRow > row)'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'keeps the source bytes of every kept line: one changed line in place of two' }
+
+[[mutant]]
+id = 'mermaid: a line of the longest common subsequence has no origin'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''if (index > 0 && col < now.length) from[col] = row;'''
+replace = '''if (false) from[col] = row;'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'keeps the source bytes of every kept line: a line added before a kept line and an old line removed' }
+
+[[mutant]]
+id = 'mermaid: an answer that was cut off is read like a whole one'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''const cutOff = answer.stop === "length";'''
+replace = '''const cutOff = false;'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is never the fix: the next request says so and the whole answer after it is stored after 2 calls' }
+
+[[mutant]]
+id = 'mermaid: the retry carries the answer as text only'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''        assistantMessage(answer),'''
+replace = '''        { role: "assistant", model: answer.model, parts: [{ type: "text", text: textOf(answer.content) }] },'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'holds that answer as the model gave it, with its thinking and native' }
+
+[[mutant]]
+id = 'mermaid: a fence with no text is sent to the model'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''text.trim() === "" ? undefined : yield* notDrawn(text)'''
+replace = '''yield* notDrawn(text)'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored as written with no request and no warning when it is empty' }
+
+[[mutant]]
+id = 'mermaid: the diagrams text comes after the user instructions'
+file = 'plugins/mermaid/src/text.ts'
+find = 'export const diagramsPromptPriority = 350;'
+replace = 'export const diagramsPromptPriority = 450;'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the text after the deferred tools and before the user's instructions, which sit at priorities 300 and 400" }
+
+[[mutant]]
+id = 'mermaid: the diagrams text comes before a part of the same priority that is added before it'
+file = 'plugins/mermaid/src/text.ts'
+find = 'export const diagramsPromptPriority = 350;'
+replace = 'export const diagramsPromptPriority = 349;'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the text after the deferred tools and before the user's instructions, which sit at priorities 300 and 400" }

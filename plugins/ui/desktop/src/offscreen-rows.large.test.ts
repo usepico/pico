@@ -84,11 +84,13 @@ const standing = (page: Page) =>
         ...scroller.querySelectorAll<HTMLElement>('li[data-type="pico/conversation-ui/assistant"]'),
       ].map((row) => {
         const box = row.getBoundingClientRect();
+        const content = row.querySelector<HTMLElement>('[aria-label="Agent"]');
+        if (content === null) throw new Error("an assistant row has no Agent content");
         return {
           inReach:
             box.bottom > view.top - view.height / 2 && box.top < view.bottom + view.height / 2,
           inView: box.bottom > view.top && box.top < view.bottom,
-          skipped: !(row.firstElementChild as HTMLElement).checkVisibility({
+          skipped: !content.checkVisibility({
             contentVisibilityAuto: true,
           }),
           whole: getComputedStyle(row).contentVisibility === "visible",

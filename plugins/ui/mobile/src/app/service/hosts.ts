@@ -26,11 +26,16 @@ import {
   StartOver,
   SwitchHost,
   OpenHostsScreen,
+  OpenSession,
 } from "../../page/api.ts";
 import { Saved } from "../../page/service/which-pico.ts";
+import { CountsState } from "../api.ts";
+import { Counts, type CountsShell, waitingOf } from "./counts.ts";
 
 // What ios/App/App/HostsPlugin.swift does for the app's own page. A failure is a text a person can read.
-export interface AppShell {
+export interface AppShell extends CountsShell {
+  // Switches to the host and opens this session of it, as far as the host's page can.
+  readonly openSession: (hostId: string, session: string) => Effect.Effect<void, string>;
   readonly state: Effect.Effect<HostsView, string>;
   // Ends each time the list changed, or the page came into view.
   readonly changes: Stream.Stream<void>;
@@ -79,7 +84,8 @@ export const Hosts = (shell: AppShell, asked: Asked) => {
       Effect.flatMap(shell.add),
       Effect.mapError((problem): PairProblem => ({ _tag: "NotSaved", problem })),
     );
-  const states = Stream.concat(Stream.make(undefined), shell.changes).pipe(
+  // Merged, so that a change during the first read is heard and reads again.
+  const states = Stream.merge(Stream.make(undefined), shell.changes).pipe(
     Stream.mapEffect(() =>
       shell.state.pipe(
         Effect.catch((problem) => Effect.succeed<HostsView>({ _tag: "Unreadable", problem })),
@@ -87,7 +93,29 @@ export const Hosts = (shell: AppShell, asked: Asked) => {
     ),
   );
   let marked = "";
+  const counting = Layer.unwrap(
+    Effect.map(Counts({ ...shell, changes: shell.changes }), (counts) =>
+      Layer.mergeAll(
+        CountsState.toLayer(() => counts.views),
+        Layer.effectDiscard(
+          Effect.forkScoped(
+            counts.views.pipe(
+              Stream.map((view) =>
+                Object.fromEntries(
+                  Object.entries(view.lines).map(([hostId, line]) => [hostId, waitingOf(line)]),
+                ),
+              ),
+              Stream.changes,
+              Stream.runForEach((waiting) => Effect.ignore(shell.tell(waiting))),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
   return Layer.mergeAll(
+    counting,
+    OpenSession.toLayer(({ hostId, session }) => Effect.ignore(shell.openSession(hostId, session))),
     HostsState.toLayer(() => states),
     Layer.effectDiscard(
       Effect.forkScoped(

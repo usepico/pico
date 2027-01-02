@@ -3,34 +3,31 @@ import * as FiberSet from "effect/FiberSet";
 import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import * as Feature from "effect/ui/Feature";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Drafts, type ShownTabs } from "@usepico/ui/client";
-import { type OpenRequest, type Plugin, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { keepFocus } from "@usepico/ui-page/focus";
 import { makeTabRoots } from "@usepico/ui-page/roots";
-import { followed } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { StackStore } from "../service/stack-store.ts";
 import { makeBar } from "./bar.ts";
 import { watchCovered } from "./covered.ts";
 import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
+import { besidesHome } from "./besides-home.ts";
+import { openSessions } from "./open-sessions.ts";
 import { keepPresses } from "./press.ts";
 import { makeSlide } from "./slide.ts";
-import { back, opened, type Page, restored, type Stack, start, topOf } from "./stack.ts";
-
-// The plugins as the menu lists them on home: without home itself.
-const besidesHome = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Plugin> =>
-  plugins.map((plugin) =>
-    plugin._tag === "Broken"
-      ? plugin
-      : {
-          ...plugin,
-          tabs: plugin.tabs.filter(
-            (feature) => feature[Feature.TypeId].name !== start[0].tab.feature,
-          ),
-        },
-  );
+import {
+  back,
+  movedDraft,
+  opened,
+  type Page,
+  restored,
+  type Stack,
+  start,
+  topOf,
+} from "./stack.ts";
 
 // The stack of pages in container under the bar, with the Layout.open requests of plugin components
 // carried out on it in order. Every change is saved to the device database, and the saved stack is
@@ -42,13 +39,24 @@ export const showStack = (
     hosts,
     atRoot,
     host,
+    openSession,
+    hasSession,
   }: {
     readonly bar: HTMLElement;
     readonly pages: HTMLElement;
     readonly hosts: () => void;
     // Says whether the page is at the bottom of its stack, and answers whether the app has a bar for this host.
     readonly atRoot: (root: boolean) => Effect.Effect<boolean, string>;
-    readonly host: Stream.Stream<{ readonly name: string; readonly hostId: string }>;
+    readonly host: Stream.Stream<{
+      readonly name: string;
+      readonly hostId: string;
+      readonly othersNeedYou?: number;
+    }>;
+    // The sessions to open from the app's bar. Listening is the page's answer that it can open one, so it starts once the
+    // stack is there and before the page says where it is.
+    readonly openSession: Stream.Stream<string>;
+    // Whether pico has the session. It does not return while pico cannot be asked.
+    readonly hasSession: (session: string) => Effect.Effect<boolean>;
   },
   requests: Queue.Dequeue<OpenRequest>,
   shown: PubSub.PubSub<ShownTabs>,
@@ -93,6 +101,8 @@ export const showStack = (
     const titles = new Map<string, string>();
     const unsaved = new Set<string>();
     let reported: boolean | undefined;
+    // Saying where the page is tells the app that it may drop a request to open a session, so it waits until the page listens.
+    let listening = false;
     // Whether the app answered that it shows a bar over this page. The page at the bottom of the stack keeps clear of it, and
     // no other page does, so that opening a page never changes the layout of one.
     let barred = false;
@@ -102,6 +112,7 @@ export const showStack = (
       if (first !== undefined) elementOf(first).classList.toggle("pico-barred", barred);
     };
     const report = () => {
+      if (!listening) return;
       const root = stack.length === 1 && !covered();
       if (root === reported) return;
       reported = root;
@@ -176,6 +187,7 @@ export const showStack = (
       const [old, top] = [topOf(before), topOf(next)];
       stack = next;
       if (old === top) return;
+      run(SubscriptionRef.set(topId, top.id));
       for (const page of next)
         if (!before.includes(page)) {
           container.append(elementOf(page));
@@ -257,6 +269,14 @@ export const showStack = (
       yield* roots.show(page.id, page.tab);
       tabTitles.show(page.id, page.tab);
     }
+    const topId = yield* SubscriptionRef.make(topOf(stack).id);
+    yield* openSessions(openSession, {
+      open,
+      exists: hasSession,
+      top: topId,
+      back: () => goTo(back(stack)),
+    });
+    listening = true;
     showBar();
     giveTouchesToTop(stack);
     settle();
@@ -272,17 +292,12 @@ export const showStack = (
     yield* Effect.forkScoped(
       Stream.runForEach(drafts.moves, ({ from, to }) =>
         Effect.gen(function* () {
-          const pages = stack.map((page) => ({ page, tab: followed(page.tab, from, to) }));
-          if (pages.every(({ tab }) => tab === undefined)) return;
-          const [first, ...rest] = pages.map(({ page, tab }) =>
-            tab === undefined ? page : { id: page.id, tab },
-          );
-          if (first === undefined) return;
-          stack = [first, ...rest];
-          for (const { page, tab } of pages) {
-            if (tab === undefined) continue;
-            tabTitles.show(page.id, tab);
-            yield* roots.follow(page.id, tab);
+          const next = movedDraft(stack, from, to);
+          if (next === undefined) return;
+          stack = next.stack;
+          for (const { id, tab } of next.moved) {
+            tabTitles.show(id, tab);
+            yield* roots.follow(id, tab);
           }
           store.save(stack.slice(1).map(({ tab }) => tab));
           tell();

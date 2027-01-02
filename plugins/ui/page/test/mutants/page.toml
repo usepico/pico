@@ -3637,6 +3637,55 @@ replace = 'const latest = (yield* moved) ?? next;'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "leaves no row on the device when the draft was emptied while its move was written" }
 
 [[mutant]]
+id = "page relay: a budget of one byte is not held"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = 'connectOver(budget === undefined ? socket : budgeted(socket, budget))'
+replace = 'connectOver(socket)'
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "cuts off a pico that sends more than the budget of a relayed connection" }
+
+[[mutant]]
+id = "page relay: a host may send exactly its budget"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = 'return taken <= bytes'
+replace = 'return taken < bytes'
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "passes what a host sends within its budget, strings and bytes alike" }
+
+[[mutant]]
+id = "page relay: a host may send more than the budget"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = 'return taken <= bytes'
+replace = 'return true || taken <= bytes'
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "ends the connection with a read error at the first byte over the budget" }
+
+[[mutant]]
+id = "page relay: a new window starts one millisecond late"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = 'if (now - from >= Duration.toMillis(within)) {'
+replace = 'if (now - from > Duration.toMillis(within)) {'
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "starts a new window once the budget's time has passed" }
+
+[[mutant]]
+id = "page relay: a new window keeps what was taken"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '              taken = 0;'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "starts a new window once the budget's time has passed" }
+
+[[mutant]]
+id = "page relay: text counts for nothing"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = 'typeof frame === "string" ? utf8.encode(frame).byteLength : frame.byteLength'
+replace = 'typeof frame === "string" ? 0 : frame.byteLength'
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "ends the connection with a read error at the first byte over the budget" }
+
+[[mutant]]
+id = "page relay: text counts by characters"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = 'typeof frame === "string" ? utf8.encode(frame).byteLength : frame.byteLength'
+replace = 'typeof frame === "string" ? frame.length : frame.byteLength'
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "counts a text frame by its bytes, not its characters" }
+
+[[mutant]]
 id = 'page places: a tab keeps 21 contents'
 file = 'plugins/ui/page/src/service/places/place-store.ts'
 find = 'places.size <= placesPerTab'

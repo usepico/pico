@@ -1,1 +1,0 @@
-# Slow tests and helpers that still pick an element by position. Each PR that converts one deletes its line; scripts/check-test-locators.ts explains the rule.

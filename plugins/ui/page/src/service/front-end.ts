@@ -40,6 +40,8 @@ export {
   type Credential,
   pairThrough,
   relayed,
+  budgeted,
+  type Budget,
   type RelayFailure,
   type HostRoute,
 } from "./relay.ts";

@@ -141,7 +141,15 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
     const [bar, pages] = [document.createElement("header"), document.createElement("main")];
     document.body.replaceChildren(bar, pages);
     yield* showStack(
-      { bar, pages, hosts: () => {}, atRoot: () => Effect.succeed(false), host: Stream.empty },
+      {
+        bar,
+        pages,
+        hosts: () => {},
+        atRoot: () => Effect.succeed(false),
+        host: Stream.empty,
+        openSession: Stream.empty,
+        hasSession: () => Effect.never,
+      },
       requests,
       tabs,
     ).pipe(

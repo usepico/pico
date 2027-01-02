@@ -67,22 +67,37 @@ const DARK = { lightness: 0.79, chroma: 0.13 };
 const colour = (hue: number) =>
   `light-dark(oklch(${LIGHT.lightness} ${LIGHT.chroma} ${hue}), oklch(${DARK.lightness} ${DARK.chroma} ${hue}))`;
 
-// What both renderers draw: the attributes of the svg, and of each of its 16 circles.
-const drawing = (hostId: string, size: string) => {
+export type MarkState = "idle" | "running" | "offline";
+
+// The CSS that a running icon needs, for a page that draws one: the whole icon breathes. It animates the svg's opacity alone,
+// which the compositor runs without painting on the page's main thread; a dot at a time was measured at 7 points of one core
+// more than a page with no running host. Nothing breathes with Reduce Motion.
+export const markStyles = `
+  .host-mark[data-state="running"] { animation: host-mark-breathe 1.5s ease-in-out infinite; will-change: opacity; }
+  @keyframes host-mark-breathe { 0%, 60%, 100% { opacity: 1; } 30% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .host-mark { animation: none !important; } }
+`;
+
+// What both renderers draw: the attributes of the svg, and of each of its 16 circles. An offline host's lit dots are hollow
+// and grey, the way a host that cannot be reached shows.
+const drawing = (hostId: string, size: string, state: MarkState) => {
   const { bits, hue } = patternOf(hostId);
+  const offline = state === "offline";
   return {
     svg: {
       viewBox: "0 0 16 16",
       "aria-hidden": "true" as const,
-      style: `flex:none;display:block;width:${size};height:${size};color:${colour(hue)}`,
+      "data-state": state,
+      style: `flex:none;display:block;width:${size};height:${size};color:${offline ? "var(--muted-foreground, gray)" : colour(hue)}`,
     },
     circles: Array.from({ length: SIZE }, (_, i) => {
       const on = ((bits >> i) & 1) === 1;
       return {
         cx: String(2 + (i % 4) * 4),
         cy: String(2 + (i >> 2) * 4),
-        r: on ? "1.72" : "0.6",
-        fill: "currentColor",
+        r: on ? (offline ? "1.41" : "1.72") : "0.6",
+        fill: on && offline ? "none" : "currentColor",
+        ...(on && offline ? { stroke: "currentColor", "stroke-width": "0.7" } : {}),
         opacity: on ? "1" : "0.55",
       };
     }),
@@ -90,8 +105,13 @@ const drawing = (hostId: string, size: string) => {
 };
 
 // The icon in a view made with effect/ui. size is a CSS length.
-export const markView = <Msg>(h: Html.H<Msg>, hostId: string, size = "22px") => {
-  const { svg, circles } = drawing(hostId, size);
+export const markView = <Msg>(
+  h: Html.H<Msg>,
+  hostId: string,
+  size = "22px",
+  state: MarkState = "idle",
+) => {
+  const { svg, circles } = drawing(hostId, size, state);
   return h.svg
     .class("host-mark")
     .attrs(svg)
@@ -109,13 +129,14 @@ export const markElement = <E extends SvgNode<E>>(
   document: { createElementNS(namespace: string, name: string): E },
   hostId: string,
   size = "22px",
+  state: MarkState = "idle",
 ) => {
   const make = (name: string, attributes: Record<string, string>) => {
     const made = document.createElementNS("http://www.w3.org/2000/svg", name);
     for (const [key, value] of Object.entries(attributes)) made.setAttribute(key, value);
     return made;
   };
-  const { svg, circles } = drawing(hostId, size);
+  const { svg, circles } = drawing(hostId, size, state);
   const made = make("svg", { class: "host-mark", ...svg });
   made.append(...circles.map((circle) => make("circle", circle)));
   return made;

@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
-    "./periods": "./src/periods.ts"
+    "./periods": "./src/periods.ts",
+    "./testing": "./src/testing/attention.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",

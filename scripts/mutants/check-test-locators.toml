@@ -92,13 +92,6 @@ replace = '[target]'
 catcher = { test = 'scripts/check-test-locators.test.ts', title = "reads a helper under a test/ dir that a slow test imports, and no other file" }
 
 [[mutant]]
-id = 'test locators: the exempt list is ignored'
-file = 'scripts/check-test-locators.ts'
-find = 'exempt.has(path) ? [] : picksIn(path, ast)'
-replace = 'picksIn(path, ast)'
-catcher = { test = 'scripts/check-test-locators.test.ts', title = "skips the files listed in the exempt list, also one that does not exist yet" }
-
-[[mutant]]
 id = 'test locators: an optional call is not read'
 file = 'scripts/check-test-locators.ts'
 find = 'node.type !== "CallExpression" && node.type !== "OptionalCallExpression"'

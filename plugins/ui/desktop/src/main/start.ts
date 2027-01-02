@@ -7,12 +7,16 @@ import { hostNameOf } from "@usepico/devices/host-name";
 import { homeFrom } from "@usepico/ui-page/home";
 import { hasOverlayTitleBar } from "../bridge.ts";
 import { scheme } from "../launch.ts";
-import { preloadFile } from "../window-files.ts";
-import { templateOf } from "./menu.ts";
+import { layerPreloadFile, preloadFile } from "../window-files.ts";
+import type { LayerPage } from "../layer/html.ts";
+import { type PageRole, templateOf } from "./menu.ts";
+import { type HostsShown, openLayer } from "./layer.ts";
+import { typed } from "./waiting.ts";
 import { codeIn } from "./code.ts";
 import { keptPreload } from "./kept-preload.ts";
 import type { HomeView, HomeViewParts, HostWindow } from "./home-view.ts";
 import { openHostViews } from "./hosts/host-views.ts";
+import type { HostKey } from "./hosts/keys.ts";
 import { openHosts } from "./hosts/hosts.ts";
 import { readHosts } from "./hosts/host-store.ts";
 import { openingOf, picoInstalledIn } from "./hosts/opening.ts";
@@ -62,6 +66,8 @@ export interface Process {
   // The page whose window code did not load, when this is the app's copy.
   readonly failed?: string | undefined;
   readonly platform: NodeJS.Platform;
+  // The app's own page, which holds the name of the host and the menu of hosts.
+  readonly layer: LayerPage;
 }
 
 // Added to the arguments of an app that starts again for new window code.
@@ -69,13 +75,17 @@ const relaunchedFlag = "--pico-relaunched";
 
 export const start = <W extends HostWindow<V>, V extends HomeView>(
   parts: ElectronParts<W, V>,
-  { argv, env, dir, failed, platform }: Process,
+  { argv, env, dir, failed, platform, layer: layerPage }: Process,
 ) => {
   const { app, protocol, menu, openWindow } = parts;
   // Before anything is registered with Electron, so that window code whose files cannot be read throws in
   // the loader's call and the loader runs its copy, which registers it instead.
   const own = codeIn(dir);
   const preload = keptPreload(join(dir, preloadFile), join(app.getPath("userData"), "preload"));
+  const layerPreload = keptPreload(
+    join(dir, layerPreloadFile),
+    join(app.getPath("userData"), "preload"),
+  );
   if (own === undefined) throw new Error(`the window code in ${dir} cannot be read`);
   const home = homeFrom(argv, env, platform);
   // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
@@ -138,6 +148,31 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
         : {}),
     });
     let shownOnce = false;
+    let layer: ReturnType<typeof openLayer<W, V>> | undefined;
+    const makeLayer = (): ReturnType<typeof openLayer<W, V>> => {
+      const made = openLayer(parts.openLayerView, {
+        window,
+        preload: layerPreload,
+        page: layerPage,
+        platform,
+        zoomOf: (key) => views.zoomOf(key),
+        onKey,
+        choose: (key) => {
+          layer?.menu("close");
+          hosts.switchTo(key);
+        },
+        menuClosed: () => views.focusShown(),
+        relayout: () => views.refit(),
+      });
+      made.showHosts(shownHosts());
+      return made;
+    };
+    const onKey = (key: HostKey) => {
+      if (key._tag === "Menu") return layer?.menu(layer.isMenuOpen() ? "close" : "open");
+      // The menu closes before the other page shows.
+      layer?.menu("close");
+      hosts.switchToPosition(key.position);
+    };
     // Only the page of the home the loader used may have the app start again for other window code, as the
     // window code of any other home never runs.
     const views = openHostViews(parts, {
@@ -161,9 +196,15 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
         });
         app.quit();
       },
-      onKey: (key) => {
-        if (key._tag === "Switch") hosts.switchToPosition(key.position);
+      onKey,
+      topOf: (key) => layer?.topOf(key) ?? 0,
+      attach: (key, view) => {
+        layer ??= makeLayer();
+        layer.attach(key, view);
       },
+      onShown: (key) => layer?.show(key),
+      onZoom: (key) => layer?.zoomed(key),
+      focusHeld: () => layer?.isMenuOpen() ?? false,
       // Shown once the page has painted, so no frame of the window's own white comes first.
       onPainted: () => {
         if (shownOnce) return;
@@ -179,6 +220,22 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
       (host) => void views.show(host, { focus: true }).catch(report),
       nameOf,
     );
+    const shownHosts = (): HostsShown => {
+      const { list, failure, damaged } = hosts.state();
+      return {
+        hosts: list?.hosts.map(({ key, name, hostId }) => ({ key, name, hostId })) ?? [],
+        current: list?.current ?? null,
+        problem:
+          damaged === undefined
+            ? null
+            : `pico could not read its hosts from ${typed(file)}: ${damaged}. Fix or delete it, then open pico again.`,
+        saveFailure:
+          failure === undefined
+            ? null
+            : `pico could not save its hosts to ${typed(file)}: ${failure}.`,
+      };
+    };
+    hosts.subscribe(() => layer?.showHosts(shownHosts()));
     handOver.resolve(async ({ home: dir, background: quiet }) => {
       if (dir !== null) await hosts.joinHome(dir);
       if (quiet) return;
@@ -186,10 +243,38 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
       window.show();
       window.focus();
     });
+    // The menu's zoom, reload and developer tools act on the page on screen, whichever page has the focus.
+    const actOnShownPage = (role: PageRole) => {
+      const contents = views.shownContents();
+      const key = views.shown();
+      if (contents === undefined || key === undefined) return;
+      switch (role) {
+        case "zoomin":
+          contents.setZoomLevel(contents.getZoomLevel() + 0.5);
+          break;
+        case "zoomout":
+          contents.setZoomLevel(contents.getZoomLevel() - 0.5);
+          break;
+        case "resetzoom":
+          contents.setZoomLevel(0);
+          break;
+        case "reload":
+          contents.reload();
+          break;
+        case "forcereload":
+          contents.reloadIgnoringCache();
+          break;
+        case "toggledevtools":
+          contents.toggleDevTools();
+          break;
+      }
+      layer?.zoomed(key);
+    };
     // Electron's default menu holds Close Window on Command+W, which would close the window past a dialog
     // or with pico/keys-ui off. Its close item moves to Shift+Command+W and still closes the window.
     const base = menu.current();
-    if (base !== null) menu.install(templateOf(base, () => window.close(), parts.focusedContents));
+    if (base !== null)
+      menu.install(templateOf(base, () => window.close(), parts.focusedContents, actOnShownPage));
     // A first load answered with no content is the app starting again, not a failure.
     return views.show(opening.shown, { focus: false }).catch(report);
   });

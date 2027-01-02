@@ -1,17 +1,22 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import { afterAll } from "@effect/vitest";
+import { afterAll, expect, vi } from "@effect/vitest";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type * as Electron from "electron";
+import { layerPage } from "@usepico/ui-desktop/layer-html";
 import type { start } from "@usepico/ui-desktop/main";
 
 type Parts = Parameters<typeof start>[0];
+
+// A page for the app's own page with no script, so that nothing runs.
+export const blankLayer = layerPage({ script: "", font: "data:," });
 
 // The folder of the window code that runs, and the user data folder of the app.
 export const appDir = mkdtempSync(join(realpathSync(tmpdir()), "start-app-"));
 writeFileSync(join(appDir, "main.js"), "// the window code");
 writeFileSync(join(appDir, "preload.cjs"), "// the preload script");
+writeFileSync(join(appDir, "layer-preload.cjs"), "// the layer preload script");
 const userDataDirs: Array<string> = [];
 afterAll(() => {
   rmSync(appDir, { recursive: true, force: true });
@@ -75,6 +80,36 @@ export const fakeElectron = (
     (event: unknown, argv: Array<string>, cwd: string, data: unknown) => void
   > = [];
   const minimized = { is: false };
+  // The app's own page, and what a host's page asked of the main process or was told.
+  const layers: Array<{
+    readonly handlers: Map<
+      string,
+      (
+        event: { readonly senderFrame: unknown },
+        ...args: ReadonlyArray<unknown>
+      ) => Promise<unknown>
+    >;
+    readonly keys: Array<(event: { readonly preventDefault: () => void }, input: unknown) => void>;
+    readonly sent: Array<{ readonly channel: string; readonly args: ReadonlyArray<unknown> }>;
+    readonly bounds: Array<Electron.Rectangle>;
+    readonly zooms: Array<number>;
+  }> = [];
+  const layerPreloads: Array<string> = [];
+  const layerFrame = {};
+  const hostChannels: Array<{
+    readonly at: number;
+    readonly channel: string;
+    readonly listener: (
+      event: { readonly senderFrame: unknown; returnValue: unknown },
+      ...args: ReadonlyArray<unknown>
+    ) => void;
+  }> = [];
+  const hostSent: Array<{
+    readonly at: number;
+    readonly channel: string;
+    readonly args: ReadonlyArray<unknown>;
+  }> = [];
+  const zoom = { level: 0, factor: 1 };
   const events: Array<string> = [];
   const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
   const opened: Array<string> = [];
@@ -211,7 +246,9 @@ export const fakeElectron = (
         },
         webContents: {
           on: ((event: string, listener: () => void) =>
-            event === "will-prevent-unload" || event === "render-process-gone"
+            event === "will-prevent-unload" ||
+            event === "render-process-gone" ||
+            event === "zoom-changed"
               ? void own.listeners.push([event, listener])
               : event === "before-input-event"
                 ? void own.keys.push(listener as never)
@@ -236,7 +273,20 @@ export const fakeElectron = (
               if (channel === "pico:close-window") closeAsks.push(ask);
               if (channel === "pico:open-file") openAsks.push(ask);
             },
+            on: (channel, listener) => void hostChannels.push({ at, channel, listener }),
           },
+          send: (channel, ...args) => void hostSent.push({ at, channel, args }),
+          getZoomFactor: () => zoom.factor,
+          setZoomFactor: () => {},
+          getZoomLevel: () => zoom.level,
+          setZoomLevel: (level) => {
+            zoom.level = level;
+            zoom.factor = 1.2 ** level;
+            events.push(`zoom ${level}`);
+          },
+          reload: () => void events.push("reload"),
+          reloadIgnoringCache: () => void events.push("reload ignoring cache"),
+          toggleDevTools: () => void events.push("toggle developer tools"),
           loadURL: (url) => {
             loaded.push(url);
             return load.next();
@@ -252,6 +302,59 @@ export const fakeElectron = (
       } satisfies ReturnType<Parts["openView"]>;
       return view;
     },
+    openLayerView: ({ preload }) => {
+      layerPreloads.push(preload);
+      const layer = {
+        handlers: new Map<
+          string,
+          (
+            event: { readonly senderFrame: unknown },
+            ...args: ReadonlyArray<unknown>
+          ) => Promise<unknown>
+        >(),
+        keys: [] as Array<(event: { readonly preventDefault: () => void }, input: unknown) => void>,
+        sent: [] as Array<{ readonly channel: string; readonly args: ReadonlyArray<unknown> }>,
+        bounds: [] as Array<Electron.Rectangle>,
+        zooms: [] as Array<number>,
+      };
+      layers.push(layer);
+      return {
+        setBounds: (bounds) => void layer.bounds.push(bounds),
+        setVisible: () => {},
+        webContents: {
+          on: ((event: string, listener: never) =>
+            event === "before-input-event"
+              ? void layer.keys.push(listener)
+              : undefined) as ReturnType<Parts["openView"]>["webContents"]["on"],
+          once: () => {},
+          isDestroyed: () => false,
+          setWindowOpenHandler: () => {},
+          executeJavaScript: () => Promise.resolve(undefined),
+          mainFrame: layerFrame,
+          session: {
+            setPermissionRequestHandler: () => {},
+            protocol: { handle: () => {} },
+            webRequest: { onBeforeRequest: () => {} },
+          },
+          ipc: {
+            handle: (channel, ask) => void layer.handlers.set(channel, ask),
+            on: () => {},
+          },
+          send: (channel, ...args) => void layer.sent.push({ channel, args }),
+          getZoomFactor: () => 1,
+          setZoomFactor: (factor) => void layer.zooms.push(factor),
+          getZoomLevel: () => 0,
+          setZoomLevel: () => {},
+          reload: () => {},
+          reloadIgnoringCache: () => {},
+          toggleDevTools: () => {},
+          loadURL: () => Promise.resolve(),
+          focus: () => void events.push("focus layer"),
+          isDevToolsFocused: () => false,
+          close: () => {},
+        },
+      } satisfies ReturnType<Parts["openLayerView"]>;
+    },
     showOpenDialog: (window, options) => {
       dialogs.push({ window, options });
       return dialogsLeft.shift() ?? Promise.reject(new Error("no GTK portal"));
@@ -260,6 +363,52 @@ export const fakeElectron = (
   return {
     parts,
     userData,
+    layers,
+    layerPreloads,
+    hostSent,
+    zoom,
+    // The page at the position was zoomed by the person, as with Control and the mouse wheel.
+    zoomed: (at: number, factor: number) => {
+      zoom.factor = factor;
+      pages[at]?.listeners.forEach(([event, listener]) => event === "zoom-changed" && listener());
+    },
+    // What the app's own page asks of the main process, as that page itself does or as another frame.
+    askLayer: (channel: string, ...args: ReadonlyArray<unknown>) =>
+      layers[0]?.handlers.get(channel)?.({ senderFrame: layerFrame }, ...args),
+    askLayerFrom: (channel: string, senderFrame: unknown, ...args: ReadonlyArray<unknown>) =>
+      layers[0]?.handlers.get(channel)?.({ senderFrame }, ...args),
+    // A host's page sends a message, or asks and gets the answer, as its page itself does or as another frame.
+    hostSends: (at: number, channel: string, value: unknown, senderFrame: unknown = mainFrame) =>
+      hostChannels
+        .filter((each) => each.at === at && each.channel === channel)
+        .forEach(({ listener }) => listener({ senderFrame, returnValue: undefined }, value)),
+    hostAsks: async (at: number, channel: string, senderFrame: unknown = mainFrame) => {
+      const event = { senderFrame, returnValue: undefined as unknown };
+      hostChannels
+        .filter((each) => each.at === at && each.channel === channel)
+        .forEach(({ listener }) => listener(event));
+      await vi.waitFor(() => expect(event.returnValue).not.toBeUndefined());
+      return event.returnValue;
+    },
+    // Presses a key in the app's own page, as Electron reports it.
+    layerKey: (input: object) => {
+      let prevented = false;
+      const full = {
+        type: "keyDown",
+        code: "",
+        control: false,
+        alt: false,
+        shift: false,
+        meta: false,
+        isAutoRepeat: false,
+        ...input,
+      };
+      layers[0]?.keys.forEach((listener) =>
+        listener({ preventDefault: () => void (prevented = true) }, full),
+      );
+      return prevented;
+    },
+    mainFrame,
     lockRequests,
     lock,
     minimized,

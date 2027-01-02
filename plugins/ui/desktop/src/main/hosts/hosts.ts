@@ -15,6 +15,8 @@ export const openHosts = (
   let list = opening._tag === "Listed" ? opening.list : undefined;
   let failure: string | undefined;
   let writing: Promise<void> | undefined;
+  const listeners: Array<() => void> = [];
+  const changed = () => listeners.forEach((listener) => listener());
   let stale = opening._tag === "Listed" && opening.changed;
 
   const write = async () => {
@@ -22,6 +24,7 @@ export const openHosts = (
       stale = false;
       const result: Saved = await writeHosts(file, list);
       failure = result._tag === "Failed" ? result.reason : undefined;
+      changed();
     }
     writing = undefined;
   };
@@ -39,6 +42,7 @@ export const openHosts = (
     if (next !== list) {
       list = next;
       void save();
+      changed();
     }
     shows({ key, home: homeOfHost(host, defaultHome) });
   };
@@ -56,11 +60,14 @@ export const openHosts = (
     }
     if (list !== undefined) list = shown(list, key);
     void save();
+    changed();
     shows({ key, home });
   };
 
   return {
     joinHome,
+    // Calls the listener after each change of the list and after each save that ends.
+    subscribe: (listener: () => void) => void listeners.push(listener),
     // The host at a position of the list, counted from 1.
     switchToPosition: (position: number) => {
       const host = list?.hosts[position - 1];

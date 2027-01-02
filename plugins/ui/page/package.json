@@ -16,6 +16,7 @@
     "./icons": "./src/icons/icons.ts",
     "./launch": "./src/launch.ts",
     "./menu": "./src/menu.ts",
+    "./menu-keys": "./src/menu-keys.ts",
     "./roots": "./src/roots.ts",
     "./show-icons": "./src/icons/show-icons.ts",
     "./tab": "./src/tab.ts",

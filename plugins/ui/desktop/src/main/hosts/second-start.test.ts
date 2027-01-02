@@ -4,13 +4,19 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { start } from "@usepico/ui-desktop/main";
-import { appDir, fakeElectron } from "../../../test/fake-electron.ts";
+import { appDir, fakeElectron, blankLayer } from "../../../test/fake-electron.ts";
 
 const homes = ["/homes/a", "/homes/b", "/homes/c"];
 
 const running = async (argv: ReadonlyArray<string>, switches: ReadonlyArray<string> = []) => {
   const electron = fakeElectron(switches);
-  await start(electron.parts, { argv: [...argv], env: {}, dir: appDir, platform: "linux" });
+  await start(electron.parts, {
+    argv: [...argv],
+    env: {},
+    dir: appDir,
+    layer: blankLayer,
+    platform: "linux",
+  });
   electron.ready();
   return electron;
 };
@@ -34,6 +40,7 @@ describe("an app started while another one runs", () => {
       argv: ["--home", "relative/home"],
       env: {},
       dir: appDir,
+      layer: blankLayer,
       platform: "linux",
     });
     expect(electron.lockRequests).toStrictEqual([
@@ -51,6 +58,7 @@ describe("an app started while another one runs", () => {
       argv: [],
       env: { PICO_HOME: "/homes/x" },
       dir: appDir,
+      layer: blankLayer,
       platform: "linux",
     });
     expect(electron.lockRequests).toStrictEqual([{ home: null, background: false }]);
@@ -128,6 +136,7 @@ describe("an app that starts again for new window code", () => {
       writeFileSync(join(desktop, "index.html"), "<p>the page</p>");
       writeFileSync(join(desktop, "main.js"), "// other window code");
       writeFileSync(join(desktop, "preload.cjs"), "// other preload");
+      writeFileSync(join(desktop, "layer-preload.cjs"), "// the layer preload script");
       writeFileSync(
         join(home, "page", "current.json"),
         JSON.stringify({ page: "0123456789ab", plugins: [], previous: null, pid: 1 }),
@@ -148,7 +157,13 @@ describe("an app that starts again for new window code", () => {
       const seen: Array<string> = [];
       for (let time = 0; time < 3; time += 1) {
         const electron = fakeElectron(["background"]);
-        await start(electron.parts, { argv, env: {}, dir: appDir, platform: "linux" });
+        await start(electron.parts, {
+          argv,
+          env: {},
+          dir: appDir,
+          layer: blankLayer,
+          platform: "linux",
+        });
         await electron.fetch("/index.html");
         const relaunch = electron.events.find((event) => event.startsWith("relaunch"));
         seen.push(relaunch ?? "none");

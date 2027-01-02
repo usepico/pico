@@ -3,11 +3,17 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { start } from "@usepico/ui-desktop/main";
-import { appDir, fakeElectron, item } from "../../test/fake-electron.ts";
+import { appDir, fakeElectron, item, blankLayer } from "../../test/fake-electron.ts";
 
 const launched = async (switches: ReadonlyArray<string>, platform: NodeJS.Platform) => {
   const electron = fakeElectron(switches);
-  await start(electron.parts, { argv: [], env: { PICO_HOME: "/homes/a" }, dir: appDir, platform });
+  await start(electron.parts, {
+    argv: [],
+    env: { PICO_HOME: "/homes/a" },
+    dir: appDir,
+    layer: blankLayer,
+    platform,
+  });
   electron.ready();
   return { events: electron.events, show: electron.windows.map((options) => options.show) };
 };
@@ -34,6 +40,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     expect(electron.events).toStrictEqual(["ready"]);
@@ -49,6 +56,7 @@ describe("the desktop app's main process", () => {
         argv: [],
         env: { PICO_HOME: "/homes/a" },
         dir: appDir,
+        layer: blankLayer,
         platform,
       });
       const [{ titleBarStyle, titleBarOverlay, trafficLightPosition } = {}] = electron.windows;
@@ -82,6 +90,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     expect([electron.permission(true), electron.permission(false)]).toStrictEqual([
@@ -96,6 +105,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     const [page = ""] = electron.loaded;
@@ -119,6 +129,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     const urls = [
@@ -146,6 +157,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     const { promise: first, resolve } = Promise.withResolvers<{
@@ -177,6 +189,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     expect(electron.installed).toStrictEqual([
@@ -235,6 +248,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     const [[{ submenu = [] } = {}] = []] = electron.installed;
@@ -259,6 +273,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     const [[file] = []] = electron.installed;
@@ -273,6 +288,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     await electron.askClose();
@@ -287,6 +303,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     const unloading = () =>
@@ -314,6 +331,7 @@ describe("the desktop app's main process", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     expect(electron.closes).toStrictEqual([]);
@@ -331,6 +349,7 @@ describe("the desktop app's main process", () => {
         argv: [],
         env: { PICO_HOME: "/homes/a" },
         dir: appDir,
+        layer: blankLayer,
         platform: "linux",
       });
       await expect(electron.askOpen(pdf, {})).rejects.toThrow();

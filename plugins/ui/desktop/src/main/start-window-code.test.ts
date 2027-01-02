@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { start } from "@usepico/ui-desktop/main";
-import { appDir, fakeElectron } from "../../test/fake-electron.ts";
+import { appDir, fakeElectron, blankLayer } from "../../test/fake-electron.ts";
 
 describe("the desktop app's main process with window code in the page", () => {
   const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -24,6 +24,7 @@ describe("the desktop app's main process with window code in the page", () => {
     writeFileSync(join(desktop, "index.html"), "<p>the page</p>");
     writeFileSync(join(desktop, "main.js"), main);
     writeFileSync(join(desktop, "preload.cjs"), preload);
+    writeFileSync(join(desktop, "layer-preload.cjs"), "// the layer preload script");
     const file = (path: string, text: string) => ({
       path,
       sha256: sha(text),
@@ -65,6 +66,7 @@ describe("the desktop app's main process with window code in the page", () => {
       argv: [],
       env: { PICO_HOME: home },
       dir: appDir,
+      layer: blankLayer,
       failed,
       platform: "linux",
     });
@@ -176,6 +178,7 @@ describe("the desktop app's main process with window code in the page", () => {
           argv: [],
           env: { PICO_HOME: home },
           dir: appDir,
+          layer: blankLayer,
           platform: "linux",
         });
         // The window asks for its page once the start has read the list of hosts and opened the page's view.
@@ -205,6 +208,7 @@ describe("the desktop app's main process with window code in the page", () => {
           argv: [],
           env: { PICO_HOME: "/homes/a" },
           dir: empty,
+          layer: blankLayer,
           platform: "linux",
         }),
       ).toThrow();
@@ -220,6 +224,7 @@ describe("the desktop app's main process with window code in the page", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "linux",
     });
     const preload = electron.partitions[0]?.preload ?? "";

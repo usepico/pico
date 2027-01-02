@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "@effect/vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { start } from "@usepico/ui-desktop/main";
-import { appDir, fakeElectron } from "../../../test/fake-electron.ts";
+import { appDir, fakeElectron, blankLayer } from "../../../test/fake-electron.ts";
 
 const homes = ["/homes/a", "/homes/b", "/homes/c"];
 
@@ -11,7 +11,13 @@ const startedOn = async (platform: NodeJS.Platform, ...given: ReadonlyArray<stri
   let electron = fakeElectron([]);
   for (const home of given) {
     electron = fakeElectron([], undefined, electron.userData);
-    await start(electron.parts, { argv: ["--home", home], env: {}, dir: appDir, platform });
+    await start(electron.parts, {
+      argv: ["--home", home],
+      env: {},
+      dir: appDir,
+      layer: blankLayer,
+      platform,
+    });
     electron.ready();
     await vi.waitFor(() => expect(savedHomesNow(electron.userData).current).toBe(home));
   }
@@ -46,6 +52,7 @@ describe("the hosts the window keeps", () => {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
       dir: appDir,
+      layer: blankLayer,
       platform: "darwin",
     });
     expect(again.partitions).toHaveLength(1);

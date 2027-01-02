@@ -52,6 +52,7 @@ export interface ViewContents {
     ): void;
     (event: "will-prevent-unload", listener: () => void): void;
     (event: "render-process-gone", listener: () => void): void;
+    (event: "zoom-changed", listener: () => void): void;
     (
       event: "before-input-event",
       listener: (event: { readonly preventDefault: () => void }, input: KeyInput) => void,
@@ -65,7 +66,23 @@ export interface ViewContents {
   readonly executeJavaScript: (code: string) => Promise<unknown>;
   readonly mainFrame: unknown;
   readonly session: ViewSession;
+  readonly getZoomLevel: () => number;
+  readonly setZoomLevel: (level: number) => void;
+  readonly reload: () => void;
+  readonly reloadIgnoringCache: () => void;
+  readonly toggleDevTools: () => void;
+  readonly send: (channel: string, ...args: ReadonlyArray<unknown>) => void;
+  readonly getZoomFactor: () => number;
+  readonly setZoomFactor: (factor: number) => void;
   readonly ipc: {
+    // A page asks and waits for the answer, which is set as returnValue, also later than the listener returns.
+    readonly on: (
+      channel: string,
+      listener: (
+        event: { readonly senderFrame: unknown; returnValue: unknown },
+        ...args: ReadonlyArray<unknown>
+      ) => void,
+    ) => void;
     readonly handle: (
       channel: string,
       listener: (
@@ -105,6 +122,8 @@ export interface HostWindow<V> {
 }
 
 export interface HomeViewParts<W, V extends HomeView> {
+  // The view of the app's own page, see-through and in a partition that no host's page shares.
+  readonly openLayerView: (options: { readonly preload: string }) => V;
   readonly openView: (options: { readonly partition: string; readonly preload: string }) => V;
   readonly openExternal: (url: string) => Promise<void>;
   readonly openPath: (path: string) => Promise<string>;

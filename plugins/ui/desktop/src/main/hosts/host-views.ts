@@ -5,7 +5,7 @@ import { type HomeView, type HomeViewParts, type HostWindow, openHomeView } from
 import { type HostKey, hostKeyListener } from "./keys.ts";
 import type { ShownHost } from "./opening.ts";
 
-export interface HostViewsInput<W> {
+export interface HostViewsInput<W, V> {
   readonly window: W;
   readonly preload: string;
   readonly platform: NodeJS.Platform;
@@ -14,6 +14,14 @@ export interface HostViewsInput<W> {
   readonly startsAgain: (home: Home, code: string | undefined) => boolean;
   readonly relaunch: () => void;
   readonly onKey: (key: HostKey) => void;
+  // Where the view of a host starts below the top of the window, and what to do when a view is added, a host is
+  // shown or the zoom of a host's page changes.
+  readonly topOf: (key: string) => number;
+  readonly attach: (key: string, view: V) => void;
+  readonly onShown: (key: string) => void;
+  readonly onZoom: (key: string) => void;
+  // Whether something else holds the keys, as the app's menu does while it is open.
+  readonly focusHeld: () => boolean;
   // Called when a view has painted its page for the first time.
   readonly onPainted: () => void;
 }
@@ -30,7 +38,20 @@ interface Live<V> {
 // leaves the others, the window and the list in place, and the next show of its host opens it again.
 export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
   parts: HomeViewParts<W, V>,
-  { window, preload, platform, startsAgain, relaunch, onKey, onPainted }: HostViewsInput<W>,
+  {
+    window,
+    preload,
+    platform,
+    startsAgain,
+    relaunch,
+    onKey,
+    onPainted,
+    topOf,
+    attach,
+    onShown,
+    onZoom,
+    focusHeld,
+  }: HostViewsInput<W, V>,
 ) => {
   const live = new Map<string, Live<V>>();
   let shownKey: string | undefined;
@@ -41,7 +62,10 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
 
   const fit = () => {
     const [width = 0, height = 0] = window.getContentSize();
-    for (const { view } of live.values()) view.setBounds({ x: 0, y: 0, width, height });
+    for (const [key, { view }] of live) {
+      const top = topOf(key);
+      view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+    }
   };
   // A menu bar changes the content area without a "resize" of the window.
   window.contentView.on("bounds-changed", fit);
@@ -50,7 +74,7 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
   // the window has it, except while developer tools hold it.
   const focusShown = () => {
     const entry = shownKey === undefined ? undefined : live.get(shownKey);
-    if (entry !== undefined && !entry.view.webContents.isDevToolsFocused())
+    if (entry !== undefined && !focusHeld() && !entry.view.webContents.isDevToolsFocused())
       entry.view.webContents.focus();
   };
   window.on("focus", focusShown);
@@ -61,6 +85,7 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
     for (const [other, { view }] of live) if (other !== key) view.setVisible(false);
     entry.view.setVisible(true);
     shownKey = key;
+    onShown(key);
     if (focus) focusShown();
   };
 
@@ -85,6 +110,7 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
     view.setVisible(false);
     const { webContents } = view;
     webContents.on("before-input-event", keyListener);
+    webContents.on("zoom-changed", () => onZoom(key));
     webContents.on("render-process-gone", () => {
       entry.crashed = true;
     });
@@ -105,6 +131,7 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
     });
     fit();
     window.contentView.addChildView(view);
+    attach(key, view);
     return load();
   };
 
@@ -153,5 +180,10 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
     // The key of the host whose page is on screen.
     shown: () => shownKey,
     focusShown,
+    refit: fit,
+    zoomOf: (key: string) => live.get(key)?.view.webContents.getZoomFactor() ?? 1,
+    // The contents of the page on screen, which the menu's zoom, reload and developer tools act on.
+    shownContents: () =>
+      shownKey === undefined ? undefined : live.get(shownKey)?.view.webContents,
   };
 };

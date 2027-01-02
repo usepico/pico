@@ -150,12 +150,13 @@ export const quiet = (script: Script, window: Window) =>
     expect(yield* loggedProblems(window)).toStrictEqual([]);
   });
 
-// Holds for any set of plugins: quiet, and no row in the Plugins tab says its plugin failed.
+// Holds for any set of plugins: quiet, no row in the Plugins tab says its plugin failed, and quiet again once
+// the tab is open, so that an error logged while it opens is seen.
 export const nothingFailed = (script: Script, window: Window) =>
   Effect.gen(function* () {
     yield* quiet(script, window);
     expect(yield* failureLines(window, script)).toStrictEqual([]);
-    expect(yield* shownAlerts(window)).toStrictEqual([]);
+    yield* quiet(script, window);
   });
 
 export const conversationOf = ({ page }: Window, session: string) =>

@@ -6,7 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { launch, promise } from "../test/layout-window.ts";
-import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const clash = 'tool "read" is in both pico/files-tools and me/notes';
 const failure = (lines: ReadonlyArray<string>) => ({
@@ -56,6 +56,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => button.click());
         yield* promise(() => card.waitFor({ state: "detached" }));
+        yield* Effect.sleep("1 second");
         yield* promise(() => page.reload());
         yield* promise(() => button.waitFor());
         yield* Effect.sleep("3 seconds");
@@ -80,7 +81,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByTestId("restricted-ui/card").waitFor());
         yield* promise(() => page.getByTestId("restricted-ui/button").click());
         yield* promise(async () => {
-          await page.getByRole("button", { name: "Select model" }).click();
+          await page.getByRole("button", { name: "New session" }).first().click();
+          const picker = page.getByRole("button", { name: /^(?:Model: |Select model)/u });
+          await picker.waitFor();
+          if (!(await picker.innerText()).startsWith("Select model")) return;
+          await picker.click();
           await page.getByRole("combobox", { name: "Search models" }).fill("sonnet-5");
           await page.keyboard.press("ArrowRight");
           await page.keyboard.press("ArrowLeft");
@@ -105,11 +110,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(
           yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(home.requests[0]),
         ).toContain(clash.replaceAll('"', '\\"'));
-        expect(
-          yield* promise(() =>
-            page.locator('[data-testid="workspaces-ui/session-opener"]').count(),
-          ),
-        ).toBe(1);
+        const script = yield* scriptOn(home.home);
+        expect(yield* script("pico/transcript/list", {})).toHaveLength(1);
       }).pipe(Effect.scoped),
     240_000,
   );

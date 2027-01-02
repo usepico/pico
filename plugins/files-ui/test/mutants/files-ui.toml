@@ -2437,6 +2437,7 @@ find = '''        wanted = Math.round(node.scrollTop);
 replace = ''''''
 catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps where the reader scrolls to in content that grew to end there, after a touch" }
 
+[[mutant]]
 id = "files-ui place: a view that keeps its own drops those of the others"
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'views: { ...viewsOf(last), [viewer]: view }'

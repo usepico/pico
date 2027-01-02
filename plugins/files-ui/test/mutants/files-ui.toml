@@ -2487,4 +2487,4 @@ id = 'files-ui: a picture asks for the whole file though the bytes it drew are o
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = 'screen = { hash, data };'
 replace = 'screen = null;'
-catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "asks for what follows the bytes it drew when a picture grows, and draws the file's bytes" }
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "asks for what follows the bytes it drew when a picture grows, and draws the file's bytes" }

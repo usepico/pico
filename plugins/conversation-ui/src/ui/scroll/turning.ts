@@ -126,9 +126,9 @@ export const focusingForEdit = (scroller: HTMLElement) =>
         stop = done;
       };
       window.addEventListener("click", pressed, { capture: true });
-      return { watched, pressed, stopped: () => stop?.() };
+      return { pressed, stopped: () => stop?.() };
     }),
-    ({ watched, pressed, stopped }) =>
+    ({ pressed, stopped }) =>
       Effect.sync(() => {
         window.removeEventListener("click", pressed, { capture: true });
         stopped();

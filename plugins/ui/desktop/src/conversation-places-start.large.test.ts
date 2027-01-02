@@ -1,8 +1,8 @@
-// @effect-diagnostics globalTimers:off
+// @effect-diagnostics globalTimers:off globalConsole:off
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { BuiltApp, quit } from "../test/electron.ts";
+import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import { promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import {
@@ -18,6 +18,74 @@ import {
   topOfSeq,
   wheelBy,
 } from "../test/conversation-places-window.ts";
+
+// INSTRUMENTATION (temporary): logs wheels, scrolls, our writes and animations in the page.
+const instrument = (window: Pick<Window, "page">) =>
+  promise(() =>
+    window.page.evaluate(() => {
+      const log: Array<string> = [];
+      (window as unknown as { __log: Array<string> }).__log = log;
+      const at = () => performance.now().toFixed(1);
+      const scroller = document.querySelector<HTMLElement>(
+        '[aria-label="Conversation"]',
+      );
+      if (scroller === null) throw new Error("no scroller");
+      const stack = () =>
+        (new Error().stack ?? "")
+          .split("\n")
+          .slice(2, 5)
+          .map((l) => l.trim().replace(/\(.*\//, "("))
+          .join(" < ");
+      scroller.addEventListener(
+        "wheel",
+        (e) =>
+          log.push(`${at()} wheel dy=${e.deltaY} top=${scroller.scrollTop}`),
+        { capture: true, passive: true },
+      );
+      scroller.addEventListener(
+        "scroll",
+        () => log.push(`${at()} scroll top=${scroller.scrollTop}`),
+        { passive: true },
+      );
+      document.addEventListener(
+        "animationstart",
+        (e) =>
+          log.push(
+            `${at()} animationstart ${(e as AnimationEvent).animationName} on ${(e.target as HTMLElement).tagName}`,
+          ),
+        true,
+      );
+      const to = scroller.scrollTo.bind(scroller);
+      scroller.scrollTo = ((...a: Array<unknown>) => {
+        log.push(
+          `${at()} WRITE scrollTo ${JSON.stringify(a[0])} from=${scroller.scrollTop} ${stack()}`,
+        );
+        return (to as (...x: Array<unknown>) => void)(...a);
+      }) as never;
+      const desc = Object.getOwnPropertyDescriptor(
+        Element.prototype,
+        "scrollTop",
+      );
+      if (desc?.set !== undefined) {
+        Object.defineProperty(scroller, "scrollTop", {
+          get: () => desc.get?.call(scroller) as number,
+          set: (v: number) => {
+            log.push(
+              `${at()} WRITE scrollTop=${v} from=${scroller.scrollTop} ${stack()}`,
+            );
+            desc.set?.call(scroller, v);
+          },
+        });
+      }
+    }),
+  );
+const printLog = (name: string, window: Pick<Window, "page">) =>
+  promise(async () => {
+    const lines = await window.page.evaluate(
+      () => (window as unknown as { __log: Array<string> }).__log,
+    );
+    console.log(`WHEELLOG ${name}\n${lines.join("\n")}`);
+  });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -36,7 +104,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           window.page.addInitScript(() => {
             const watch = new MutationObserver(() => {
-              const scroller = document.querySelector('[aria-label="Conversation"]');
+              const scroller = document.querySelector(
+                '[aria-label="Conversation"]',
+              );
               if (scroller === null) return;
               watch.disconnect();
               let turns = 0;
@@ -58,7 +128,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* rowsDrawn(window);
         yield* Effect.sleep("3 seconds");
         const wheels = yield* promise(() =>
-          window.page.evaluate(() => sessionStorage.getItem("wheels-before-rows")),
+          window.page.evaluate(() =>
+            sessionStorage.getItem("wheels-before-rows"),
+          ),
         );
         expect(Number(wheels)).toBeGreaterThan(0);
         expect((yield* still(window)).scrollTop).toBe(0);
@@ -74,14 +146,52 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const ctx = yield* setup;
         const left = yield* scrollUp(ctx.window, 900);
         yield* Effect.sleep("600 millis");
-        const width = yield* promise(() => ctx.window.page.evaluate(() => innerWidth));
-        const window = yield* restart(ctx, ctx.window, narrowerNextTime(ctx.userData, 200));
-        const now = yield* promise(() => window.page.evaluate(() => innerWidth));
+        const width = yield* promise(() =>
+          ctx.window.page.evaluate(() => innerWidth),
+        );
+        const window = yield* restart(
+          ctx,
+          ctx.window,
+          narrowerNextTime(ctx.userData, 200),
+        );
+        const now = yield* promise(() =>
+          window.page.evaluate(() => innerWidth),
+        );
         expect(width - now).toBeGreaterThanOrEqual(150);
         yield* shownAt(window, left);
       }).pipe(Effect.scoped),
     400_000,
   );
+
+  for (const [name, kept, wait] of [
+    ["A kept place, wheel at once", true, 0],
+    ["B kept place, wheel 3 s later", true, 3000],
+    ["C no kept place, wheel at once", false, 0],
+  ] as const)
+    it.effect(
+      `WHEELTEST ${name}`,
+      () =>
+        Effect.gen(function* () {
+          const ctx = yield* setup;
+          if (kept) {
+            yield* scrollUp(ctx.window, 900);
+            yield* Effect.sleep("600 millis");
+          }
+          const window = yield* restart(ctx, ctx.window);
+          yield* instrument(window);
+          if (wait > 0) yield* Effect.sleep(`${wait} millis`);
+          const before = yield* still(window);
+          yield* wheelBy(window, kept ? 600 : -600);
+          yield* still(window);
+          yield* Effect.sleep("1 second");
+          const after = yield* still(window);
+          console.log(
+            `WHEELLOG ${name} moved ${after.scrollTop - before.scrollTop} (before ${before.scrollTop}, after ${after.scrollTop})`,
+          );
+          yield* printLog(name, window);
+        }).pipe(Effect.scoped),
+      400_000,
+    );
 
   it.effect(
     "lets a wheel that comes as soon as the rows are drawn win over the restore",

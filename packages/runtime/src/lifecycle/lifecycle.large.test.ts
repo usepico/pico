@@ -392,7 +392,7 @@ fi
           `#!/bin/sh
 pid=${next.pid}
 [ -z "$(ps -o stat= -p ${old.pid} | grep -v Z)" ] || pid=${old.pid}
-printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher":{"pid":%s,"daemon":{"pid":%s,"ready":true},"stopping":false},"exited":null}\\n' $pid $pid
+printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher":{"pid":%s,"daemon":{"pid":%s,"ready":true},"failures":[],"stopping":false},"exited":null}\\n' $pid $pid
 `,
         );
         Bun.spawnSync(["chmod", "+x", launcher]);
@@ -524,7 +524,7 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
 echo >> "${root}/looks"
 case $(wc -l < "${root}/looks") in
   *1) echo '{${state},"launcher":null,"exited":null}' ;;
-  *2) echo '{${state},"launcher":{"pid":7,"daemon":null,"stopping":true},"exited":null}' ;;
+  *2) echo '{${state},"launcher":{"pid":7,"daemon":null,"failures":[],"stopping":true},"exited":null}' ;;
   *) echo '{${state},"launcher":null,"exited":{"pid":7,"code":78}}' ;;
 esac
 `,

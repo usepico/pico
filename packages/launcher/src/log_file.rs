@@ -1,12 +1,25 @@
 use std::{fs::OpenOptions, path::Path};
 
 pub fn append_output_to(path: &Path) -> Result<(), String> {
-    OpenOptions::new()
+    private_options()
         .create(true)
         .append(true)
         .open(path)
         .and_then(platform::redirect)
         .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+// The log holds what the daemon printed, like the records do, so it is owner-only from creation.
+#[cfg(unix)]
+fn private_options() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
+#[cfg(not(unix))]
+fn private_options() -> OpenOptions {
+    OpenOptions::new()
 }
 
 #[cfg(unix)]

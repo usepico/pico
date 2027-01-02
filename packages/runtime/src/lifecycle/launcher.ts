@@ -5,6 +5,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { FailedStart } from "@usepico/daemon/failed-starts";
 import { ExitCode, failWith, launcherVariable, type Target } from "./target.ts";
 
 const Pid = Schema.Int;
@@ -12,12 +13,15 @@ const Pid = Schema.Int;
 export const LauncherStatus = Schema.Struct({
   current: Schema.NullOr(Schema.String),
   previous: Schema.NullOr(Schema.String),
-  staged: Schema.NullOr(Schema.Struct({ version: Schema.String, attempts: Schema.Int })),
+  staged: Schema.NullOr(
+    Schema.Struct({ version: Schema.String, failures: Schema.Array(FailedStart) }),
+  ),
   running: Schema.NullOr(Schema.String),
   launcher: Schema.NullOr(
     Schema.Struct({
       pid: Pid,
       daemon: Schema.NullOr(Schema.Struct({ pid: Pid, ready: Schema.Boolean })),
+      failures: Schema.Array(FailedStart),
       stopping: Schema.Boolean,
     }),
   ),

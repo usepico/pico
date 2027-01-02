@@ -35,7 +35,7 @@ The host decides this at the boot step before `pico/kernel/started`, so no plugi
 
 ## A restricted start
 
-`usepico daemon --restricted`, which `pico-launcher` starts after a refused start, does not read `pico.toml`. It runs `@usepico/daemon` and the plugins in `restrictedPreset` (`packages/daemon/src/restricted-preset.ts`), each on, and no user plugin. Every other plugin is off as a problem, and its module is not imported. `pico.toml` stays as it is for the next normal start. Settings are kept by `pico/settings` and are still read.
+`usepico daemon --restricted`, which `pico-launcher` starts after a normal start is refused with exit 79 or has failed twice, does not read `pico.toml`. It runs `@usepico/daemon` and the plugins in `restrictedPreset` (`packages/daemon/src/restricted-preset.ts`), each on, and no user plugin. Every other plugin is off as a problem, and its module is not imported. `pico.toml` stays as it is for the next normal start. Settings are kept by `pico/settings` and are still read.
 
 ## Files in the home
 

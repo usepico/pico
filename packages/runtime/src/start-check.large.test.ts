@@ -105,8 +105,10 @@ describe("a start that a plugin refuses", () => {
         expect(Number(own)).toBeGreaterThan(30);
         expect(shown).toContain(
           [
-            "    pico runs restricted because its normal start was refused. Only the plugins needed to fix the problem are on, and pico.toml is not read. Fix the problem, then run `usepico restart` to try a normal start again:",
-            `    - ${message}`,
+            "    pico runs restricted because its normal start failed. Only the plugins needed to fix the problem are on, and pico.toml is not read. Fix the problem, then run `usepico restart` to try a normal start again:",
+            "    - Normal start 1 exited with code 79 before it was ready:",
+            `      - ${message}`,
+            "    Everything the daemon printed is in logs/launcher.log.",
             "",
           ].join("\n"),
         );

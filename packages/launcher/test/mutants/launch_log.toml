@@ -24,7 +24,7 @@ id = 'a trial spawn is logged without its attempt'
 file = 'packages/launcher/src/launch_log.rs'
 find = '.map(|attempt| format!(" attempt={attempt}"))'
 replace = '.map(|_| String::new())'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts' }
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_fails_every_start_is_started_normally_twice_then_restricted_and_rolled_back' }
 
 [[mutant]]
 id = 'a ready line names another event'

@@ -37,8 +37,8 @@ import { manifest, named, plugin } from "../../test/user-plugins.ts";
 
 const jsonOf = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
-const record = (launcher: string, loading: unknown, off: unknown = []) =>
-  JSON.stringify({ launcher, loading, off });
+const record = (launcher: string, loading: unknown, off: unknown = [], version = "test") =>
+  JSON.stringify({ launcher, version, loading, off });
 
 const earlier = (home: string, text: string) => writeFile(recordFile(home), text);
 
@@ -72,6 +72,7 @@ describe("the plugins of an earlier daemon of the same launcher", () => {
         yield* Scope.close(scope, Exit.fail("the daemon failed"));
         expect(jsonOf(yield* readFile(recordFile(home)))).toStrictEqual({
           launcher: "77",
+          version: "test",
           loading: null,
           off: [
             {
@@ -119,6 +120,21 @@ describe("the plugins of an earlier daemon of the same launcher", () => {
   );
 
   it.effect(
+    "that another version ran hold nothing: the old version after a rollback has every plugin on",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* plugin(home, "bad");
+        yield* earlier(
+          home,
+          record("77", { package: "@me/bad", phase: "module" }, [], "the-trial-version"),
+        );
+        const { report } = yield* start(home, "77");
+        expect(statuses(report)).toStrictEqual({ "@me/bad": on });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "that left a record pico cannot read: pico starts with every plugin on, and says so",
     () =>
       Effect.gen(function* () {
@@ -150,11 +166,13 @@ describe("the record of a daemon", () => {
           for (const phase of ["module", "setup"])
             expect(jsonOf(yield* readFile(`${home}/seen-${name}-${phase}`))).toStrictEqual({
               launcher: "77",
+              version: "test",
               loading: { package: `@me/${name}`, phase },
               off: [],
             });
         expect(jsonOf(yield* readFile(recordFile(home)))).toStrictEqual({
           launcher: "77",
+          version: "test",
           loading: null,
           off: [],
         });

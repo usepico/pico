@@ -3,9 +3,9 @@ select = ['packages/host/**', '!packages/host/test/mutants/**']
 [[mutant]]
 id = 'host: a record of another launcher holds its plugins off'
 file = 'packages/host/src/user-plugins/faults.ts'
-find = 'earlier?.launcher === launcher ? earlier : undefined'
-replace = 'earlier'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that another launcher started, or none, hold nothing: every plugin loads, as after a start the user asked for" }
+find = 'earlier?.launcher === launcher && earlier.version === version ? earlier : undefined'
+replace = 'earlier?.version === version ? earlier : undefined'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = 'that another launcher started, or none, hold nothing: every plugin loads, as after a start the user asked for' }
 
 [[mutant]]
 id = 'host: the plugin loading when a daemon ended is not blamed'
@@ -270,3 +270,21 @@ file = 'packages/host/src/layer.ts'
 find = ': unchecked(folders ?? [], restricted.reason);'
 replace = ': unchecked(folders ?? [], restricted.reason).map(({ package: pkg, plugin }) => ({ package: pkg, plugin: faults.off.has(pkg) ? Result.fail(problem(faults.off.get(pkg) ?? "")) : plugin }));'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "gives every user plugin the refusal's reason, also one the record has off, runs none of their code, and a clean end removes the record while a failed one keeps the off plugins" }
+
+[[mutant]]
+id = 'host: a record of another version holds its plugins off'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'earlier?.launcher === launcher && earlier.version === version ? earlier : undefined'
+replace = 'earlier?.launcher === launcher ? earlier : undefined'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = 'that another version ran hold nothing: the old version after a rollback has every plugin on' }
+
+[[mutant]]
+id = 'host: the record is kept for another version than the one that runs'
+file = 'packages/host/src/layer.ts'
+find = '''
+        version,
+        folders: folders ?? [],'''
+replace = '''
+        version: "none",
+        folders: folders ?? [],'''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = 'that ended while one user plugin loaded: that plugin is off with the reason and none of its code runs, and the others start' }

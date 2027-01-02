@@ -25,7 +25,7 @@ pub enum Entry {
     },
     Promoted,
     RolledBack {
-        attempts: u32,
+        attempts: usize,
     },
 }
 

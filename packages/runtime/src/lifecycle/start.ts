@@ -9,10 +9,12 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { pluginsOff } from "@usepico/daemon/plugins-off";
 import { pluginsOffText } from "@usepico/daemon/plugins-off-text";
 import { launcherStatus, type LauncherStatus, spawnBackground } from "./launcher.ts";
+import { rollbackMessage, rollbackText } from "./rollback.ts";
 import { untilStopped } from "./stop.ts";
 import { ExitCode, ExitWith, failWith, type Target } from "./target.ts";
 
-// pico-launcher kills a daemon that prints no ready line within 90 seconds and starts another.
+// pico-launcher kills a daemon that prints no ready line within 90 seconds and starts another. A new
+// version may take three such starts, and the version it rolls back to one more.
 export const logOf = (home: string) =>
   Path.Path.useSync((path) => path.join(home, "logs", "launcher.log"));
 
@@ -73,6 +75,15 @@ const madeDirectory = (dir: string) =>
     Effect.catchTag("PlatformError", (error) => failWith(ExitCode.failure, error.message)),
   );
 
+// Each start that fails is progress: the wait for a daemon that is ready starts over.
+const progressOf = (status: LauncherStatus) =>
+  JSON.stringify([
+    status.current,
+    status.staged?.version,
+    status.staged?.failures.length,
+    status.launcher?.failures.length,
+  ]);
+
 const waitReady = (
   target: Target,
   before: LauncherStatus,
@@ -80,7 +91,8 @@ const waitReady = (
   log: { readonly file: string; readonly offset: number },
 ) =>
   Effect.gen(function* () {
-    const deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(readyWait);
+    let deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(readyWait);
+    let progress = progressOf(before);
     const gaveUp = (code: number, message: string) =>
       Effect.gen(function* () {
         yield* Console.log("stopped waiting");
@@ -98,6 +110,16 @@ const waitReady = (
           : undefined;
       const status = yield* launcherStatus(target);
       if (status.launcher?.daemon?.ready === true) return status;
+      if (status.staged === null && status.launcher?.failures.some(({ restricted }) => restricted))
+        return yield* gaveUp(
+          ExitCode.failure,
+          "pico could not start, not even restricted; pico-launcher keeps trying, so run `usepico status` to check on it or `usepico stop` to stop it",
+        );
+      const moved = progressOf(status);
+      if (moved !== progress) {
+        progress = moved;
+        deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(readyWait);
+      }
       // A stopping launcher may be one that has recorded its exit code and not yet exited.
       if (status.launcher !== null) waitedOn = status.launcher.pid;
       else {
@@ -150,6 +172,7 @@ export const start = (target: Target) =>
       }
       const file = yield* logOf(target.home);
       const offset = yield* sizeOf(file);
+      const rolledBackBefore = yield* rollbackText(target.home);
       let child: ChildProcessSpawner.ChildProcessHandle | undefined;
       if (before.launcher !== null) {
         yield* Console.log(
@@ -164,6 +187,9 @@ export const start = (target: Target) =>
         yield* Console.log("waiting for the daemon to be ready");
       const status = yield* waitReady(target, before, child, { file, offset });
       yield* Console.log(`pico is running: ${running(status)}`);
+      const rolledBack = yield* rollbackText(target.home);
+      if (Option.isSome(rolledBack) && rolledBack.value !== Option.getOrUndefined(rolledBackBefore))
+        yield* Console.error(yield* rollbackMessage(target.home, rolledBack.value, file));
       const daemon = status.launcher?.daemon;
       if (daemon != null) yield* showPluginsOff(target.home, daemon.pid);
     }),

@@ -93,11 +93,15 @@ const launcherStatus = (binaries: Built, home: string) => {
   const run = Bun.spawnSync([binaries.launcher, "status", "--home", home]);
   return JSON.parse(run.stdout.toString()) as {
     readonly current: string | null;
-    readonly staged: { readonly version: string; readonly attempts: number } | null;
+    readonly staged: {
+      readonly version: string;
+      readonly failures: ReadonlyArray<{ readonly restricted: boolean; readonly ended: string }>;
+    } | null;
     readonly running: string | null;
     readonly launcher: {
       readonly pid: number;
       readonly daemon: { readonly pid: number; readonly ready: boolean } | null;
+      readonly failures: ReadonlyArray<{ readonly restricted: boolean; readonly ended: string }>;
       readonly stopping: boolean;
     } | null;
     readonly exited: { readonly pid: number; readonly code: number } | null;

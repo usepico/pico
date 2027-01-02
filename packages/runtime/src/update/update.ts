@@ -5,6 +5,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { refuseBadConfig } from "../lifecycle/config.ts";
 import { lifecycle } from "../lifecycle/commands.ts";
 import { type LauncherStatus, launcherStatus } from "../lifecycle/launcher.ts";
+import { rollbackFile } from "../lifecycle/rollback.ts";
 import { logOf } from "../lifecycle/start.ts";
 import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import { type Built, builtFrom } from "./checkout.ts";
@@ -52,10 +53,11 @@ const installed = (target: Target, built: Built) =>
     yield* lifecycle.restart.run(target);
     const after = yield* launcherStatus(target);
     if (after.running !== version) {
+      const record = yield* rollbackFile(target.home);
       const log = yield* logOf(target.home);
       return yield* failWith(
         ExitCode.failure,
-        `${version} did not start, so pico-launcher runs ${after.running ?? "nothing"} instead; see ${log}`,
+        `${version} did not start, so pico-launcher runs ${after.running ?? "nothing"} instead; each start and its problems are in ${record}, and the launcher's output is in ${log}`,
       );
     }
     yield* Console.log(`pico updated to ${version} (from ${old})`);

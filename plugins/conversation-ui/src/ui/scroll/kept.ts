@@ -5,14 +5,16 @@ import { Seq } from "@usepico/transcript/api";
 import { TabPlace } from "@usepico/ui/client";
 import { rowsOf, seqOf } from "./reading.ts";
 
-// What the conversation keeps for its tab: the row with this key, which holds seq `message`, stood `offset` px
-// above the top of the view, or the view followed the end of the conversation. Several rows can list one
-// seq, such as the texts around a tool call of one reply, so the key tells which one.
+// What the conversation keeps for its tab: the row with this type and key stood `offset` px above the top
+// of the view, or the view followed the end of the conversation. `message` is the first seq of the nearest
+// row at or before it that lists one. Several rows can list one seq, such as the texts around a tool call
+// of one reply, and a plugin's row lists none, so the type and key tell which row.
 const Kept = Schema.Union([
   Schema.Struct({ atEnd: Schema.Literal(true) }),
   Schema.Struct({
     atEnd: Schema.Literal(false),
     message: Seq,
+    type: Schema.String,
     row: Schema.String,
     offset: Schema.Finite,
   }),
@@ -23,7 +25,7 @@ const decodeKept = Schema.decodeUnknownOption(Kept);
 const following = 1;
 
 // The place of the view now, or null while there is no row to name. The row is the first that reaches
-// below the top of the view, or the nearest row before it with a seq.
+// below the top of the view; its message is from the nearest row at or before it with a seq.
 const placeOf = (scroller: HTMLElement): Kept | null => {
   if (scroller.querySelector("[data-seqs]") === null) return null;
   if (Math.abs(scroller.scrollTop) <= following) return { atEnd: true };
@@ -36,27 +38,34 @@ const placeOf = (scroller: HTMLElement): Kept | null => {
     if ((rows[half]?.getBoundingClientRect().bottom ?? Infinity) > viewTop) high = half;
     else low = half + 1;
   }
+  const top = rows[Math.min(low, rows.length - 1)];
+  if (top === undefined) return null;
   for (let at = Math.min(low, rows.length - 1); at >= 0; at--) {
-    const row = rows[at] as HTMLElement;
-    const message = seqOf(row);
+    const message = seqOf(rows[at] as HTMLElement);
     if (message !== null)
       return {
         atEnd: false,
         message,
-        row: row.dataset["key"] ?? "",
-        offset: viewTop - row.getBoundingClientRect().top,
+        type: top.dataset["type"] ?? "",
+        row: top.dataset["key"] ?? "",
+        offset: viewTop - top.getBoundingClientRect().top,
       };
   }
   return null;
 };
 
-// The nearest row before the seq that a view still shows, for a place whose row is gone.
+// The last row whose first seq is at or below the seq, for a place whose row is gone: a rewound row lists
+// nothing any more, and a row whose key changed, such as a message once it is sent, is found by its seq.
 export const earlierRow = (scroller: HTMLElement, seq: number): HTMLElement | null =>
-  rowsOf(scroller).findLast((row) => (seqOf(row) ?? Infinity) < seq) ?? null;
+  rowsOf(scroller).findLast((row) => (seqOf(row) ?? Infinity) <= seq) ?? null;
 
-// The top-level row with the key, if it is drawn.
-export const rowWithKey = (scroller: HTMLElement, key: string): HTMLElement | null =>
-  rowsOf(scroller).find((row) => row.dataset["key"] === key) ?? null;
+// The top-level row with the type and key, if it is drawn.
+export const rowNamed = (
+  scroller: HTMLElement,
+  { type, row: key }: { readonly type: string; readonly row: string },
+): HTMLElement | null =>
+  rowsOf(scroller).find((row) => row.dataset["type"] === type && row.dataset["key"] === key) ??
+  null;
 
 // Keeps the place of the view in the tab's TabPlace, at once when the view scrolls and once per frame after
 // its boxes change size, but not while `frozen`, not without size, not detached, and not before a row can

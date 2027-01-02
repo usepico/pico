@@ -2789,15 +2789,15 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with 
 [[mutant]]
 id = 'conversation-ui: the scroller does not name the held row'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'else scroller.setAttribute(holdingAttribute, first);'
+find = 'else scroller.setAttribute(holdingAttribute, String(first));'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
 
 [[mutant]]
 id = 'conversation-ui: the scroller keeps naming a row it no longer holds'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'if (first === undefined) scroller.removeAttribute(holdingAttribute);'
-replace = 'if (first === undefined) return;'
+find = 'if (first === null) scroller.removeAttribute(holdingAttribute);'
+replace = 'if (first === null) return;'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
 
 [[mutant]]
@@ -3679,37 +3679,58 @@ catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "ke
 [[mutant]]
 id = 'conversation-ui: the kept key does not pick the row'
 file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
-find = 'rowsOf(scroller).find((row) => row.dataset["key"] === key) ?? null;'
-replace = 'rowsOf(scroller).find((row) => row.dataset["seqs"] !== undefined) ?? null;'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts back the row with the kept key when several rows list the seq, and does not take another row that lists the seq when that key is gone" }
+find = 'rowsOf(scroller).find((row) => row.dataset["type"] === type && row.dataset["key"] === key) ??'
+replace = 'rowsOf(scroller).find((row) => row.dataset["type"] === type) ??'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts back the row with the kept type and key when several rows list the seq, and lands on the last row at or before the seq when that row is gone" }
 
 [[mutant]]
 id = 'conversation-ui: a row carries no key'
 file = 'plugins/conversation-ui/src/api.ts'
 find = '"data-key": key,'
 replace = '"data-key": "",'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts back the row with the kept key when several rows list the seq, and does not take another row that lists the seq when that key is gone" }
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts back the row with the kept type and key when several rows list the seq, and lands on the last row at or before the seq when that row is gone" }
 
 [[mutant]]
 id = 'conversation-ui: a kept place stores no row key'
 file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
-find = 'row: row.dataset["key"] ?? "",'
+find = 'row: top.dataset["key"] ?? "",'
 replace = 'row: "",'
 catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the kept row at the offset it stood at, keeps nothing until the person scrolls, and then keeps the row at the top of the view with its offset, and the end once the view is there" }
 
 [[mutant]]
-id = 'conversation-ui: a place that waits for rows gives up while there are none'
+id = 'conversation-ui: a kept place gives up ten seconds after it was mounted'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'if (renews && scroller.querySelector("[data-seqs]") === null) stopWaiting = waitOut(renews);'
-replace = 'if (false) stopWaiting = waitOut(renews);'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "keeps waiting while there are no rows at all, and gives up ten seconds after they come" }
+find = 'stopWaiting = next.kept === null ? waitOut() : null;'
+replace = 'stopWaiting = waitOut();'
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "keeps waiting while there are no rows at all, and gives up ten seconds after they come" }
 
 [[mutant]]
 id = 'conversation-ui: a jump keeps waiting while there are no rows'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'if (renews && scroller.querySelector("[data-seqs]") === null) stopWaiting = waitOut(renews);'
-replace = 'if (scroller.querySelector("[data-seqs]") === null) stopWaiting = waitOut(renews);'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "gives up a jump ten seconds after it was made, also while there are no rows, and keeps waiting for a kept place" }
+find = 'stopWaiting = next.kept === null ? waitOut() : null;'
+replace = 'stopWaiting = null;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "gives up a jump ten seconds after it was made, also while there are no rows, and keeps waiting for a kept place" }
+
+[[mutant]]
+id = 'conversation-ui: a kept place never starts its ten seconds'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'stopWaiting = waitOut();'
+replace = 'stopWaiting = null;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "keeps waiting while there are no rows at all, and gives up ten seconds after they come" }
+
+[[mutant]]
+id = 'conversation-ui: a place whose row changed its key finds no row'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = '(seqOf(row) ?? Infinity) <= seq'
+replace = '(seqOf(row) ?? Infinity) < seq'
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "lands on the row that now lists the message when the kept row changed its key, at the offset it had" }
+
+[[mutant]]
+id = 'conversation-ui: a kept place stores no row type'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = 'type: top.dataset["type"] ?? "",'
+replace = 'type: "",'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the kept row at the offset it stood at, keeps nothing until the person scrolls, and then keeps the row at the top of the view with its offset, and the end once the view is there" }
 
 [[mutant]]
 id = 'conversation-ui: a scroll that nothing announced does not end the hold'
@@ -3730,14 +3751,14 @@ id = 'conversation-ui: a kept row that was replaced is not looked for again'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = 'else if (restoring !== null) want(restoring);'
 replace = 'else if (restoring !== null) void 0;'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "looks for the kept row again when the element that held it is replaced" }
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "looks for the kept row again when the element that held it is replaced" }
 
 [[mutant]]
 id = 'conversation-ui: a kept row that is gone leaves the view at the end'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = 'const nearest = gone && kept !== null ? earlierRow(scroller, seq) : null;'
 replace = 'const nearest = gone && kept !== null ? earlierRow(scroller, seq - 1_000_000) : null;'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "stands at the nearest earlier row when the kept row is gone, and at the end when none is earlier, without waiting" }
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "stands at the nearest earlier row when the kept row is gone, and at the end when none is earlier, without waiting" }
 
 [[mutant]]
 id = 'conversation-ui: the kept place is not taken when the view mounts'
@@ -3779,14 +3800,14 @@ id = 'conversation-ui: a scroll off the end while a kept place waits is not a sc
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = 'if (held !== null ? hold.away() : left) scrolledByPerson();'
 replace = 'if (held !== null ? hold.away() : false) scrolledByPerson();'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "takes a scroll that left the end as the person's while the kept place waits for its row" }
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "takes a scroll that left the end as the person's while the kept place waits for its row" }
 
 [[mutant]]
 id = 'conversation-ui: a kept row that is gone and has none before it leaves the view where it was'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = 'if (kept !== null) hold.end();'
 replace = 'void 0;'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "goes to the end when the kept row it stood at is taken away and no row is before it" }
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "goes to the end when the kept row it stood at is taken away and no row is before it" }
 
 [[mutant]]
 id = 'conversation-ui: the place of a scroll that ended the hold is kept before the hold ends'

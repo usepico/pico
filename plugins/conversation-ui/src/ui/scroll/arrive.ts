@@ -8,14 +8,15 @@ import { holdingAttribute, throughAttribute } from "../../places.ts";
 import { after } from "./after.ts";
 import { type Aim, markedFor, outcomeOf, scrollsWith, waitsFor } from "./arrival.ts";
 import type { Hold } from "./hold.ts";
-import { earlierRow, keeping, rowWithKey } from "./kept.ts";
+import { seqOf } from "./reading.ts";
+import { earlierRow, keeping, rowNamed } from "./kept.ts";
 import { glide, latestAttribute } from "./latest.ts";
 
 interface Wanted {
   readonly seq: number;
   readonly aim: Aim;
-  // The key of the row a kept place names; null for a jump.
-  readonly kept: string | null;
+  // The type and key of the row a kept place names; null for a jump.
+  readonly kept: { readonly type: string; readonly row: string } | null;
 }
 
 // The row of the message itself, the user's or the assistant's, and else the first row that lists the
@@ -76,9 +77,9 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const placeRow = (row: HTMLElement | null, aim?: Aim) => {
       held = row;
       hold.place(row, aim);
-      const first = row?.dataset["seqs"]?.split(" ")[0];
-      if (first === undefined) scroller.removeAttribute(holdingAttribute);
-      else scroller.setAttribute(holdingAttribute, first);
+      const first = row === null ? null : seqOf(row);
+      if (first === null) scroller.removeAttribute(holdingAttribute);
+      else scroller.setAttribute(holdingAttribute, String(first));
     };
     const release = () => {
       toEnd.stop();
@@ -104,7 +105,9 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const look = (expired = false) => {
       if (wanted !== null) {
         const { seq, aim, kept } = wanted;
-        const row = kept !== null ? rowWithKey(scroller, kept) : rowOf(scroller, seq);
+        if (kept !== null && stopWaiting === null && scroller.querySelector("[data-seqs]") !== null)
+          stopWaiting = waitOut();
+        const row = kept !== null ? rowNamed(scroller, kept) : rowOf(scroller, seq);
         const through = scroller
           .querySelector(`[${throughAttribute}]`)
           ?.getAttribute(throughAttribute);
@@ -116,7 +119,8 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         const gone = outcome === "drop" || (expired && outcome === "wait");
         const nearest = gone && kept !== null ? earlierRow(scroller, seq) : null;
         if (outcome === "land" && row !== null) land(row, aim, kept === null);
-        else if (nearest !== null) land(nearest, { offset: 0 }, false);
+        else if (nearest !== null)
+          land(nearest, seqOf(nearest) === seq ? aim : { offset: 0 }, false);
         else if (gone) {
           release();
           if (kept !== null) hold.end();
@@ -127,12 +131,10 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         else placeRow(null);
       }
     };
-    // Ten seconds, and for a kept place not while there are no rows: pico may be slow to start.
-    const waitOut = (renews: boolean): (() => void) => {
+    // Ten seconds. A kept place starts them when the first row is there: pico may be slow to start.
+    const waitOut = (): (() => void) => {
       const mine = after(waitsFor, () => {
-        if (stopWaiting !== mine) return;
-        if (renews && scroller.querySelector("[data-seqs]") === null) stopWaiting = waitOut(renews);
-        else look(true);
+        if (stopWaiting === mine) look(true);
       });
       return mine;
     };
@@ -140,7 +142,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       release();
       waitedAtEnd = Math.abs(scroller.scrollTop) <= 1;
       restoring = next.kept !== null ? next : null;
-      stopWaiting = waitOut(next.kept !== null);
+      stopWaiting = next.kept === null ? waitOut() : null;
       wanted = next;
       arriving();
       look();
@@ -212,7 +214,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       const at = keep.last();
       if (held !== null) hold.correct();
       else if (wanted === null && !at.atEnd)
-        want({ seq: at.message, aim: { offset: at.offset }, kept: at.row });
+        want({ seq: at.message, aim: { offset: at.offset }, kept: at });
     };
     scroller.addEventListener("animationstart", attached);
     scroller.addEventListener("scroll", scrolled, { passive: true });
@@ -260,7 +262,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     );
 
     const first = keep.last();
-    if (!first.atEnd) want({ seq: first.message, aim: { offset: first.offset }, kept: first.row });
+    if (!first.atEnd) want({ seq: first.message, aim: { offset: first.offset }, kept: first });
 
     yield* Stream.runForEach(arrivals, (at) =>
       Effect.sync(() => {

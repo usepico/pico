@@ -45,6 +45,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   sessionStorage.setItem("wheels-before-rows", String(turns));
                   return;
                 }
+                if (!scroller.hasAttribute("data-arriving")) return;
                 turns++;
                 scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20 }));
               }, 2);

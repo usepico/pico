@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import { BuiltApp, quit } from "../test/electron.ts";
 import { panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
+import { stepsRowWith, toolResultSeq } from "../test/steps-row.ts";
 import {
   append,
   belowView,
@@ -15,6 +16,7 @@ import {
   wheelBy,
   scrollerOf,
   scrollToSeq,
+  s1,
   scrollUp,
   setup,
   shownAt,
@@ -29,7 +31,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "comes back where its reader left it after a reload, 900 px up and in the middle",
     () =>
       Effect.gen(function* () {
-        const { window } = yield* setup;
+        const { window, script } = yield* setup;
+        const work = stepsRowWith(window, yield* toolResultSeq(script, s1, 0));
+        yield* scrollToSeq(window, yield* toolResultSeq(script, s1, 0));
+        const toggle = work.getByRole("button", { name: /^Worked for/u });
+        yield* promise(() => toggle.click());
+        yield* promise(() => work.getByRole("button", { name: "bash" }).waitFor());
+        yield* promise(() => toggle.click());
+        yield* promise(() =>
+          work.getByRole("button", { name: "bash" }).waitFor({ state: "detached" }),
+        );
         for (const place of [() => scrollUp(window, 900), () => scrollToSeq(window, turns * 2)]) {
           const left = yield* place();
           expect(left.scrollTop).toBeLessThan(-500);
@@ -174,6 +185,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
           yield* wheelBy(window, round % 2 === 0 ? -700 : 300);
           yield* Effect.sleep("500 millis");
+          yield* promise(() => window.page.waitForLoadState("load"));
           yield* settled(panels(window), (shown) => shown.length === 2, "20 seconds");
           const recorded = yield* promise(() =>
             window.page.evaluate(() => sessionStorage.getItem("unloaded")),

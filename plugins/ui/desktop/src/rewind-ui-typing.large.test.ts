@@ -230,4 +230,37 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
       }).pipe(Effect.scoped),
     300_000,
   );
+
+  it.effect(
+    "has the edit focused with the caret after its text once the microtasks of the click on Edit have run",
+    () =>
+      Effect.gen(function* () {
+        const { window, turn, session } = yield* RewindHarbor.start();
+        const { page } = window;
+        yield* turn("A");
+        yield* turn("B");
+        yield* openSession(window, session);
+        const conversation = conversationOf(window);
+        yield* untilShape(conversation, [user("A"), reply("A"), user("B"), reply("B")]);
+        yield* promise(() => userRow(conversation, "B").hover());
+        const state = yield* promise(() =>
+          page.evaluate(async () => {
+            const buttons = document.querySelectorAll<HTMLElement>(
+              '[data-testid="rewind-ui/edit"]',
+            );
+            buttons[buttons.length - 1]?.click();
+            for (let n = 0; n < 100; n++) await Promise.resolve();
+            const active = document.activeElement;
+            const selection = getSelection();
+            return {
+              active: active?.getAttribute("data-testid") ?? null,
+              offset: selection?.isCollapsed === true ? selection.anchorOffset : -1,
+              length: active?.textContent?.length ?? -2,
+            };
+          }),
+        );
+        expect(state).toStrictEqual({ active: "composer-ui/edit-field", offset: 1, length: 1 });
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 });

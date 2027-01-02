@@ -174,11 +174,7 @@ export const drafts = ChangeDraft.toLayer(
     const take = <A>(session: SessionId, f: (draft: Draft) => readonly [A, Draft]) =>
       Effect.gen(function* () {
         const [taken, next] = f(yield* held.of(session));
-        const draft = yield* held.update(session, () => next);
-        show([
-          [session, draft],
-          [draft.session, draft],
-        ]);
+        yield* held.update(session, () => next);
         return taken;
       }).pipe(inOneTask);
     const update = (session: SessionId, f: (draft: Draft) => Draft) =>

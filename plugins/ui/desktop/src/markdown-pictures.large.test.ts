@@ -176,16 +176,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("2 seconds");
         const frames = yield* stopSampling(window);
         const dockFrames = frames.map((frame) => frame.pictures.find(({ alt }) => alt === "Dock"));
-        // A browser leaves an img incomplete for some frames when it gets the blob URL of new bytes, on main as
-        // well (issue #691). One run of such frames is allowed here, and never a missing or a broken picture.
-        const lacking = dockFrames.flatMap((each, at) => (each?.drawn === true ? [] : [at]));
         expect(
-          lacking.filter((at) => dockFrames[at] === undefined || dockFrames[at]?.broken === true),
-          "replacement frames with no Dock picture or a broken one",
-        ).toStrictEqual([]);
-        expect(
-          lacking.filter((at, i) => i > 0 && at !== (lacking[i - 1] ?? 0) + 1),
-          "replacement frames that start a second run without the decoded Dock picture",
+          dockFrames.flatMap((each, at) => (each?.drawn === true ? [] : [at])),
+          "replacement frames without the decoded Dock picture",
         ).toStrictEqual([]);
         expect(new Set(frames.map(({ scrollTop }) => scrollTop)).size).toBe(1);
 

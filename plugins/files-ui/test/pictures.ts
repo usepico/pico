@@ -110,14 +110,25 @@ export const pdf = (text = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n") 
 
 // What a browser does with a picture, for a page in happy-dom: it hands out object URLs, and draws a picture
 // unless its last byte is 0xff, at the size its PNG header gives. createImageBitmap judges a picture that is not an SVG, and the load or error of
-// an image judges an SVG whose text holds "broken". Everything is put back when the scope ends.
+// an image judges an SVG whose text holds "broken". An img that is given a URL no Image has loaded yet would be incomplete
+// in the browser until the URL loads, so unloaded lists those URLs. Everything is put back when the scope ends.
 export const browser = Effect.gen(function* () {
   const live = new Map<string, Blob>();
   const revoked: Array<string> = [];
+  const loaded = new Set<string>();
+  const unloaded: Array<string> = [];
   const own = {
+    setAttribute: Reflect.get(
+      HTMLImageElement.prototype,
+      "setAttribute",
+    ) as Element["setAttribute"],
     url: globalThis.URL,
     image: globalThis.Image,
     bitmap: globalThis.createImageBitmap,
+  };
+  HTMLImageElement.prototype.setAttribute = function (name: string, value: string) {
+    if (name === "src" && !loaded.has(value)) unloaded.push(value);
+    return own.setAttribute.call(this, name, value);
   };
   let made = 0;
   globalThis.URL = class extends own.url {
@@ -146,20 +157,34 @@ export const browser = Effect.gen(function* () {
     onload: (() => void) | null = null;
     onerror: (() => void) | null = null;
     set src(url: string) {
+      this.url = url;
       void live
         .get(url)
         ?.text()
-        .then((text) => (text.includes("broken") ? this.onerror?.() : this.onload?.()));
+        .then((text) => {
+          if (text.includes("broken")) this.onerror?.();
+          else {
+            loaded.add(url);
+            this.onload?.();
+          }
+        });
+    }
+    url = "";
+    async decode() {
+      const text = (await live.get(this.url)?.text()) ?? "";
+      if (text.includes("broken")) throw new DOMException("cannot decode", "EncodingError");
+      loaded.add(this.url);
     }
   } as unknown as typeof Image;
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
+      HTMLImageElement.prototype.setAttribute = own.setAttribute;
       globalThis.URL = own.url;
       globalThis.Image = own.image;
       globalThis.createImageBitmap = own.bitmap;
     }),
   );
-  return { live, revoked };
+  return { live, revoked, unloaded };
 });
 
 // An IntersectionObserver double: nothing is near until a test says so with near(element, true).

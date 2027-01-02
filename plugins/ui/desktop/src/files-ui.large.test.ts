@@ -365,7 +365,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             Object.assign(window, { seen });
             const sample = () => {
               const img = document.querySelector<HTMLImageElement>('img[alt="swap.png"]');
-              seen.push(img === null ? 0 : img.naturalWidth);
+              seen.push(img === null || !img.complete ? 0 : img.naturalWidth);
               requestAnimationFrame(sample);
             };
             sample();
@@ -394,15 +394,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.evaluate(() => {
             const frames: Array<string> = [];
             Object.assign(window, { frames, sampling: true });
-            let shown = "";
             const sample = () => {
               const img = document.querySelector<HTMLImageElement>('img[alt="slow.png"]');
               const alert = [...document.querySelectorAll('[role="alert"]')].find((each) =>
                 each.textContent?.includes("contains errors"),
               );
-              // Setting a new src on the img leaves it incomplete for the frames that decode the new bytes, also on main.
-              const swapping = img !== null && !img.complete && img.src !== shown;
-              if (img !== null && img.complete) shown = img.src;
               frames.push(
                 alert !== undefined
                   ? "alert"
@@ -410,9 +406,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                     ? "none"
                     : img.complete && img.naturalWidth > 0
                       ? "picture"
-                      : swapping
-                        ? "swapping"
-                        : "none",
+                      : "none",
               );
               if ((window as unknown as { sampling: boolean }).sampling)
                 requestAnimationFrame(sample);
@@ -435,12 +429,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             return (window as unknown as { frames: Array<string> }).frames;
           }),
         );
-        expect(frames.filter((frame) => frame !== "picture" && frame !== "swapping")).toStrictEqual(
-          [],
-        );
-        expect(frames.join(" ").match(/swapping(?: swapping)*/gu)?.length ?? 0).toBeLessThanOrEqual(
-          1,
-        );
+        expect(frames.filter((frame) => frame !== "picture")).toStrictEqual([]);
         yield* closeTab(window, picture("slow.png"));
 
         yield* open("a.bin");

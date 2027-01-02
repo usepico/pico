@@ -38,9 +38,9 @@ export const dock = "/w/img/dock.png";
 
 export const withDock = Effect.gen(function* () {
   const screen = yield* viewport;
-  const { live, revoked } = yield* browser;
+  const { live, revoked, unloaded } = yield* browser;
   const world = yield* disk;
   yield* world.file(dock, png);
   yield* world.state(dock, picture(dock, png.length, "v1"));
-  return { screen, live, revoked, world };
+  return { screen, live, revoked, unloaded, world };
 });

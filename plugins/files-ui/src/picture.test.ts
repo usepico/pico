@@ -209,7 +209,7 @@ describe("a picture in a text", () => {
     "keeps the old picture while the new version loads and is checked, then swaps and revokes the old URL",
     () =>
       Effect.gen(function* () {
-        const { screen, world, revoked, live } = yield* withDock;
+        const { screen, world, revoked, live, unloaded } = yield* withDock;
         const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
         yield* settled(() => frames(element).length === 1);
         screen.near(frames(element)[0] as Element, true);
@@ -228,6 +228,7 @@ describe("a picture in a text", () => {
         yield* TestClock.adjust("2 seconds");
         expect(revoked).toStrictEqual([before]);
         expect([...live.keys()]).toStrictEqual([imgs(element)[0]?.getAttribute("src")]);
+        expect(unloaded).toStrictEqual([]);
       }),
   );
 

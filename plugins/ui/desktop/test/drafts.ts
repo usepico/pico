@@ -63,7 +63,7 @@ export const inputsOf = (home: string, session: string) =>
 export const showTree = (window: Window) =>
   Effect.andThen(
     settled(panels(window), (shown) => shown.length === 1),
-    openFromMenu(window, 0, "Sessions"),
+    openFromMenu(window, "Sessions"),
   );
 
 export const conversation = ({ page }: Window, session: string) => {

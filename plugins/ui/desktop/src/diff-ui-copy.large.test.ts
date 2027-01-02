@@ -49,8 +49,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        yield* promise(() => tabIn(window, 0, "me/files-demo/demo").click());
+        yield* openFromMenu(window, "me/files-demo/demo");
+        yield* promise(() => tabIn(window, "me/files-demo/demo").click());
         yield* promise(() => page.getByRole("button", { name: "copy.patch", exact: true }).click());
         const region = page.getByRole("region", { name: "Diff of src/copy.ts" });
         yield* promise(() => region.waitFor());

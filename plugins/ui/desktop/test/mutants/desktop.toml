@@ -3512,3 +3512,17 @@ file = 'plugins/ui/desktop/src/main/start.ts'
 find = '        if (!relaunching) {'
 replace = '        if (true) {'
 catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }
+
+[[mutant]]
+id = 'desktop layout: the name of a sidebar does not open its menu'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
+find = '''name.addEventListener("click", () => menu(name));'''
+replace = '''name.addEventListener("click", () => undefined);'''
+catcher = { test = 'plugins/ui/desktop/src/keys-ui.large.test.ts', harness = 'vitest-large', title = "make Mod+N follow the sidebar, open a new session or start the automation of the page in use, say why when none is open, do the same with the sidebar hidden, and list themselves on Mod+/ and the button" }
+
+[[mutant]]
+id = 'desktop layout: the dock of a Space names another Space than its own'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = '''holder.dataset["space"] = id;'''
+replace = '''holder.dataset["space"] = "other";'''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }

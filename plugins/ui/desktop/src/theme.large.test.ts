@@ -256,8 +256,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home);
         yield* appearance(window, "light");
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/swatch-a-ui/swatch");
-        yield* openFromMenu(window, 0, "acme/swatch-b-ui/swatch");
+        yield* openFromMenu(window, "acme/swatch-a-ui/swatch");
+        yield* openFromMenu(window, "acme/swatch-b-ui/swatch");
         yield* settled(panels(window), (shown) => shown[0]?.length === 2);
         expect(
           yield* promise(() =>
@@ -282,7 +282,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           rgbOf(defaults["destructive"]?.light ?? ""),
         );
 
-        yield* promise(() => tabIn(window, 0, "acme/swatch-a-ui/swatch").click());
+        yield* promise(() => tabIn(window, "acme/swatch-a-ui/swatch").click());
         expect(yield* computed(window.page.locator(a), "background-color")).toBe(
           "rgba(0, 0, 0, 0)",
         );
@@ -305,12 +305,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
         yield* promise(() => window.page.getByRole("menuitem", { name: "New session" }).waitFor());
-        expect(yield* computed(window.page.locator(".pico-menu-notice"), "color")).toBe(
-          rgbOf(defaults["muted-foreground"]?.light ?? ""),
-        );
-        expect(yield* computed(window.page.locator(".pico-menu-problem"), "color")).toBe(
-          rgbOf(defaults["destructive"]?.light ?? ""),
-        );
+        expect(
+          yield* computed(
+            window.page.getByTestId("ui-page/menu").locator(".pico-menu-notice"),
+            "color",
+          ),
+        ).toBe(rgbOf(defaults["muted-foreground"]?.light ?? ""));
+        expect(
+          yield* computed(
+            window.page.getByTestId("ui-page/menu").locator(".pico-menu-problem"),
+            "color",
+          ),
+        ).toBe(rgbOf(defaults["destructive"]?.light ?? ""));
       }).pipe(Effect.scoped),
     180_000,
   );
@@ -335,7 +341,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
         yield* promise(() => window.page.getByText("Nothing to open").waitFor());
         yield* settled(
-          computed(window.page.locator(".pico-menu-empty"), "color"),
+          computed(window.page.getByTestId("ui-page/menu").locator(".pico-menu-empty"), "color"),
           (color) => color === rgbOf(defaults["muted-foreground"]?.light ?? ""),
         );
       }).pipe(Effect.scoped),

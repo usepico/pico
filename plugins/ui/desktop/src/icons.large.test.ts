@@ -259,7 +259,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home);
         const messages = yield* consoleOf(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/db-ui/tables");
+        yield* openFromMenu(window, "acme/db-ui/tables");
         yield* promise(() =>
           window.page
             .locator(

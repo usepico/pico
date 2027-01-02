@@ -135,6 +135,7 @@ export type Anchor = HTMLElement | Pick<DOMRect, "left" | "top" | "bottom">;
 // and stays inside the window: below its anchor, above it when there is no room below, or scrolled.
 export const makeMenu = (parent: HTMLElement) => {
   const menu = element("div", "pico-menu");
+  menu.dataset["testid"] = "ui-page/menu";
   menu.setAttribute("role", "menu");
   menu.popover = "auto";
   parent.append(menu);

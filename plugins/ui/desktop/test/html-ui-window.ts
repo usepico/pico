@@ -153,9 +153,9 @@ const conversationOf = ({ page }: Window) => page.locator(`section[aria-label="S
 
 const replyShowing = (window: Window) =>
   conversationOf(window)
-    .locator(`[aria-label="Conversation"] > div > ol > li[data-type="${assistant}"]`)
-    .filter({ hasText: "Pages:" })
-    .last();
+    .getByTestId("conversation-ui/row")
+    .and(window.page.locator(`[data-type="${assistant}"]`))
+    .filter({ hasText: "Pages:" });
 
 export const setup = (
   toml = "",

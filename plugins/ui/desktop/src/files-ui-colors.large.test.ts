@@ -90,8 +90,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const open = (label: string, ready = true) =>
           Effect.gen(function* () {
             yield* promise(() => demo.click());
@@ -291,8 +291,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const open = (label: string, file: string) =>
           Effect.gen(function* () {
             yield* promise(() => demo.click());

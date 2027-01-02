@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
 import {
@@ -8,7 +9,7 @@ import {
   effectOf,
   launch,
   openFromMenu,
-  panel as panelIn,
+  onlyPanel,
   panels,
   pickSidebar,
   promise,
@@ -20,7 +21,7 @@ import {
 import { FirstParty, paletteOff, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { ownEffect, panel, written } from "../test/user-plugins.ts";
 
-const shows = (where: ReturnType<typeof panelIn>, text: string | RegExp) =>
+const shows = (where: Locator, text: string | RegExp) =>
   promise(() => where.getByText(text).waitFor({ timeout: 5_000 }));
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
@@ -65,8 +66,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         ]);
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/clock/panel");
-        const tab = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "me/clock/panel");
+        const tab = yield* shownIn(window);
         yield* shows(tab, "clock works");
         yield* click(tab, "Ask");
         yield* shows(tab, "asked 1");
@@ -118,22 +119,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
 
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Sessions");
-        yield* shows(yield* shownIn(window, 0), "demo");
-        yield* openFromMenu(window, 0, "me/draws/panel");
-        yield* shows(
-          yield* shownIn(window, 0),
-          /^me\/draws\/panel failed: Error: boom as it draws/u,
-        );
-        yield* openFromMenu(window, 0, "me/clicks/panel");
-        const clicks = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "Sessions");
+        yield* shows(yield* shownIn(window), "demo");
+        yield* openFromMenu(window, "me/draws/panel");
+        yield* shows(yield* shownIn(window), /^me\/draws\/panel failed: Error: boom as it draws/u);
+        yield* openFromMenu(window, "me/clicks/panel");
+        const clicks = yield* shownIn(window);
         yield* click(clicks, "Ask");
-        yield* openFromMenu(window, 0, "me/works/panel");
-        const works = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "me/works/panel");
+        const works = yield* shownIn(window);
         yield* click(works, "Ask");
         yield* shows(works, "asked 1");
 
-        yield* click(panelIn(window, 0), "Open a tab");
+        yield* click(onlyPanel(window), "Open a tab");
         const problems = yield* texts(window.page.locator(".pico-menu-problem"));
         expect(problems).toStrictEqual([
           ...Object.entries(off).map(([name, reason]) => `${name}: ${reason}`),
@@ -160,10 +158,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
 
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/dup/panel");
-        yield* shows(yield* shownIn(window, 0), /two siblings share the key/u);
-        yield* openFromMenu(window, 0, "me/works/panel");
-        const works = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "me/dup/panel");
+        yield* shows(yield* shownIn(window), /two siblings share the key/u);
+        yield* openFromMenu(window, "me/works/panel");
+        const works = yield* shownIn(window);
         yield* click(works, "Ask");
         yield* shows(works, "asked 1");
       }).pipe(Effect.scoped),

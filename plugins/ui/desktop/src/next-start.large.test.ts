@@ -25,6 +25,7 @@ import {
   spaces,
   statusOf,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { newPage, pressNew, sessionsOf, treeShown } from "../test/new-session.ts";
 import { changeUi, FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { panel, written } from "../test/user-plugins.ts";
@@ -81,8 +82,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         yield* showTree(window);
         yield* pickSidebar(window, "Sessions");
-        yield* openFromMenu(window, 0, "me/clock/panel");
-        yield* shows(yield* shownIn(window, 0), "first text");
+        yield* openFromMenu(window, "me/clock/panel");
+        yield* shows(yield* shownIn(window), "first text");
         yield* newSpace(window);
         // A new Space starts with the sidebar of the one it was made from.
         yield* treeShown(window);
@@ -107,7 +108,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const third = yield* startDaemon(home);
         yield* connected(window);
         yield* click(window.page.locator(".pico-spaces"), "Space 1");
-        const clock = yield* shownIn(window, 0);
+        const clock = yield* shownIn(window);
         yield* click(clock, "Ask");
         yield* shows(clock, "asked 41");
         expect(yield* page.stays).toBe(true);
@@ -137,7 +138,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           ([width]) => width === 640,
         );
         yield* click(window.page.locator(".pico-spaces"), "Space 1");
-        yield* shows(yield* shownIn(window, 0), "second text");
+        yield* shows(yield* shownIn(window), "second text");
         yield* Effect.sleep("1500 millis");
         expect(yield* page.loads).toBe(1);
         expect(yield* pagesIn(home.home)).toHaveLength(2);
@@ -163,10 +164,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const first = yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* showTree(window);
-        yield* openFromMenu(window, 0, "me/clock/panel");
-        const clock = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "me/clock/panel");
+        const clock = yield* shownIn(window);
         yield* shows(clock, "first text");
-        yield* openFromMenu(window, 0, "Sessions");
+        yield* openFromMenu(window, "Sessions");
         yield* open(window, a);
         const { field } = conversation(window, a);
         yield* promise(() => field.focus());
@@ -206,8 +207,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         );
         yield* newSpace(window);
         yield* click(window.page.locator(".pico-spaces"), "Space 1");
-        yield* openFromMenu(window, 0, "me/clock/panel");
-        const old = yield* shownIn(window, 0);
+        const tree = panelWith(window, "Sessions");
+        yield* openFromMenu(window, "me/clock/panel", undefined, tree);
+        const old = yield* shownIn(window, tree);
         yield* shows(old, "second text");
         const files = () =>
           window.page.evaluate(() =>
@@ -226,8 +228,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect(yield* slow.stays).toBe(true);
         yield* promise(() => window.page.waitForFunction(() => !("later" in globalThis)));
         // The layout with the tab in front is what could not be written.
-        yield* openFromMenu(window, 0, "me/clock/panel");
-        yield* shows(yield* shownIn(window, 0), "third text");
+        yield* openFromMenu(window, "me/clock/panel", undefined, panelWith(window, "Sessions"));
+        yield* shows(yield* shownIn(window, panelWith(window, "Sessions")), "third text");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -253,15 +255,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const daemon = yield* startDaemon(home);
         yield* connected(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/clock/panel");
-        yield* click(yield* shownIn(window, 0), "Ask");
-        yield* shows(yield* shownIn(window, 0), "asked 1");
+        yield* openFromMenu(window, "me/clock/panel");
+        yield* click(yield* shownIn(window), "Ask");
+        yield* shows(yield* shownIn(window), "asked 1");
         yield* Effect.sleep("500 millis");
         yield* promise(() => window.app.close());
         yield* daemon.stop;
         const offline = yield* launch(home.home, userData);
         yield* disconnected(offline);
-        yield* shows(yield* shownIn(offline, 0), "clock works");
+        yield* shows(yield* shownIn(offline), "clock works");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -282,8 +284,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         yield* connected(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/clock/panel");
-        const clock = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "me/clock/panel");
+        const clock = yield* shownIn(window);
         yield* click(clock, "Ask");
         yield* shows(clock, "asked 1");
         yield* click(window.page.locator(".pico-space-dock:not([hidden])"), "Open a tab");
@@ -305,8 +307,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           window.page.waitForFunction(() => "me/waits" in (Reflect.get(globalThis, "got") ?? {})),
         );
         for (const name of Object.keys(never)) {
-          yield* openFromMenu(window, 0, `me/${name}/panel`);
-          yield* shows(yield* shownIn(window, 0), `${name} works`);
+          yield* openFromMenu(window, `me/${name}/panel`);
+          yield* shows(yield* shownIn(window), `${name} works`);
         }
       }).pipe(Effect.scoped),
     240_000,

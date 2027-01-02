@@ -127,11 +127,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const title = "New session";
         const strip = window.page.getByRole("button", { name: "New Space", exact: true });
         const add = yield* boxOf(strip);
-        yield* drag(window, tabIn(window, 0, title), { x: add.x + 8, y: add.y + 8 });
+        yield* drag(window, tabIn(window, title), { x: add.x + 8, y: add.y + 8 });
         yield* settled(spaces(window), (all) => all.length === 2);
-        yield* openFromMenu(window, 0, "Phones");
-        const content = yield* contentOf(window, 0);
-        yield* drag(window, tabIn(window, 0, title), {
+        yield* openFromMenu(window, "Phones");
+        const content = yield* contentOf(window);
+        yield* drag(window, tabIn(window, title), {
           x: content.x + content.width - 20,
           y: content.y + content.height / 2,
         });
@@ -252,7 +252,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() =>
           window.page
             .getByRole("navigation", { name: "Sessions" })
-            .locator("li > div > button:first-child")
+            .getByTestId("workspaces-ui/session-opener")
             .click(),
         );
         yield* showsDraft(window, ["a draft", "Select model", "Choose a workspace", 0]);
@@ -292,7 +292,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         );
         expect(yield* workspacesOf(home.home)).toStrictEqual([]);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-        yield* promise(() => chosen(window, "New session").first().waitFor());
+        yield* promise(() => chosen(window, "New session", "command").waitFor());
         expect(errors).toStrictEqual([]);
       }).pipe(Effect.scoped),
     180_000,

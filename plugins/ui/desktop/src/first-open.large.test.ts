@@ -113,7 +113,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* showsChat(second);
         expect(yield* draftCount(second)).toBe(1);
         yield* promise(() =>
-          tabIn(second, 0, "New session")
+          tabIn(second, "New session")
             .getByRole("button", { name: /^Close/u })
             .click(),
         );

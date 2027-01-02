@@ -69,7 +69,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/mine/panel");
+        yield* openFromMenu(window, "me/mine/panel");
         yield* showSidebarTree(window);
         yield* pressNew(window);
         yield* typeMessage(window, "a draft the theme must not touch");
@@ -83,7 +83,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const endpoint = yield* promise(() => Bun.file(server).text());
 
         yield* shownOnLinux(window);
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         const field = fieldOf(page, "pico/theme-ui/theme");
         yield* promise(() => field.waitFor());
         expect(yield* promise(() => field.locator("option").allInnerTexts())).toStrictEqual(
@@ -149,7 +149,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "a draft the theme must not touch",
         );
         expect((yield* panels(window)).flat().length).toBeGreaterThanOrEqual(3);
-        yield* shownIn(window, 0);
+        yield* shownIn(window);
       }).pipe(Effect.scoped),
     600_000,
   );

@@ -67,7 +67,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         yield* promise(() => window.page.keyboard.press("Escape"));
         yield* pickSidebar(window, tree);
-        yield* openFromMenu(window, 0, phones);
+        yield* openFromMenu(window, phones);
         yield* clicked(s1);
         yield* showsPanels(window, [[phones, "New session *"]]);
         const field = conversationOf(s1).getByRole("textbox", { name: "Message" });
@@ -75,7 +75,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.fill(long));
         yield* showsPanels(window, [[phones, `${long} *`]]);
         const [tab, close] = yield* promise(async () => {
-          const shown = tabIn(window, 0, long);
+          const shown = tabIn(window, long);
           return [await shown.boundingBox(), await shown.getByRole("button").boundingBox()];
         });
         expect(tab?.width).toBeLessThanOrEqual(220);
@@ -89,7 +89,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .setInputFiles({ name: "shelf.png", mimeType: "image/png", buffer: Buffer.from(png) });
           await image.waitFor();
         });
-        yield* promise(() => tabIn(window, 0, phones).click());
+        yield* promise(() => tabIn(window, phones).click());
         yield* settled(panels(window), (all) => all[0]?.[0] === `${phones} *`);
         yield* clicked(s2);
         yield* showsPanels(window, [[phones, "New session *"]]);
@@ -102,7 +102,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (width) => width === 640,
         );
 
-        yield* openFromMenu(window, 0, tree);
+        yield* openFromMenu(window, tree);
         yield* promise(() => sidebarToggle(window).click());
         yield* settled(panels(window), (all) => all[0]?.length === 3);
         yield* clicked(s2);
@@ -168,7 +168,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.fill("why is the shelf"));
         yield* clicked(s2, "ControlOrMeta");
         yield* shows([[`${s1} *`], [`${s2} *`]]);
-        yield* promise(() => tabIn(window, 0, "why is the shelf").click());
+        yield* promise(() => tabIn(window, "why is the shelf").click());
         yield* clicked(s3, "ControlOrMeta");
         yield* shows([[`${s1} *`], ["conversation", `${s3} *`]]);
         yield* clicked(s2, "ControlOrMeta");
@@ -192,7 +192,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* newSpace(window);
         // A new Space starts with the sidebar of the one it was made from, which this tab is beside.
         yield* promise(() => sidebarToggle(window).click());
-        yield* openFromMenu(window, 0, tree);
+        yield* openFromMenu(window, tree);
         yield* clicked(s1);
         yield* shows([[`${tree} *`], [`${s1} *`]]);
         yield* clicked(s2, "ControlOrMeta");

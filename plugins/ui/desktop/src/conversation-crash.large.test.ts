@@ -56,7 +56,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* settled(panels(window), (shown) => shown.length === 1);
         const openSession = Effect.gen(function* () {
-          yield* openFromMenu(window, 0, "Sessions");
+          yield* openFromMenu(window, "Sessions");
           yield* promise(() => sessionRow(window, session).click());
         });
         yield* openSession;
@@ -98,7 +98,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* shown()).toStrictEqual(drawn);
 
         // The second tab has the rows when it mounts. In the first they came later.
-        yield* moveToNewSpace(window, 0, "Sessions");
+        yield* moveToNewSpace(window, "Sessions");
         yield* promise(() => sessionRow(window, session).click());
         yield* settled(
           promise(() => conversations.count()),
@@ -139,7 +139,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           env: envWith(yield* tempDir),
         });
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Sessions");
+        yield* openFromMenu(window, "Sessions");
         const opened = (session: string) =>
           Effect.as(
             promise(() => sessionRow(window, session).click()),
@@ -213,7 +213,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           env: envWith(yield* tempDir),
         });
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Sessions");
+        yield* openFromMenu(window, "Sessions");
         yield* promise(() => sessionRow(window, session).click());
         const conversation = window.page.locator('[aria-label="Conversation"]');
         const row = conversation.locator('li[data-type="pico/conversation-ui/notice"]');

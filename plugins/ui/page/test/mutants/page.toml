@@ -3687,3 +3687,10 @@ find = '''
 replace = '''
           places.set(content, place);'''
 catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "keep the content just kept when it is kept again with the same place" }
+
+id = "page menu: a chosen entry leaves the menu open"
+file = 'plugins/ui/page/src/menu.ts'
+find = '''          row.press?.();
+          menu.hidePopover();'''
+replace = '''          row.press?.();'''
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }

@@ -79,8 +79,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* Effect.sleep("600 millis");
           const before = yield* promise(() =>
             window.page.evaluate(() => {
-              const { standing } = globalThis as unknown as { standing: Array<Sample> };
-              return standing.at(-1) ?? null;
+              const scroller = document.querySelector<HTMLElement>(
+                'section[aria-label^="Session "] [aria-label="Conversation"]',
+              );
+              const view = scroller?.getBoundingClientRect().top ?? 0;
+              const row = [...(scroller?.querySelectorAll<HTMLElement>("[data-seqs]") ?? [])]
+                .filter((each) => each.parentElement?.closest("[data-seqs]") == null)
+                .find((each) => each.getBoundingClientRect().bottom > view + 1);
+              return {
+                key: row?.dataset["key"] ?? null,
+                text: row?.textContent?.slice(0, 60) ?? null,
+              };
             }),
           );
           expect(before?.key).toBe(left.key);

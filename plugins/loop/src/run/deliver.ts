@@ -76,17 +76,18 @@ export const delivering = ({ recovered, gate, fibers, archivedHook, changed }: D
         }
       }
     }).pipe(
-      Effect.onError(() =>
-        fibers.find(
+      Effect.onError(() => {
+        const held = !gate.allows(session);
+        return fibers.find(
           session,
           sender === "send" && snapshot !== undefined
             ? Effect.map(
                 Effect.orElseSucceed(stored(session, id, snapshot), () => false),
-                (kept) => kept && gate.wake(session),
+                (kept) => kept && (gate.wake(session) || held),
               )
             : Effect.succeed(false),
-        ),
-      ),
+        );
+      }),
       Effect.ensuring(PubSub.publish(changed, session)),
     );
   };

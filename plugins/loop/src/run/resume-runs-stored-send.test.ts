@@ -11,6 +11,7 @@ import {
   answer,
   asUi,
   I2,
+  I3,
   onActionCall,
   readAll,
   replyWith,
@@ -190,6 +191,107 @@ describe("the resume-runs hook", () => {
         );
         expect([ran, asked]).toStrictEqual([[], ["lpq"]]);
         expect(request.messages.at(-1)).toStrictEqual(user("还是不行"));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "resumes a paused run as a resumed one when a second send woke it while the first was read back",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const running = yield* Deferred.make<void>();
+        const models1 = yield* scriptedModels;
+        yield* asUi(
+          models1,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models1, replyWith([callOf("c1", "lpq")]));
+            yield* Deferred.await(running);
+          }),
+          {
+            dir,
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks["tool-call"],
+                () => Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
+                { stage: "extend" },
+              ),
+          },
+        );
+        const ran: Array<string> = [];
+        const asked: Array<string> = [];
+        const models = yield* scriptedModels;
+        const held = yield* watchedTranscript(I2);
+        const reading = yield* Deferred.make<void>();
+        const readBack = yield* Deferred.make<void>();
+        const transcript: typeof held.definition = {
+          ...held.definition,
+          setup: () =>
+            Effect.map(held.definition.setup(), (handlers) => ({
+              ...handlers,
+              read: {
+                run: (read, call) =>
+                  Effect.andThen(
+                    read.session === S1 &&
+                      read.after !== undefined &&
+                      read.limit === undefined &&
+                      read.where?.values.includes("input") === true &&
+                      Deferred.isDoneUnsafe(held.committed) &&
+                      !Deferred.isDoneUnsafe(reading)
+                      ? Effect.andThen(
+                          Deferred.succeed(reading, undefined),
+                          Deferred.await(readBack),
+                        )
+                      : Effect.void,
+                    handlers.read.run(read, call),
+                  ),
+              },
+            })),
+        };
+        const request = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            const first = yield* Effect.forkChild(
+              Actions.call(send, { session: S1, id: I2, text: "还是不行" }),
+            );
+            yield* Deferred.await(held.committed);
+            yield* Fiber.interrupt(first);
+            yield* Deferred.await(reading);
+            yield* Actions.call(send, { session: S1, id: I3, text: "换根线也不行" });
+            yield* Deferred.succeed(readBack, undefined);
+            return (yield* answer(models, text("好"))).input;
+          }),
+          {
+            dir,
+            transcript,
+            more: () =>
+              Effect.andThen(
+                pausing,
+                Effect.andThen(
+                  Hooks.on(
+                    LoopApi.hooks["tool-call"],
+                    (value) =>
+                      Effect.as(
+                        Effect.sync(() => ran.push(value.call.name)),
+                        value,
+                      ),
+                    { stage: "extend" },
+                  ),
+                  Hooks.on(
+                    LoopApi.hooks["resume-tool-call"],
+                    (value) =>
+                      Effect.succeed({
+                        ...(asked.push(value.call.name), value),
+                        result: { failed: false, text: "Checked." },
+                      }),
+                    { stage: "extend" },
+                  ),
+                ),
+              ),
+          },
+        );
+        expect([ran, asked]).toStrictEqual([[], ["lpq"]]);
+        expect(request.messages.slice(-2)).toStrictEqual([user("还是不行"), user("换根线也不行")]);
       }).pipe(Effect.scoped),
   );
 });

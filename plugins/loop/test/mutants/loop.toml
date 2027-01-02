@@ -343,17 +343,18 @@ catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = "a send that 
 id = "loop: a send that fails leaves an open run it may have written without a fiber"
 file = 'plugins/loop/src/run/deliver.ts'
 find = '''
-      Effect.onError(() =>
-        fibers.find(
+      Effect.onError(() => {
+        const held = !gate.allows(session);
+        return fibers.find(
           session,
           sender === "send" && snapshot !== undefined
             ? Effect.map(
                 Effect.orElseSucceed(stored(session, id, snapshot), () => false),
-                (kept) => kept && gate.wake(session),
+                (kept) => kept && (gate.wake(session) || held),
               )
             : Effect.succeed(false),
-        ),
-      ),
+        );
+      }),
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
@@ -3085,15 +3086,15 @@ catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "starts a
 [[mutant]]
 id = 'loop: a send that stored its input and then failed leaves the paused session asleep'
 file = 'plugins/loop/src/run/deliver.ts'
-find = '(kept) => kept && gate.wake(session)'
+find = '(kept) => kept && (gate.wake(session) || held)'
 replace = '() => false'
 catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "goes on with a message whose send was interrupted after the input was stored" }
 
 [[mutant]]
 id = 'loop: a send that failed after storing its input wakes the session whether or not it stored one'
 file = 'plugins/loop/src/run/deliver.ts'
-find = '(kept) => kept && gate.wake(session)'
-replace = '() => gate.wake(session)'
+find = '(kept) => kept && (gate.wake(session) || held)'
+replace = '() => gate.wake(session) || held'
 catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "wakes nothing for a send whose write of the input failed" }
 
 [[mutant]]
@@ -3119,3 +3120,10 @@ file = 'plugins/loop/src/api.ts'
 find = 'value: Schema.Struct({ resume: Schema.Boolean }),'
 replace = 'value: Schema.Struct({ resume: Schema.Literal(true) }),'
 catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "keeps an open run paused with no request and no entry, and the next start without the handler resumes it with no message" }
+
+[[mutant]]
+id = 'loop: a send that failed after storing its input resumes the run only if it woke the session itself'
+file = 'plugins/loop/src/run/deliver.ts'
+find = '(kept) => kept && (gate.wake(session) || held)'
+replace = '(kept) => kept && gate.wake(session)'
+catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "resumes a paused run as a resumed one when a second send woke it while the first was read back" }

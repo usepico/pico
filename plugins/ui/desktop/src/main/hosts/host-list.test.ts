@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
+import { HostId } from "@usepico/device-channel";
 import { property, withRerunHint } from "@usepico/kernel/testing";
 import { emptyList, HostList, hostOfHome, shown, withHome, withHostId } from "./host-list.ts";
 
-const id = (digit: string) =>
-  Schema.decodeSync(HostList.fields.hosts.value.fields.hostId)(digit.repeat(64));
+const id = (digit: string) => HostId.make(digit.repeat(64));
 const home = (name: string) => ({
   key: `persist:home-${name}`,
   home: `/Users/ada/${name}`,

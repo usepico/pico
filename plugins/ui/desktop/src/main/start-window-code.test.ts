@@ -99,7 +99,7 @@ describe("the desktop app's main process with window code in the page", () => {
         expect(await opened(home, undefined, undefined, 2)).toStrictEqual({
           status: 204,
           text: "",
-          events: ["ready", "relaunch", "quit"],
+          events: ["ready", "relaunch --pico-relaunched", "quit"],
         });
       } finally {
         rmSync(home, { recursive: true, force: true });
@@ -144,7 +144,11 @@ describe("the desktop app's main process with window code in the page", () => {
   it("starts the app again for a page that got other code after its code did not load, under the same id or another", async () => {
     const home = homeWith(id, broken, own.preload);
     try {
-      const again = { status: 204, text: "", events: ["ready", "relaunch", "quit"] };
+      const again = {
+        status: 204,
+        text: "",
+        events: ["ready", "relaunch --pico-relaunched", "quit"],
+      };
       expect(
         await opened(home, id, () => writePage(home, id, "// repaired", own.preload)),
       ).toStrictEqual(again);
@@ -173,8 +177,9 @@ describe("the desktop app's main process with window code in the page", () => {
           dir: appDir,
           platform: "linux",
         });
-        // The window asks for its page once the start has registered its scheme.
-        while ((await electron.fetch("/index.html")) === undefined) await Promise.resolve();
+        // The window asks for its page once the start has read the list of hosts and opened the page's view.
+        while ((await electron.fetch("/index.html")) === undefined)
+          await new Promise((done) => setTimeout(done, 1));
         end(new Error("aborted"));
         results.push(
           await started.then(

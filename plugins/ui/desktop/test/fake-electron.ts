@@ -12,10 +12,10 @@ type Parts = Parameters<typeof start>[0];
 export const appDir = mkdtempSync(join(realpathSync(tmpdir()), "start-app-"));
 writeFileSync(join(appDir, "main.js"), "// the window code");
 writeFileSync(join(appDir, "preload.cjs"), "// the preload script");
-const userData = mkdtempSync(join(realpathSync(tmpdir()), "start-data-"));
+const userDataDirs: Array<string> = [];
 afterAll(() => {
   rmSync(appDir, { recursive: true, force: true });
-  rmSync(userData, { recursive: true, force: true });
+  for (const dir of userDataDirs) rmSync(dir, { recursive: true, force: true });
 });
 
 // Electron's app, protocol and BrowserWindow as far as the main process uses them, recording what
@@ -56,9 +56,17 @@ const defaultMenu = {
   ],
 } as Electron.Menu;
 
+const freshUserData = () => {
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "start-data-"));
+  userDataDirs.push(dir);
+  return dir;
+};
+
 export const fakeElectron = (
   switches: ReadonlyArray<string>,
   menu: Electron.Menu = defaultMenu,
+  // The user data folder of the app, when a test starts it again on the same one.
+  userData = freshUserData(),
 ) => {
   const events: Array<string> = [];
   const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
@@ -81,16 +89,30 @@ export const fakeElectron = (
     (event: { readonly url: string; readonly preventDefault: () => void }) => void
   > = [];
   const loaded: Array<string> = [];
-  const viewListeners: Array<[string, () => void]> = [];
+  // Each time a view was shown or hidden.
+  const visibility: Array<string> = [];
+  // Each view a page was opened in, in order.
+  const pages: Array<{
+    readonly listeners: Array<[string, () => void]>;
+    readonly keys: Array<(event: { readonly preventDefault: () => void }, input: unknown) => void>;
+    destroyed: boolean;
+    visible: boolean;
+    view?: unknown;
+  }> = [];
+  const destroy = (at: number) => {
+    const own = pages[at];
+    if (own === undefined) return;
+    own.destroyed = true;
+    own.listeners.forEach(([event, listener]) => event === "destroyed" && listener());
+  };
   // What a page does when it is asked to close: be gone, or cancel the close from a beforeunload handler.
   const page = {
     answer: "destroyed" as "destroyed" | "will-prevent-unload",
-    destroyed: false,
-    // The page closes itself, as window.close() in it does.
-    destroy: () => {
-      page.destroyed = true;
-      viewListeners.forEach(([event, listener]) => event === "destroyed" && listener());
+    get destroyed() {
+      return pages[0]?.destroyed ?? false;
     },
+    // The first page closes itself, as window.close() in it does.
+    destroy: () => destroy(0),
   };
   const permissionHandlers: Array<
     Parameters<
@@ -121,7 +143,7 @@ export const fakeElectron = (
       whenReady: () => Promise.resolve().then(() => void events.push("ready")),
       on: () => {},
       getPath: () => userData,
-      relaunch: () => void events.push("relaunch"),
+      relaunch: (options) => void events.push(`relaunch ${options.args.join(" ")}`.trim()),
       quit: () => void events.push("quit"),
     },
     protocol: {
@@ -140,6 +162,7 @@ export const fakeElectron = (
       const window = {
         contentView: {
           addChildView: (view) => void views.push(view),
+          removeChildView: (view) => void views.splice(views.indexOf(view), 1),
           on: (event: string, listener: () => void) => void windowListeners.push([event, listener]),
         },
         getContentSize: () => content.size,
@@ -153,17 +176,31 @@ export const fakeElectron = (
     },
     openView: (options) => {
       partitions.push(options);
+      const own: (typeof pages)[number] = {
+        listeners: [],
+        keys: [],
+        destroyed: false,
+        visible: true,
+      };
+      pages.push(own);
+      const at = pages.length - 1;
       const view = {
         setBounds: (bounds) => void bounds_.push(bounds),
+        setVisible: (visible) => {
+          own.visible = visible;
+          visibility.push(`${visible ? "show" : "hide"} view ${at}`);
+        },
         webContents: {
           on: ((event: string, listener: () => void) =>
-            event === "will-prevent-unload"
-              ? void viewListeners.push([event, listener])
-              : void navigations.push(listener as never)) as ReturnType<
+            event === "will-prevent-unload" || event === "render-process-gone"
+              ? void own.listeners.push([event, listener])
+              : event === "before-input-event"
+                ? void own.keys.push(listener as never)
+                : void navigations.push(listener as never)) as ReturnType<
             Parts["openView"]
           >["webContents"]["on"],
-          isDestroyed: () => page.destroyed,
-          once: (event, listener) => void viewListeners.push([event, listener]),
+          isDestroyed: () => own.destroyed,
+          once: (event, listener) => void own.listeners.push([event, listener]),
           setWindowOpenHandler: (handler) => void openHandlers.push(handler),
           executeJavaScript: () => Promise.resolve(void events.push("write page")),
           mainFrame,
@@ -185,12 +222,12 @@ export const fakeElectron = (
             loaded.push(url);
             return load.next();
           },
-          focus: () => void events.push("focus view"),
+          focus: () => void events.push(at === 0 ? "focus view" : `focus view ${at}`),
           isDevToolsFocused: () => false,
           close: ({ waitForBeforeUnload }) => {
             events.push(waitForBeforeUnload ? "close view after beforeunload" : "close view");
-            if (page.answer === "destroyed") page.destroy();
-            else viewListeners.forEach(([event, listener]) => event === page.answer && listener());
+            if (page.answer === "destroyed") destroy(at);
+            else own.listeners.forEach(([event, listener]) => event === page.answer && listener());
           },
         },
       } satisfies ReturnType<Parts["openView"]>;
@@ -203,14 +240,39 @@ export const fakeElectron = (
   };
   return {
     parts,
+    userData,
     registered,
     load,
     // Asks the app's scheme for a path, as the window does.
     fetch: (path: string) => handlers[0]?.(new Request(`app://pico${path}`)),
     // Tells that the view's page has loaded.
     ready: () =>
-      viewListeners.forEach(([event, listener]) => event === "ready-to-show" && listener()),
+      pages.forEach(({ listeners }) =>
+        listeners.forEach(([event, listener]) => event === "ready-to-show" && listener()),
+      ),
     page,
+    // The pages in the order they were opened, and what each does.
+    pages,
+    visibility,
+    destroy,
+    // Presses a key in the page at the position, as Electron reports it, and answers whether the page was denied it.
+    key: (at: number, input: object) => {
+      let prevented = false;
+      const full = {
+        type: "keyDown",
+        code: "",
+        control: false,
+        alt: false,
+        shift: false,
+        meta: false,
+        isAutoRepeat: false,
+        ...input,
+      };
+      pages[at]?.keys.forEach((listener) =>
+        listener({ preventDefault: () => void (prevented = true) }, full),
+      );
+      return prevented;
+    },
     views,
     partitions,
     bounds: bounds_,

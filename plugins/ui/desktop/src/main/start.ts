@@ -1,20 +1,20 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
+import { hostNameOf } from "@usepico/devices/host-name";
 import { homeFrom } from "@usepico/ui-page/home";
 import { hasOverlayTitleBar } from "../bridge.ts";
-import { pageWritten, scheme, writeLimit } from "../launch.ts";
+import { scheme } from "../launch.ts";
 import { preloadFile } from "../window-files.ts";
 import { templateOf } from "./menu.ts";
 import { codeIn } from "./code.ts";
 import { keptPreload } from "./kept-preload.ts";
-import {
-  type HomeView,
-  type HomeViewParts,
-  type HostWindow,
-  openHomeView,
-  type ViewContents,
-} from "./home-view.ts";
+import type { HomeView, HomeViewParts, HostWindow } from "./home-view.ts";
+import { openHostViews } from "./hosts/host-views.ts";
+import { openHosts } from "./hosts/hosts.ts";
+import { readHosts } from "./hosts/host-store.ts";
+import { openingOf, picoInstalledIn } from "./hosts/opening.ts";
 import { desktopOf } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
@@ -28,7 +28,7 @@ export interface ElectronParts<W extends HostWindow<V>, V extends HomeView> exte
     readonly whenReady: () => Promise<void>;
     readonly on: (event: "window-all-closed", listener: () => void) => void;
     readonly getPath: (name: "userData") => string;
-    readonly relaunch: () => void;
+    readonly relaunch: (options: { readonly args: Array<string> }) => void;
     readonly quit: () => void;
   };
   readonly protocol: Pick<Electron.Protocol, "registerSchemesAsPrivileged">;
@@ -49,49 +49,8 @@ export interface Process {
   readonly platform: NodeJS.Platform;
 }
 
-// A quit closes each window first, and a window that cancels its close cancels the quit; the last
-// window to close quits the app through window-all-closed. A BaseWindow does not close its pages first, as a
-// BrowserWindow does, so a close writes what the pages keep, then asks each page to close with its beforeunload,
-// pagehide and unload handlers. The window closes once its last page is gone, whatever closed the page, such as
-// the page's own window.close(). A handler that cancels keeps the page and the window, and the next close asks again.
-const closeOncePageWritten = <V>(window: HostWindow<V>, views: ReadonlyArray<ViewContents>) => {
-  let closing: "no" | "waiting" | "now" = "no";
-  let pages = views.length;
-  for (const view of views) {
-    view.once("destroyed", () => {
-      pages -= 1;
-      if (pages > 0) return;
-      closing = "now";
-      window.close();
-    });
-    view.on("will-prevent-unload", () => {
-      closing = "no";
-    });
-  }
-  window.on("close", (event) => {
-    if (closing === "now") return;
-    event.preventDefault();
-    if (closing === "waiting") return;
-    closing = "waiting";
-    Effect.forEach(
-      views,
-      (view) =>
-        Effect.tryPromise(() => view.executeJavaScript(`globalThis.${pageWritten}?.()`)).pipe(
-          Effect.timeout(writeLimit),
-          Effect.ignore(),
-        ),
-      { concurrency: "unbounded" },
-    ).pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          for (const view of views)
-            if (!view.isDestroyed()) view.close({ waitForBeforeUnload: true });
-        }),
-      ),
-      Effect.runFork,
-    );
-  });
-};
+// Added to the arguments of an app that starts again for new window code.
+const relaunchedFlag = "--pico-relaunched";
 
 export const start = <W extends HostWindow<V>, V extends HomeView>(
   parts: ElectronParts<W, V>,
@@ -118,7 +77,21 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
   const failedCode =
     failed === undefined || home._tag !== "Home" ? undefined : codeIn(desktopOf(home.dir, failed));
   let relaunching = false;
-  return app.whenReady().then(() => {
+  const report = (error: unknown) => {
+    if (!relaunching) throw error;
+  };
+  return app.whenReady().then(async () => {
+    const file = join(app.getPath("userData"), "hosts.json");
+    const userHome = env[platform === "win32" ? "USERPROFILE" : "HOME"] ?? homedir();
+    const opening = await openingOf({
+      argv,
+      env,
+      platform,
+      relaunched: argv.includes(relaunchedFlag),
+      file: await readHosts(file),
+      picoInstalled: picoInstalledIn,
+      nameOf: (dir) => Effect.runPromise(hostNameOf(dir, userHome)),
+    });
     const window = openWindow({
       show: false,
       width: 1024,
@@ -130,31 +103,52 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
         ? { titleBarStyle: "hidden", titleBarOverlay: true, trafficLightPosition: { x: 16, y: 14 } }
         : {}),
     });
-    // A page with other window code than this runs has the app start again, as the window code cannot
-    // replace itself.
-    const { view, load } = openHomeView(parts, {
+    let shownOnce = false;
+    // Only the page of the home the loader used may have the app start again for other window code, as the
+    // window code of any other home never runs.
+    const views = openHostViews(parts, {
       window,
-      home,
       preload,
       platform,
-      startsAgain: (code) => code !== undefined && code !== own && code !== failedCode,
+      startsAgain: (viewHome, code) =>
+        home._tag === "Home" &&
+        viewHome._tag === "Home" &&
+        viewHome.dir === home.dir &&
+        code !== undefined &&
+        code !== own &&
+        code !== failedCode,
+      // The window code cannot replace itself, so the app starts again, with the same arguments and one more that
+      // says so, and shows the host that was shown.
       relaunch: () => {
         if (relaunching) return;
         relaunching = true;
-        app.relaunch();
+        app.relaunch({
+          args: [...argv.slice(1).filter((arg) => arg !== relaunchedFlag), relaunchedFlag],
+        });
         app.quit();
       },
+      onKey: (key) => {
+        if (key._tag === "Switch") hosts.switchToPosition(key.position);
+      },
+      // Shown once the page has painted, so no frame of the window's own white comes first.
+      onPainted: () => {
+        if (shownOnce) return;
+        shownOnce = true;
+        if (!background) window.show();
+      },
     });
-    // Shown once the page has painted, so no frame of the window's own white comes first.
-    if (!background) view.webContents.once("ready-to-show", () => window.show());
+    const standard = homeFrom([], { ...env, PICO_HOME: undefined }, platform);
+    const hosts = openHosts(
+      opening,
+      file,
+      standard._tag === "Home" ? standard.dir : "",
+      (host) => void views.show(host, { focus: true }).catch(report),
+    );
     // Electron's default menu holds Close Window on Command+W, which would close the window past a dialog
     // or with pico/keys-ui off. Its close item moves to Shift+Command+W and still closes the window.
     const base = menu.current();
     if (base !== null) menu.install(templateOf(base, () => window.close(), parts.focusedContents));
-    closeOncePageWritten(window, [view.webContents]);
     // A first load answered with no content is the app starting again, not a failure.
-    return load().catch((error: unknown) => {
-      if (!relaunching) throw error;
-    });
+    return views.show(opening.shown, { focus: false }).catch(report);
   });
 };

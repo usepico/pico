@@ -128,7 +128,6 @@ describe("the view of a home", () => {
       open(b.dir);
       expect(electron.partitions.map(({ partition }) => partition)).toHaveLength(2);
       expect(new Set(electron.partitions.map(({ partition }) => partition)).size).toBe(2);
-      expect(electron.views).toHaveLength(2);
     } finally {
       a.done();
       b.done();
@@ -148,6 +147,7 @@ describe("the view of a home", () => {
 
   it("gives the page the focus when the window gets it", async () => {
     const electron = await started("/homes/a");
+    electron.ready();
     electron.emit("focus");
     expect(electron.events).toContain("focus view");
   });

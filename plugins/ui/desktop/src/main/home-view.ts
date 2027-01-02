@@ -33,6 +33,17 @@ export interface ViewSession {
   };
 }
 
+// What Electron says of a key: `code` is the physical key, as a layout does not change it.
+export interface KeyInput {
+  readonly type: string;
+  readonly code: string;
+  readonly control: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly meta: boolean;
+  readonly isAutoRepeat: boolean;
+}
+
 export interface ViewContents {
   readonly on: {
     (
@@ -40,6 +51,11 @@ export interface ViewContents {
       listener: (event: { readonly url: string; readonly preventDefault: () => void }) => void,
     ): void;
     (event: "will-prevent-unload", listener: () => void): void;
+    (event: "render-process-gone", listener: () => void): void;
+    (
+      event: "before-input-event",
+      listener: (event: { readonly preventDefault: () => void }, input: KeyInput) => void,
+    ): void;
   };
   readonly once: (event: "ready-to-show" | "destroyed", listener: () => void) => void;
   readonly isDestroyed: () => boolean;
@@ -67,11 +83,13 @@ export interface ViewContents {
 export interface HomeView {
   readonly webContents: ViewContents;
   readonly setBounds: (bounds: Electron.Rectangle) => void;
+  readonly setVisible: (visible: boolean) => void;
 }
 
 export interface HostWindow<V> {
   readonly contentView: {
     readonly addChildView: (view: V) => void;
+    readonly removeChildView: (view: V) => void;
     readonly on: (event: "bounds-changed", listener: () => void) => unknown;
   };
   readonly getContentSize: () => Array<number>;
@@ -118,9 +136,9 @@ export interface HomeViewInput<W> {
   readonly relaunch: () => void;
 }
 
-// Everything bound to one pico: its partition with the scheme handler, the permission and socket rules, the
-// bridge handlers and the view in the window. It reads no state outside its arguments, so a second home is a
-// second call.
+// Everything bound to one pico: its partition with the scheme handler, the permission and socket rules and
+// the bridge handlers, and a view that the caller places in the window. It reads no state outside its
+// arguments, so a second home is a second call.
 export const openHomeView = <W extends HostWindow<V>, V extends HomeView>(
   parts: HomeViewParts<W, V>,
   { window, home, preload, platform, startsAgain, relaunch }: HomeViewInput<W>,
@@ -179,18 +197,5 @@ export const openHomeView = <W extends HostWindow<V>, V extends HomeView>(
   );
   fromPage(openFileChannel, "open a file", (path) => open(path));
   fromPage(closeWindowChannel, "close the window", () => window.close());
-  const fit = () => {
-    const [width = 0, height = 0] = window.getContentSize();
-    view.setBounds({ x: 0, y: 0, width, height });
-  };
-  fit();
-  window.contentView.addChildView(view);
-  // A menu bar changes the content area without a "resize" of the window.
-  window.contentView.on("bounds-changed", fit);
-  // The menu's reload, zoom and developer tools act on the focused view, so the view has the focus whenever the
-  // window has it, except while developer tools hold it.
-  window.on("focus", () => {
-    if (!webContents.isDevToolsFocused()) webContents.focus();
-  });
   return { view, url, load: () => webContents.loadURL(url) };
 };

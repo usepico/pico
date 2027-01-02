@@ -154,6 +154,7 @@ describe("the file of hosts, written and read back", () => {
           expect(await readHosts(path)).toEqual({ _tag: "Read", list: now });
         }
         expect(await readdir(dir)).toEqual(played.length === 0 ? [] : ["hosts.json"]);
+        return true;
       }),
     ),
     property({ runs: 40, dailyRuns: 500, size: 30 }),

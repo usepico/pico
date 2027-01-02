@@ -25,7 +25,7 @@ import {
 } from "../../test/loop.ts";
 import {
   answeringLater,
-  failingNextStateRead,
+  failingStateReads,
   halfDoneCall,
   idleSession,
   kinds,
@@ -96,7 +96,7 @@ describe("the resume-runs hook", () => {
     Effect.gen(function* () {
       const dir = yield* openRun;
       const models = yield* scriptedModels;
-      const failing = failingNextStateRead(S1);
+      const failing = failingStateReads(S1, 1);
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
@@ -190,13 +190,11 @@ describe("the resume-runs hook", () => {
           const dir = yield* halfDoneCall;
           const calls = recordingCalls();
           const models = yield* scriptedModels;
-          const failing = failingNextStateRead(S1);
+          const failing = failingStateReads(S1, 2, true);
           const later = answeringLater();
           const request = yield* asUi(
             models,
             Effect.gen(function* () {
-              yield* settle;
-              yield* failing.arm;
               const failed = yield* Effect.result(fail("first"));
               yield* Actions.call(send, { session: S1, id: I3, text: "换根线也不行" });
               yield* later.answer(false);

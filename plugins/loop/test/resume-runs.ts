@@ -116,28 +116,33 @@ export const answeringLater = () => {
   };
 };
 
-const readsSession = Schema.is(Schema.Struct({ session: Schema.String }));
+const readsState = Schema.is(
+  Schema.Struct({
+    session: Schema.String,
+    order: Schema.Literal("desc"),
+    limit: Schema.Literal(1),
+  }),
+);
 
-export const failingNextStateRead = (session: SessionId) => {
-  let armed = false;
+export const failingStateReads = (session: SessionId, times: number, armed = false) => {
+  let remaining = times;
   return {
     arm: Effect.sync(() => {
       armed = true;
     }),
-    handler: onActionCall((value) =>
-      Effect.succeed(
+    handler: onActionCall((value) => {
+      const fails =
         armed &&
-          value.call.action === TranscriptApi.actions.read.name &&
-          value.call.by === LoopApi.name &&
-          value.decision._tag === "Continue" &&
-          readsSession(value.decision.input) &&
-          value.decision.input.session === session
-          ? {
-              call: value.call,
-              decision: ((armed = false), Decision.block("cannot read")),
-            }
-          : value,
-      ),
-    ),
+        remaining > 0 &&
+        value.call.action === TranscriptApi.actions.read.name &&
+        value.call.by === LoopApi.name &&
+        value.decision._tag === "Continue" &&
+        readsState(value.decision.input) &&
+        value.decision.input.session === session;
+      if (fails) remaining -= 1;
+      return Effect.succeed(
+        fails ? { call: value.call, decision: Decision.block("cannot read") } : value,
+      );
+    }),
   };
 };

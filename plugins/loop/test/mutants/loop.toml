@@ -3082,8 +3082,12 @@ catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title
 [[mutant]]
 id = 'loop: a send that failed before its write wakes the session'
 file = 'plugins/loop/src/run/deliver.ts'
-find = 'let writing = false;'
-replace = 'let writing = true;'
+find = '''
+        writing = false;
+        const { state, last }'''
+replace = '''
+        writing = true;
+        const { state, last }'''
 catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "wakes nothing for a send that fails before its write" }
 
 [[mutant]]

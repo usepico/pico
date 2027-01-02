@@ -62,7 +62,7 @@ describe("the end of a large text file", () => {
       expect(world.reads.map(({ offset }) => offset)).toContain(file.length - textLimit);
       expect(foot(element)).toContain("Showing the last");
       expect(world.counts.length).toBe(1);
-      expect(nth(world.counts, 0).before).toBe(end.start);
+      expect(nth(world.counts, 0).before).toBe(file.length - textLimit);
     }),
   );
 

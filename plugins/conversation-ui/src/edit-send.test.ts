@@ -47,7 +47,41 @@ const editingB = (images = false) =>
     return { daemon, element, field, before: first.at(-1)?.seq };
   });
 
+const pasteFile = (field: never, file: File) => {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.assign(event, { clipboardData: { files: [file], getData: () => "" } });
+  (field as { dispatchEvent: (event: Event) => boolean }).dispatchEvent(event);
+};
+
+const alerts = (element: {
+  readonly querySelectorAll: (
+    selector: string,
+  ) => Iterable<{ readonly textContent: string | null }>;
+}) => [...element.querySelectorAll('[role="alert"] p')].map(({ textContent }) => textContent);
+
 describe("sending an edited message", () => {
+  it.effect(
+    "shows what an edit refused under that edit only, and not under the field at the bottom",
+    () =>
+      Effect.gen(function* () {
+        const { element, field } = yield* editingB();
+        pasteFile(field, new File(["x"], "x.pdf", { type: "application/pdf" }));
+        const slot = () =>
+          element.querySelector('[data-testid="composer-ui/slot"]') ?? {
+            querySelectorAll: () => [],
+          };
+        yield* reached(() => alerts(slot()).length === 1);
+        expect(alerts(slot())).toStrictEqual([
+          "x.pdf is not a supported image type. Attach PNG, JPEG, GIF or WebP images.",
+        ]);
+        (
+          element.querySelector('[data-testid="composer-ui/edit-discard"]') as never as Clickable
+        ).click();
+        yield* reached(() => element.querySelector('[data-testid="composer-ui/slot"]') === null);
+        expect(alerts(element)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("takes the entry before the edited message back and then sends the new message", () =>
     Effect.gen(function* () {
       const { daemon, field, before } = yield* editingB();

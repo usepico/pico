@@ -13,7 +13,7 @@ Shows the box where you write a message: text, images, the model picker and Send
 
 ## How it behaves
 
-- A draft belongs to its session. Every composer of that session shows the same text.
+- The field at the bottom holds the draft of its session. An edit in a message row holds its own text, and a refused image is shown under the field that refused it.
 - Send turns into Stop while a run is open and the field is empty.
 - A message that could not be sent stays until you retry it or discard it.
 - A new chat becomes a session at its first send.

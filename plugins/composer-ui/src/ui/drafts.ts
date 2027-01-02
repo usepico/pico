@@ -103,11 +103,17 @@ const emptyDraft = (session: SessionId): Draft => ({
   messages: [],
 });
 
-const refusals = Atom.make<ReadonlyMap<SessionId, ReadonlyArray<string>>>(new Map()).pipe(
-  Atom.keepAlive,
-);
+// What each field of a session refused: the field at the bottom, and the edit at each place.
+export type Field = "bottom" | `edit ${number | "first"}`;
 
-const noRefusals: ReadonlyArray<string> = [];
+export const fieldOf = (edit: { readonly place: Seq | null } | undefined): Field =>
+  edit === undefined ? "bottom" : `edit ${edit.place ?? "first"}`;
+
+type Refusals = ReadonlyMap<Field, ReadonlyArray<string>>;
+
+const refusals = Atom.make<ReadonlyMap<SessionId, Refusals>>(new Map()).pipe(Atom.keepAlive);
+
+const noRefusals: Refusals = new Map();
 
 // The stop the user asked for in each run, which every composer showing the run reads: null while
 // pico/loop/interrupt has not failed, and the reason it did once it has. A run has no record until stopped.
@@ -182,11 +188,15 @@ export const drafts = ChangeDraft.toLayer(
 
     const refuse = (
       given: SessionId,
+      field: Field,
       f: (before: ReadonlyArray<string>) => ReadonlyArray<string>,
     ) =>
       Effect.flatMap(held.of(given), ({ session }) =>
         Effect.sync(() =>
-          registry.update(refusals, (all) => new Map(all).set(session, f(all.get(session) ?? []))),
+          registry.update(refusals, (all) => {
+            const mine = all.get(session) ?? noRefusals;
+            return new Map(all).set(session, new Map(mine).set(field, f(mine.get(field) ?? [])));
+          }),
         ),
       );
 
@@ -206,7 +216,10 @@ export const drafts = ChangeDraft.toLayer(
                     ],
               );
               if (attached)
-                yield* refuse(session, (before) => [...before, notAttached(image.name, message)]);
+                yield* refuse(session, fieldOf(edit), (before) => [
+                  ...before,
+                  notAttached(image.name, message),
+                ]);
             }),
         }),
       );
@@ -226,7 +239,7 @@ export const drafts = ChangeDraft.toLayer(
             Effect.gen(function* () {
               const kept = yield* take(session, (draft) => fail(draft, message.id, failed));
               if (kept) return;
-              yield* refuse(session, (before) => [...before, failed.reason]);
+              yield* refuse(session, "bottom", (before) => [...before, failed.reason]);
               // A message that leaves while it is Sending is one pico has, and Drafts gives a reader only
               // the newest drafts, so each gets the time to see it Failed first.
               yield* Effect.sleep("1 second");
@@ -246,7 +259,9 @@ export const drafts = ChangeDraft.toLayer(
           ),
         Attached: ({ files }) =>
           Effect.gen(function* () {
-            yield* refuse(session, () => files.filter((file) => !isImage(file)).map(notAnImage));
+            yield* refuse(session, fieldOf(edit), () =>
+              files.filter((file) => !isImage(file)).map(notAnImage),
+            );
             const images = yield* held.attach(session, files.filter(isImage), edit).pipe(
               Effect.tap(() => Effect.map(held.of(session), (draft) => show([[session, draft]]))),
               inOneTask,
@@ -264,7 +279,7 @@ export const drafts = ChangeDraft.toLayer(
           ),
         Submitted: () =>
           Effect.gen(function* () {
-            yield* refuse(session, () => []);
+            yield* refuse(session, fieldOf(edit), () => []);
             const id = InputId.make(yield* newUlid);
             if (isTurning(yield* held.of(session))) return;
             const from =
@@ -272,7 +287,7 @@ export const drafts = ChangeDraft.toLayer(
             const after = from === undefined ? undefined : yield* lines.before(session, from);
             if (edit !== undefined && from === undefined) return;
             if (from !== undefined && after === undefined) {
-              yield* refuse(session, () => [
+              yield* refuse(session, fieldOf(edit), () => [
                 "the message to edit has no entry before it in this session",
               ]);
               return;

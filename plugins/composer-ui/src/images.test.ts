@@ -124,6 +124,24 @@ describe("images in the composer", () => {
   );
 
   it.effect(
+    "that pico stopped before it answered stay attached with no line, as pico may have kept them, and go on being sent",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* composer;
+        yield* daemon.failAddNext({
+          _tag: "Failed",
+          message: "pico/images/add did not run, because pico is shutting down",
+          mayHaveRun: true,
+        });
+        pick(element, [fileOf("a.png")]);
+        yield* settled(() => daemon.added.length === 1);
+        yield* settled(() => false);
+        expect(attached(element)).toStrictEqual(["a.png"]);
+        expect(refusals(element)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines",
     () =>
       Effect.gen(function* () {

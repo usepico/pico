@@ -18,6 +18,7 @@ import {
   Change,
   ChangeDraft,
   ComposerMessage,
+  fieldOf,
   RunStop,
   SessionDraft,
   SessionRefusals,
@@ -164,10 +165,11 @@ export const ComposerView = Html.component({
       : changed;
   },
   view: (h, { asking, modelProblem, taking, open, away, seen }) => {
-    const { draft, refusals, stop, line } = h.reads;
+    const { draft, stop, line } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const items = AsyncResult.getOrElse(h.queries.row, () => h.reads.lastRow);
     const { session, answer, edit } = h.props;
+    const refusals = h.reads.refusals.get(fieldOf(edit)) ?? [];
     const folded = edit === undefined && line.slot?.holds === "Editing";
     // The panels draw for the bottom composer alone, and none takes the field's place while an older
     // version or an edit shows.

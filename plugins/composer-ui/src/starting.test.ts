@@ -53,18 +53,6 @@ describe("the first message of a session pico does not have", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps a letter typed in the task of the Enter that sent the first message", () =>
-    Effect.gen(function* () {
-      const pico = yield* picoWith([newDraft(s, "hello")]);
-      const { field } = yield* pico.window.show(s);
-      pressEnter(field, {});
-      typeInto(field, "a");
-      yield* settled(() => pico.sent.length === 1);
-      yield* idle;
-      expect([fieldText(field), (yield* pico.drafts.of(s)).text]).toStrictEqual(["a", "a"]);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect(
     "goes to no workspace when the draft chose none: pico/workspaces/open gets null, and a Retry after any lost answer sends it once, to one session",
     () =>

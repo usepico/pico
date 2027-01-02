@@ -9,7 +9,7 @@ import {
   type LayerState,
   type MenuCommand,
 } from "../../layer/bridge.ts";
-import type { LayerPage } from "../../layer/html.ts";
+import type { LayerPage } from "./html.ts";
 import type { HomeView, HostWindow, ViewContents } from "../home-view.ts";
 import { type HostKey, hostKeyListener } from "../hosts/keys.ts";
 import { decodeColors, decodeRoomSays } from "./room.ts";

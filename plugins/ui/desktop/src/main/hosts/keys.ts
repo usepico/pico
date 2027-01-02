@@ -9,7 +9,7 @@ export type HostKey =
 // Control on a Mac and Alt elsewhere, where Control+1 to 9 is the tab key of keys-ui, with the digit and no other
 // modifier. The physical key is read, so that a layout whose digits need Shift works, and AltGr, which Windows
 // reports as Control and Alt together, is left alone.
-export const hostKeyOf = (input: KeyInput, platform: NodeJS.Platform): HostKey | undefined => {
+const hostKeyOf = (input: KeyInput, platform: NodeJS.Platform): HostKey | undefined => {
   if (input.type !== "keyDown") return undefined;
   const [, digit] = /^Digit([0-9])$/u.exec(input.code) ?? [];
   if (digit === undefined) return undefined;

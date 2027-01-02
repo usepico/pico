@@ -8,6 +8,7 @@ import {
   layerBounds,
   layerPageOf,
   pageOfHome,
+  rowOf,
   shownHomes,
   windowCount,
   writeHostsFile,
@@ -47,11 +48,11 @@ const addDraft = (window: Window) =>
   });
 
 // The app's menu, as a person uses it.
-const chooseRow = async (window: Window, index: number) => {
+const chooseRow = async (window: Window, home: string) => {
   const page = layerPageOf(window);
   if (page === undefined) throw new Error("no app page");
   await page.locator("button.hosts-button").click();
-  await page.getByRole("menuitemradio").nth(index).click();
+  await rowOf(page, home).click();
 };
 
 // A key sent to the page on screen as an input event, with the modifier a platform switches by.
@@ -88,12 +89,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           await addDraft(window);
           await draft(window).fill("half a sentence");
           await first.evaluate(() => Object.assign(globalThis, { marked: true }));
-          await chooseRow(window, 1);
+          await chooseRow(window, b.home);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([b.home]);
           // The page on screen is the only one visible: Playwright makes every page run as visible, so the state
           // of the other page is read from its view.
           expect(await shownHomes(window)).toEqual([b.home]);
-          await chooseRow(window, 0);
+          await chooseRow(window, a.home);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([a.home]);
           expect(await first.evaluate(() => "marked" in globalThis)).toBe(true);
           expect(await draft(window).inputValue()).toBe("half a sentence");
@@ -137,7 +138,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const { a, b, window } = yield* twoHosts;
         yield* promise(async () => {
           await window.page.evaluate(() => localStorage.setItem("probe-of-a", "1"));
-          await chooseRow(window, 1);
+          await chooseRow(window, b.home);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([b.home]);
           await expect.poll(() => pageOfHome(window, b.home), { timeout: 30_000 }).toBeDefined();
           const pageB = pageOfHome(window, b.home);
@@ -200,7 +201,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(async () => {
           const pageOf = (home: string) =>
             expect.poll(() => pageOfHome(window, home), { timeout: 30_000 });
-          await chooseRow(window, 1);
+          await chooseRow(window, b.home);
           await pageOf(b.home).toBeDefined();
           const first = pageOfHome(window, b.home);
           await first?.evaluate(() => globalThis.close()).catch(() => {});
@@ -210,17 +211,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             "pico-dev",
           );
           // Choosing the current host opens its page again.
-          await chooseRow(window, 1);
+          await chooseRow(window, b.home);
           await pageOf(b.home).toBeDefined();
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([b.home]);
-          await chooseRow(window, 0);
+          await chooseRow(window, a.home);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([a.home]);
           // A renderer that is killed.
           await window.app.evaluate(({ webContents }, home) => {
             for (const each of webContents.getAllWebContents())
               if (decodeURIComponent(each.getURL()).includes(home)) each.forcefullyCrashRenderer();
           }, b.home);
-          await chooseRow(window, 1);
+          await chooseRow(window, b.home);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([b.home]);
           await expect
             .poll(
@@ -257,7 +258,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(a.home, userData);
         yield* promise(async () => {
           await window.page.locator(".pico-bar").waitFor({ timeout: 30_000 });
-          await chooseRow(window, 1);
+          await chooseRow(window, old);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([old]);
           await expect
             .poll(() => pageOfHome(window, old)?.locator("p").innerText(), { timeout: 30_000 })
@@ -284,7 +285,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             ),
           ).toBe(0);
           // Back on the page that leaves room, the strip is gone.
-          await chooseRow(window, 0);
+          await chooseRow(window, a.home);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([a.home]);
           await expect
             .poll(() => layerBounds(window).then((bounds) => bounds?.width ?? 0), {

@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { createHash } from "node:crypto";
 import { Theme } from "@usepico/ui/client";
-import { colorTokens } from "./bridge.ts";
+import { colorTokens } from "../../layer/bridge.ts";
 
 const defaultOf = (token: string) => {
   const value = Theme.defaults[token];

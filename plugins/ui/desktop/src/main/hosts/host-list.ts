@@ -14,6 +14,7 @@ export const SavedHost = Schema.Struct({
   routes: Schema.NonEmptyArray(Route),
 });
 export type SavedHost = typeof SavedHost.Type;
+export type HostIdText = NonNullable<SavedHost["hostId"]>;
 
 // A list that names each key once and whose current host is in it.
 export const HostList = Schema.Struct({

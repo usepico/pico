@@ -96,6 +96,7 @@ const rowOf = (host: HostRow, position: number, current: boolean, platform: stri
   row.setAttribute("role", "menuitemradio");
   row.setAttribute("aria-checked", String(current));
   row.dataset["key"] = host.key;
+  row.dataset["testid"] = "ui/desktop/host-row";
   const icon = element("span", "pico-menu-icon");
   icon.append(markElement(document, host.hostId, "16px"));
   const label = element("span", "pico-menu-name", host.name);

@@ -3,7 +3,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { layerBounds, layerPageOf, shownHomes, writeHostsFile } from "../test/hosts.ts";
+import { layerBounds, layerPageOf, rowOf, shownHomes, writeHostsFile } from "../test/hosts.ts";
 import { promise } from "../test/layout-window.ts";
 
 const id = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
@@ -40,7 +40,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "3 minutes" })(
           const poll = <A>(read: () => Promise<A> | A) => expect.poll(read, { timeout: 15_000 });
           const rows = page.getByRole("menuitemradio");
           const focused = (index: number) => () =>
-            rows.nth(index).evaluate((row) => row === document.activeElement);
+            rowOf(page, [a, b][index] ?? a).evaluate((row) => row === document.activeElement);
           const expanded = () => button.getAttribute("aria-expanded");
           yield* promise(async () => {
             await poll(() => button.innerText()).toContain("Harbor");
@@ -49,7 +49,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "3 minutes" })(
             await button.click();
             await poll(expanded).toBe("true");
             await poll(() => rows.count()).toBe(2);
-            expect(await rows.nth(0).getAttribute("aria-checked")).toBe("true");
+            expect(await rowOf(page, a).getAttribute("aria-checked")).toBe("true");
             await poll(focused(0)).toBe(true);
             await page.keyboard.press("ArrowDown");
             await poll(focused(1)).toBe(true);
@@ -69,7 +69,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "3 minutes" })(
             await poll(async () => (await layerBounds(window))?.height).toBe(44);
             await button.click();
             await poll(() => rows.count()).toBe(2);
-            await rows.nth(1).click();
+            await rowOf(page, b).click();
             await poll(() => shownHomes(window)).toEqual([b]);
             await poll(() => button.innerText()).toContain("Harbor MacBook Pro");
           });

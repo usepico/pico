@@ -308,9 +308,8 @@ it("writes a picture that reads back the same, and lays the app's page over the 
     pixels: new Uint8Array([0, 0, 0, 255, 0, 0, 0, 0]),
   };
   const laid = over(base, top, 1, 1);
-  const at = (picture: Picture, x: number, y: number) => [
-    ...picture.pixels.slice((y * picture.width + x) * 4, (y * picture.width + x) * 4 + 4),
-  ];
+  const at = (picture: Picture, x: number, y: number) =>
+    Array.from(picture.pixels.slice((y * picture.width + x) * 4, (y * picture.width + x) * 4 + 4));
   expect(at(laid, 1, 1)).toStrictEqual([0, 0, 0, 200]);
   expect(at(laid, 2, 1)).toStrictEqual([200, 200, 200, 200]);
   expect(at(laid, 0, 0)).toStrictEqual([200, 200, 200, 200]);

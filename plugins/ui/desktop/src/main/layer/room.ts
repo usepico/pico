@@ -24,5 +24,5 @@ export const decodeColors = (value: unknown): Colors | undefined => {
   return decoded._tag === "Some" ? decoded.value : undefined;
 };
 
-export const RoomSays = Schema.Struct({ start: Schema.Boolean, end: Schema.Boolean });
+const RoomSays = Schema.Struct({ start: Schema.Boolean, end: Schema.Boolean });
 export const decodeRoomSays = Schema.decodeUnknownOption(RoomSays);

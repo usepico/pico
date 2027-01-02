@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as Effect from "effect/Effect";
 import { launchIn } from "@usepico/ui-desktop/launch";
 import { partitionOf } from "@usepico/ui-desktop/socket-rule";
+import type { Page } from "playwright";
 import type { Window } from "./electron.ts";
 
 // The homes whose pages are on screen in the app's window, as the home each one was opened for, in the order of the
@@ -49,6 +50,13 @@ export const savedHosts = (userData: string) => {
 export const exited = (child: {
   once: (event: "exit", listener: (code: number | null) => void) => unknown;
 }) => Effect.promise(() => new Promise<number | null>((done) => child.once("exit", done)));
+
+// The key of the host of a home, which the app gives it, and the row that the app's menu draws for it.
+const hostKey = (home: string) =>
+  partitionOf({ _tag: "Home", serverDir: `${home}/data/@usepico/server` });
+
+export const rowOf = (page: Page, home: string) =>
+  page.locator(`[data-testid="ui/desktop/host-row"][data-key="${hostKey(home)}"]`);
 
 // Writes hosts.json into a user data folder before the app starts: the homes in order, each with the name it shows and
 // the id that its icon is drawn from, and the one shown first. The key of a host is what the app gives its home.

@@ -9,7 +9,7 @@ import {
   WebContentsView,
 } from "electron";
 import { font, script } from "pico:layer";
-import { layerPage } from "../layer/html.ts";
+import { layerPage } from "./layer/html.ts";
 import type { WindowContext } from "../window-context.ts";
 import { start } from "./start.ts";
 

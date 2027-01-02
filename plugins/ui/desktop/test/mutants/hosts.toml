@@ -344,7 +344,7 @@ catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 
 
 [[mutant]]
 id = 'desktop app layer: its page may not connect to a pico'
-file = 'plugins/ui/desktop/src/layer/html.ts'
+file = 'plugins/ui/desktop/src/main/layer/html.ts'
 find = '''    "connect-src ws://127.0.0.1:*",
 '''
 replace = ''

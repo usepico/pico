@@ -15,7 +15,7 @@
     "./launch": "./src/launch.ts",
     "./layer-bridge": "./src/layer/bridge.ts",
     "./bridge": "./src/bridge.ts",
-    "./layer-html": "./src/layer/html.ts",
+    "./layer-html": "./src/main/layer/html.ts",
     "./name-width": "./src/layer/name-width.ts",
     "./kept-preload": "./src/main/kept-preload.ts",
     "./load": "./src/main/load.ts",

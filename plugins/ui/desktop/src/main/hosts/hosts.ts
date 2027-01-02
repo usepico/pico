@@ -1,5 +1,4 @@
-import { type HostList, hostOfHome, shown, withHome, withHostId } from "./host-list.ts";
-import type { HostId } from "@usepico/devices/api";
+import { type HostIdText, hostOfHome, shown, withHome, withHostId } from "./host-list.ts";
 import { type Saved, writeHosts } from "./host-store.ts";
 import { homeOfHost, keyOfHome, type Opening, type ShownHost } from "./opening.ts";
 
@@ -66,7 +65,7 @@ export const openHosts = (
   };
 
   // Saves the id that a host's pico gave, also when it is not the one saved: the home was deleted and installed again.
-  const identify = (key: string, hostId: typeof HostId.Type) => {
+  const identify = (key: string, hostId: HostIdText) => {
     const host = list?.hosts.find((each) => each.key === key);
     if (list === undefined || host === undefined || host.hostId === hostId) return;
     list = withHostId(list, key, hostId);

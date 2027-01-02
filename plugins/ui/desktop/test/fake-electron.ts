@@ -212,8 +212,10 @@ export const fakeElectron = (
       windows.push(options);
       const window = {
         contentView: {
-          addChildView: (view, index) =>
-            void (index === undefined ? views.push(view) : views.splice(index, 0, view)),
+          addChildView: (view, index) => {
+            if (index === undefined) views.push(view);
+            else views.splice(index, 0, view);
+          },
           removeChildView: (view) => void views.splice(views.indexOf(view), 1),
           on: (event: string, listener: () => void) => void windowListeners.push([event, listener]),
         },

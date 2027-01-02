@@ -4,7 +4,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, quit } from "../test/electron.ts";
-import { layerPageOf, shownHomes, writeHostsFile } from "../test/hosts.ts";
+import { layerPageOf, rowOf, shownHomes, writeHostsFile } from "../test/hosts.ts";
 import { promise } from "../test/layout-window.ts";
 
 layer(BuiltApp.layer, { excludeTestServices: true, timeout: "3 minutes" })(
@@ -75,7 +75,7 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "3 minutes" })(
             const button = page.locator("button.hosts-button");
             await expect.poll(() => button.innerText(), { timeout: 20_000 }).toContain("Harbor");
             await button.click();
-            await page.getByRole("menuitemradio").nth(1).click();
+            await rowOf(page, b).click();
             await expect.poll(() => shownHomes(window), { timeout: 20_000 }).toEqual([b]);
             await expect
               .poll(() => button.getAttribute("aria-label"), { timeout: 10_000 })

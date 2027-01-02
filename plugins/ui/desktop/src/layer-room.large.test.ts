@@ -51,7 +51,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             .poll(() => savedHosts(userData).hosts[0]?.hostId, { timeout: 20_000 })
             .toMatch(/^[0-9a-f]{64}$/u);
           await expect
-            .poll(() => button.locator("svg.host-mark").first().getAttribute("style"), {
+            .poll(() => button.locator("svg.host-mark").getAttribute("style"), {
               timeout: 10_000,
             })
             .toContain("oklch");

@@ -2,12 +2,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-<<<<<<< HEAD
 import * as TestClock from "effect/testing/TestClock";
-=======
 import { OwnPlace } from "@usepico/files-ui/api";
 import { TabPlace } from "@usepico/ui/client";
->>>>>>> origin/main
 import { disk, dom, found, settled, show } from "../../../test/page.ts";
 
 // A browser lays the text out after it has put the place, and then shows it 1 px above the value that was set.

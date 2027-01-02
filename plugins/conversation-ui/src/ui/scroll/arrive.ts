@@ -156,6 +156,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       attributeFilter: [throughAttribute],
     });
     let lastPressHere = false;
+    let fingerRests = false;
     const person = () => {
       if (held !== null || wanted !== null || toEnd.gliding()) release();
     };
@@ -169,7 +170,17 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     };
     const scrolledByPerson = () => {
       lastPressHere = false;
+      fingerRests = false;
       person();
+    };
+    // iOS sends no wheel event, and writing the scroll under a finger stops the scroll. A finger that comes
+    // down on a held row or a kept place that waits ends the restore at once; the kept place stays as it was
+    // until the finger moves, since a finger that only rests has not read anything. A jump that waits is not
+    // ended by a touch on the rows, as for a press.
+    const touchStarted = () => {
+      if (held === null && wanted?.kept == null) return;
+      scrolledByPerson();
+      fingerRests = true;
     };
     const sends = () => {
       if (held !== null || wanted !== null) letGo();
@@ -219,6 +230,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     scroller.addEventListener("animationstart", attached);
     scroller.addEventListener("scroll", scrolled, { passive: true });
     scroller.addEventListener("wheel", scrolledByPerson, { passive: true });
+    scroller.addEventListener("touchstart", touchStarted, { passive: true });
     scroller.addEventListener("touchmove", scrolledByPerson, { passive: true });
     scroller.addEventListener("pointerdown", pressed);
     document.addEventListener("keydown", keys, { capture: true });
@@ -228,7 +240,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     // After the listeners above, so a scroll that ends a hold does so before its place is kept.
     const keep = yield* keeping(
       scroller,
-      () => restoring !== null || wanted !== null,
+      () => restoring !== null || wanted !== null || fingerRests,
       toEnd.gliding,
     );
     let sent: Set<string> | null = null;
@@ -250,6 +262,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         scroller.removeEventListener("animationstart", attached);
         scroller.removeEventListener("scroll", scrolled);
         scroller.removeEventListener("wheel", scrolledByPerson);
+        scroller.removeEventListener("touchstart", touchStarted);
         scroller.removeEventListener("touchmove", scrolledByPerson);
         scroller.removeEventListener("pointerdown", pressed);
         document.removeEventListener("keydown", keys, { capture: true });

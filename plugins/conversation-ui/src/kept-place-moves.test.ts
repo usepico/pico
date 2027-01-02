@@ -7,7 +7,7 @@ import { s1 } from "@usepico/conversation-ui/testing";
 import { UiPlugin } from "@usepico/ui/client";
 import { settled } from "@usepico/composer-ui/testing";
 import { daemonDouble, idle, reply, said, show } from "../test/conversation.ts";
-import { rowOf, scrollerOf } from "../test/stood.ts";
+import { rowOf, scrollerOf, standAt } from "../test/stood.ts";
 
 // A place store in memory: what the tab kept before, and each place it is given.
 const store = (first: Schema.Json | null) => {
@@ -280,6 +280,72 @@ describe("a conversation whose tab kept a place that is gone, late or taken over
         yield* daemon.commit([later]);
         yield* idle;
         expect(scrolled).toStrictEqual([{ top: -200, behavior: "instant" }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ends the restore of a kept place at a finger that comes down, whether it waits for its row or holds it, and not the wait for a jump",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const one = said("one");
+        yield* daemon.commit([one]);
+        const later = said("later");
+        const waiting = store({
+          atEnd: false,
+          message: later.seq,
+          type: rowTypes.user,
+          row: String(later.seq),
+          offset: 0,
+        });
+        const shown = yield* show(daemon, s1, [], [], undefined, null, undefined, waiting.place);
+        const { scroller, scrolled } = scrollerOf(shown.element);
+        yield* settled(() => rowOf(shown.element, one.seq) !== null);
+        expect(scroller.hasAttribute("data-arriving")).toBe(true);
+        scroller.dispatchEvent(new Event("touchstart"));
+        expect(scroller.hasAttribute("data-arriving")).toBe(false);
+        yield* daemon.commit([later]);
+        yield* idle;
+        expect(scrolled).toStrictEqual([]);
+        expect(waiting.kept).toStrictEqual([]);
+
+        const held = store({
+          atEnd: false,
+          message: one.seq,
+          type: rowTypes.user,
+          row: String(one.seq),
+          offset: 40,
+        });
+        const again = yield* show(daemon, s1, [], [], undefined, null, undefined, held.place);
+        const second = scrollerOf(again.element);
+        yield* settled(() => second.scrolled.length === 1);
+        second.scroller.dispatchEvent(new Event("touchstart"));
+        standAt(rowOf(again.element, one.seq) as HTMLElement, 300);
+        yield* daemon.commit([said("another")]);
+        yield* idle;
+        expect(second.scrolled).toHaveLength(1);
+        scroll(second.scroller);
+        yield* idle;
+        expect(held.kept).toStrictEqual([]);
+        second.scroller.dispatchEvent(new Event("touchmove"));
+        scroll(second.scroller);
+        yield* settled(() => held.kept.length === 1);
+
+        const jumping = yield* show(
+          daemon,
+          s1,
+          [],
+          [],
+          undefined,
+          null,
+          undefined,
+          store(null).place,
+        );
+        const third = scrollerOf(jumping.element);
+        yield* jumping.arrive({ seq: 100_000 });
+        yield* settled(() => third.scroller.hasAttribute("data-arriving"));
+        third.scroller.dispatchEvent(new Event("touchstart"));
+        expect(third.scroller.hasAttribute("data-arriving")).toBe(true);
       }).pipe(Effect.scoped),
   );
 

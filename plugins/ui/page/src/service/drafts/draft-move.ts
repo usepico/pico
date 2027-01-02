@@ -40,7 +40,10 @@ export const makeMove = ({ table, held, moves, idOf, resolve, queued, hold }: Pa
           const next = yield* moved;
           if (next !== undefined) yield* table.save(next);
           const latest = yield* moved;
-          if (latest === undefined) return from;
+          if (latest === undefined) {
+            yield* table.forget([to]);
+            return from;
+          }
           yield* hold(latest);
           yield* PubSub.publish(moves, { from, to });
           return to;

@@ -1,6 +1,8 @@
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Drafts } from "@usepico/ui/client";
@@ -81,5 +83,29 @@ it.effect(
         { text: "stays" },
       ]);
       expect((yield* drafts.of(s3)).text).toBe("stays");
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "a forget while the move of the draft is being written leaves nothing on the device",
+  () =>
+    Effect.gen(function* () {
+      const file = yield* deviceFile;
+      const { drafts, store, sql } = yield* open(file);
+      yield* drafts.update(s1, typed("first"));
+      yield* store.written;
+      const busy = yield* Deferred.make<void>();
+      yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+      yield* Effect.yieldNow;
+      const moving = yield* Effect.forkChild(drafts.move(s1, s2));
+      yield* Effect.yieldNow;
+      const forgetting = yield* Effect.forkChild(store.forget([s1]));
+      yield* Effect.yieldNow;
+      yield* Deferred.succeed(busy, undefined);
+      yield* Fiber.join(moving);
+      yield* Fiber.join(forgetting);
+      yield* store.written;
+      expect(yield* sql`SELECT 1 FROM device_drafts`).toHaveLength(0);
+      expect((yield* (yield* open(file)).drafts.of(s2)).text).toBe("");
     }).pipe(Effect.scoped),
 );

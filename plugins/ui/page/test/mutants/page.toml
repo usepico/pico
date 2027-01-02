@@ -3628,3 +3628,10 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'return wasDiscarded || each.discarded ? Effect.andThen(show, showTaken) : show;'
 replace = 'return show;'
 catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', title = "is shown as discarded at the new session, and a restore brings it back there" }
+
+[[mutant]]
+id = "page drafts: a move of a draft that was forgotten meanwhile leaves its row on the device"
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
+find = 'yield* table.forget([to]);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = "a forget while the move of the draft is being written leaves nothing on the device" }

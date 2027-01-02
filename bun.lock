@@ -12,6 +12,7 @@
         "@types/bun": "catalog:",
         "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.7/usepico-catchwire-0.1.7.tgz",
         "@usepico/page-build": "workspace:*",
+        "@usepico/release-blob": "workspace:*",
         "effect": "catalog:",
         "knip": "6.57.0",
         "lefthook": "2.2.2",
@@ -123,6 +124,12 @@
         "@usepico/device-channel": "workspace:*",
         "playwright": "catalog:",
         "wrangler": "4.177.0",
+      },
+    },
+    "packages/release-blob": {
+      "name": "@usepico/release-blob",
+      "dependencies": {
+        "effect": "catalog:",
       },
     },
     "packages/runtime": {
@@ -2786,6 +2793,8 @@
     "@usepico/relay-service": ["@usepico/relay-service@workspace:packages/relay-service"],
 
     "@usepico/relay-ui": ["@usepico/relay-ui@workspace:plugins/relay-ui"],
+
+    "@usepico/release-blob": ["@usepico/release-blob@workspace:packages/release-blob"],
 
     "@usepico/repl": ["@usepico/repl@workspace:plugins/repl"],
 

@@ -34,6 +34,7 @@ describe("publishedVersion", () => {
         "2026.1229.x",
         "2026.1229.03",
         "nightly",
+        "update",
         "",
       ]),
     ).toBe("2026.1229.0");
@@ -58,7 +59,7 @@ describe("newestVersion", () => {
   it("orders by number, not by text, and ignores tags that are not versions", () => {
     expect(newestVersion(["2026.1230.9", "2026.1230.10", "2026.1230.2"])).toBe("2026.1230.10");
     expect(newestVersion(["2026.1230.1", "2027.112.0", "2026.1231.3"])).toBe("2027.112.0");
-    expect(newestVersion(["nightly", "v2027.1.1", "2026.1230.1"])).toBe("2026.1230.1");
+    expect(newestVersion(["nightly", "update", "v2027.1.1", "2026.1230.1"])).toBe("2026.1230.1");
     expect(newestVersion(["nightly"])).toBeUndefined();
     expect(newestVersion([])).toBeUndefined();
   });

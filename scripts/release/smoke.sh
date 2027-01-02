@@ -87,6 +87,9 @@ for tool in bun cargo node; do
   if run sh -c "command -v $tool" >/dev/null; then fail "$tool is on the smoke test's PATH"; fi
 done
 
+echo "== the blob and the index rebuild bin, release and app as the archive holds them"
+bun "$(dirname "$0")/verify-blob.ts" --dist "$dist" --version "$version" --target darwin-arm64
+
 echo "== install $version into an empty home"
 installed "$dist" "$version"
 grep -q "^  open '$app' --args --home '$home'$" "$work/install.out" || fail "install.sh did not print the open command"

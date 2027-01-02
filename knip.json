@@ -6,7 +6,12 @@
   "vitest": { "config": [], "entry": ["**/*.test.{ts,tsx}"] },
   "workspaces": {
     ".": {
-      "entry": ["vitest.config.ts", "vitest.large.config.ts", "scripts/run-twice/*.ts"]
+      "entry": [
+        "vitest.config.ts",
+        "vitest.large.config.ts",
+        "scripts/release/verify-blob.ts",
+        "scripts/run-twice/*.ts"
+      ]
     },
     "packages/*": { "entry": [] },
     "packages/host": {

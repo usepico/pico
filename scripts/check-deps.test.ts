@@ -101,6 +101,7 @@ describe("layer table", () => {
     ["fts", "packages/fts/src/words.ts", "@usepico/sqlite"],
     ["time-text", "packages/time-text/src/index.ts", "@usepico/kernel-api"],
     ["ulid", "packages/ulid/src/index.ts", "@usepico/kernel-api"],
+    ["release-blob", "packages/release-blob/src/pack.ts", "@usepico/kernel-api"],
     ["highlight", "packages/highlight/src/index.ts", "@usepico/kernel-api"],
     ["relay-channel", "packages/relay-channel/src/channel.ts", "@usepico/relay-service"],
     ["relay-service", "packages/relay-service/src/worker.ts", "@usepico/kernel-api"],

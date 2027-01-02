@@ -161,7 +161,7 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
         zoomOf: (key) => views.zoomOf(key),
         onKey,
         identify: (key, id) => {
-          const decoded = Schema.decodeUnknownOption(HostId)(id);
+          const decoded = Schema.decodeOption(HostId)(id);
           if (Option.isSome(decoded)) hosts.identify(key, decoded.value);
         },
         choose: (key) => {

@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import { describe, expect, it, vi } from "@effect/vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

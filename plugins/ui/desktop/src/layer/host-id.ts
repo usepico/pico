@@ -24,5 +24,5 @@ export const askHostId = (endpoint: HostEndpoint): Promise<string | undefined> =
           ? output.hostId
           : undefined;
       }),
-    ).pipe(Effect.catch(() => Effect.succeed(undefined))),
+    ).pipe(Effect.orElseSucceed(() => undefined)),
   );

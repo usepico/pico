@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import { createHash } from "node:crypto";
 import { Theme } from "@usepico/ui/client";
 import { colorTokens } from "./bridge.ts";

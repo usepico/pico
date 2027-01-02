@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off
 import {
   chmodSync,
   mkdirSync,

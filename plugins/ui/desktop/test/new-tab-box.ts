@@ -52,18 +52,15 @@ export const groupsIn = (box: Locator) =>
     box.getByRole("listbox").evaluate((list) => {
       const within = (parent: Element, id: string) =>
         parent.querySelector(`[data-testid="palette-ui/${id}"]`);
+      const textOf = (parent: Element, id: string) => {
+        const found = within(parent, id);
+        if (found === null) throw new Error(`the box has no palette-ui/${id}`);
+        return found.textContent ?? "";
+      };
       return [...list.children].map((group) => ({
-        group:
-          within(group, "group-heading")?.textContent ??
-          (() => {
-            throw new Error("a group of the box has no heading");
-          })(),
+        group: textOf(group, "group-heading"),
         rows: [...group.querySelectorAll("[role=option]")].map((row) => ({
-          text:
-            within(row, "option-label")?.textContent ??
-            (() => {
-              throw new Error("a row of the box has no label");
-            })(),
+          text: textOf(row, "option-label"),
           detail: within(row, "option-detail")?.textContent ?? "",
           selected: row.hasAttribute("data-highlighted"),
         })),

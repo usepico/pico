@@ -109,9 +109,8 @@ const picksIn = (path: string, ast: ReturnType<typeof parsed>): ReadonlyArray<st
 export const checkTestLocators = (
   root: string,
   files: ReadonlyArray<string>,
-): ReadonlyArray<string> => {
-  return [...coveredFiles(root, files)].flatMap(([path, ast]) => picksIn(path, ast));
-};
+): ReadonlyArray<string> =>
+  [...coveredFiles(root, files)].flatMap(([path, ast]) => picksIn(path, ast));
 
 if (import.meta.main) {
   const root = join(import.meta.dirname, "..");

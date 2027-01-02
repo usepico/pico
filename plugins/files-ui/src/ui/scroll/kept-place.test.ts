@@ -12,13 +12,14 @@ import { disk, dom, found, settled, show } from "../../../test/page.ts";
 const lay = (body: HTMLElement) => {
   let top = 0;
   let height = 5000;
+  let late = false;
   Object.defineProperties(body, {
     clientHeight: { value: 500, configurable: true },
     scrollHeight: { get: () => height, configurable: true },
     scrollTop: {
       get: () => top,
       set: (value: number) => {
-        top = value >= 800 ? value - 1 : value;
+        top = value >= 800 && !late ? value - 1 : value;
       },
       configurable: true,
     },
@@ -30,6 +31,14 @@ const lay = (body: HTMLElement) => {
     },
     detached: () => {
       top = 0;
+    },
+    // The browser shows the place 1 px above the value only after it has laid the text out.
+    snapLater: () => {
+      late = true;
+    },
+    quietlyShorten: (to: number) => {
+      height = to;
+      top = Math.min(top, to - 500);
     },
     snapped: () => body.dispatchEvent(new dom.Event("scroll") as never),
     top: () => top,
@@ -145,6 +154,76 @@ describe("Holding", () => {
       }),
   );
   it.effect(
+    "keeps the stored place when a touch comes after a shrink and before its scroll event",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.scrollTo(900);
+        layout.quietlyShorten(1000);
+        body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+        layout.snapped();
+        yield* TestClock.adjust("200 millis");
+        expect(topOf(kept)).toBe(900);
+      }),
+  );
+  it.effect(
+    "keeps the restored place when the browser shows it 1 px higher soon after a scroll",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.snapLater();
+        layout.scrollTo(900);
+        layout.detached();
+        body.dispatchEvent(new dom.Event("animationstart", { bubbles: true }) as never);
+        expect(layout.top()).toBe(900);
+        layout.scrollTo(899);
+        yield* TestClock.adjust("200 millis");
+        expect(topOf(kept)).toBe(900);
+      }),
+  );
+  it.effect(
     "keeps the pixel at which a momentum scroll stops, which it reports one pixel at a time",
     () =>
       Effect.gen(function* () {
@@ -210,8 +289,8 @@ describe("Holding", () => {
       layout.detached();
       body.dispatchEvent(new dom.Event("animationstart", { bubbles: true }) as never);
       expect(layout.top()).toBe(899);
-      layout.detached();
       body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+      layout.detached();
       for (const resize of resized) resize();
       expect(layout.top()).toBe(0);
     }).pipe(Effect.scoped),

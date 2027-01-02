@@ -2481,3 +2481,32 @@ file = 'plugins/files-ui/src/bytes.ts'
 find = 'hash: kept.hash, viewer: h.props.viewer }'
 replace = 'hash: kept.hash, viewer: undefined }'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-pdf.large.test.ts', harness = 'vitest-large', title = "comes back at the page and the part of it that its reader left, or went to with a link, after another tab and another file, a move to a new Space, a reload, and a restart at another width" }
+
+[[mutant]]
+id = 'files-ui place: a restore leaves the follow of an earlier scroll, which keeps the 1 px snap as the reader'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''          moving = false;
+          latest += 1;
+        }
+        rest = node.scrollTop;'''
+replace = '''        }
+        rest = node.scrollTop;'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the restored place when the browser shows it 1 px higher soon after a scroll" }
+
+[[mutant]]
+id = 'files-ui place: a touch after a shrink lets the queued scroll event be kept as the reader'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''        rest = node.scrollTop;
+        block = blockIn(node);
+      };'''
+replace = '''        block = blockIn(node);
+      };'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the stored place when a touch comes after a shrink and before its scroll event" }
+
+[[mutant]]
+id = 'files-ui place: a touch leaves the restoring armed, so a resize puts the place back under the finger'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''      const onTouch = () => {
+        armed = false;'''
+replace = '''      const onTouch = () => {'''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not put the place back once a finger is on the page" }

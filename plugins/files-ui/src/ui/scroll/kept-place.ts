@@ -162,6 +162,9 @@ export const Holding = Mount.make(
         if (!armed || goal === null || node.clientHeight === 0) return;
         if (Math.abs(node.scrollTop - Math.min(goal, reach())) > 1) {
           node.scrollTop = goal;
+          // A follow of an earlier scroll would keep the browser's 1 px snap of this place as the reader's.
+          moving = false;
+          latest += 1;
         }
         rest = node.scrollTop;
         if (goal <= reach() && anchoring) armed = false;
@@ -173,9 +176,9 @@ export const Holding = Mount.make(
       let latest = 0;
       const stopped = () => {
         moving = false;
-        const top = Math.round(node.scrollTop);
+        const top = node.scrollTop;
         if (node.clientHeight > 0 && rest !== null && top !== rest && Math.abs(top - rest) <= 1)
-          keep(top, blockIn(node));
+          keep(Math.round(top), blockIn(node));
       };
       const follow = () => {
         moving = true;
@@ -203,6 +206,7 @@ export const Holding = Mount.make(
       const onTouch = () => {
         armed = false;
         wanted = Math.round(node.scrollTop);
+        rest = node.scrollTop;
         block = blockIn(node);
       };
       const onScrolled = (event: Event) => {

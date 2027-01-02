@@ -106,22 +106,24 @@ describe("the places of the phone's pages", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect("are gone for every page when the stored stack cannot be read", () =>
-    Effect.gen(function* () {
-      const device = yield* file;
-      const store = yield* KeyValueStore.KeyValueStore;
-      const first = yield* showOver(device);
-      yield* first.open(item("a"));
-      scrollTo(first, { top: 900 });
-      yield* first.places.written;
-      yield* first.close;
+  it.effect(
+    "are gone for the pages above the session list when the stored stack cannot be read",
+    () =>
+      Effect.gen(function* () {
+        const device = yield* file;
+        const store = yield* KeyValueStore.KeyValueStore;
+        const first = yield* showOver(device);
+        yield* first.open(item("a"));
+        scrollTo(first, { top: 900 });
+        yield* first.places.written;
+        yield* first.close;
 
-      yield* store.set(stackKey, "[{");
-      const second = yield* showOver(device);
-      expect(idsOf(second)).toStrictEqual(["home"]);
-      yield* second.open(item("a"));
-      expect(found(second)).toStrictEqual([null]);
-    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+        yield* store.set(stackKey, "[{");
+        const second = yield* showOver(device);
+        expect(idsOf(second)).toStrictEqual(["home"]);
+        yield* second.open(item("a"));
+        expect(found(second)).toStrictEqual([null]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
   it.effect("the page of a draft that moved keeps its id, and the next page does not take it", () =>

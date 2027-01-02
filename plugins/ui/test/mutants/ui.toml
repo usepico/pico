@@ -903,3 +903,10 @@ file = 'plugins/ui/src/frame/frame.html'
 find = '"touchstart",'
 replace = '"touchstart-x",'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "leave a new version where it is when a finger touches it while it is too short for the place of its reader, and its image then makes it tall enough" }
+
+[[mutant]]
+id = "ui frame: the load of a page under a finger puts it at its place"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (!touched && scrollY === placed && wanted > 0) place();'
+replace = 'if (scrollY === placed && wanted > 0) place();'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "leave a new version where it is when a finger touches it while it is too short for the place of its reader, and its image then makes it tall enough" }

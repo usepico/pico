@@ -2522,3 +2522,10 @@ file = 'plugins/ui/mobile/src/app/view/bar.ts'
 find = '$.model.held ??'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the first finger when a second one lands while it is still down" }
+
+[[mutant]]
+id = "phone pages: the ids are made anew after a restart, so a new page takes the id of a closed one"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'made = Math.max(0, ...pages.map(({ id }) => Number(idPattern.exec(id)?.[1] ?? 0)));'
+replace = 'made = 0;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/places.property.test.ts', title = "keep their ids and order, and each its own place, and a new page finds none" }

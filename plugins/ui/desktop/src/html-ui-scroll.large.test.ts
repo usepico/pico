@@ -228,11 +228,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const clamped = yield* promise(scrolled);
         expect(clamped).toBeLessThan(900);
         yield* promise(() =>
-          long
-            .locator("#tall")
-            .evaluate((body) =>
-              body.dispatchEvent(new TouchEvent("touchstart", { bubbles: true })),
-            ),
+          long.locator("#tall").evaluate((body) => {
+            const scrollTo = window.scrollTo.bind(window);
+            Object.assign(window, {
+              writes: 0,
+              scrollTo: (...args: Parameters<typeof window.scrollTo>) => {
+                Object.assign(window, { writes: Number(Reflect.get(window, "writes")) + 1 });
+                scrollTo(...args);
+              },
+            });
+            body.dispatchEvent(new TouchEvent("touchstart", { bubbles: true }));
+          }),
         );
         release();
         yield* settled(
@@ -243,6 +249,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* Effect.sleep("2 seconds");
         expect(yield* promise(scrolled)).toBe(clamped);
+        expect(
+          yield* promise(() => long.locator("html").evaluate(() => Reflect.get(window, "writes"))),
+        ).toBe(0);
       }).pipe(Effect.scoped),
     300_000,
   );

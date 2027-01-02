@@ -3590,7 +3590,7 @@ id = "desktop view: the page does not follow the window's content area"
 file = 'plugins/ui/desktop/src/main/home-view.ts'
 find = '''  window.contentView.on("bounds-changed", fit);'''
 replace = ''''''
-catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'fills the window with the page, as its content area changes, and closes the page with the window' }
+catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'fills the window with the page, as its content area changes' }
 
 [[mutant]]
 id = 'desktop view: the page gets no focus with its window'
@@ -3611,7 +3611,7 @@ id = 'desktop main: the window closes without closing its page first'
 file = 'plugins/ui/desktop/src/main/start.ts'
 find = '''Effect.andThen(Effect.forEach(views, closePage, { concurrency: "unbounded" })),'''
 replace = '''Effect.andThen(Effect.succeed([true])),'''
-catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "runs the beforeunload, pagehide and unload handlers of the page and of a sandboxed frame when the window closes" }
+catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "runs the beforeunload, pagehide and unload handlers of the page and the frame when the window closes" }
 
 [[mutant]]
 id = 'desktop main: a page that cancels its close is closed anyway'
@@ -3625,4 +3625,4 @@ id = 'desktop main: a window whose page cancelled its close cannot be closed aga
 file = 'plugins/ui/desktop/src/main/start.ts'
 find = '''} else closing = "no";'''
 replace = '''} else closing = "waiting";'''
-catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "stays open when a beforeunload handler cancels, asks again at the next close, and closes once the handler lets go" }
+catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "stays open while a beforeunload handler cancels, asks again at each close, and closes once the handler lets go" }

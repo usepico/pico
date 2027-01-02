@@ -2604,7 +2604,7 @@ fn version_directories_no_slot_names_are_removed_when_the_launcher_starts() {
 }
 
 #[test]
-fn after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff() {
+fn after_the_restricted_start_failed_current_starts_at_once_with_a_fresh_backoff() {
     let sandbox = Sandbox::new("roll-back-now");
     sandbox.install("v1", &["exit=1", "ready"]);
     sandbox.set_current("v1");
@@ -2688,7 +2688,7 @@ fn a_sweep_cut_short_by_a_crash_is_finished_when_the_next_launcher_starts() {
 }
 
 #[test]
-fn a_third_attempt_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff() {
+fn a_restricted_start_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff() {
     let sandbox = Sandbox::new("spawn-fail-roll-back");
     sandbox.install("v1", &["exit=1", "ready"]);
     sandbox.set_current("v1");
@@ -3253,4 +3253,41 @@ fn a_launcher_killed_in_the_middle_of_a_failing_trial_goes_on_from_the_failed_st
         log.iter().any(|line| line.event == "rolled-back")
     });
     assert_eq!(sandbox.status()["staged"], Value::Null);
+}
+
+#[test]
+fn exit_3_on_trial_starts_the_count_over() {
+    let sandbox = Sandbox::new("trial-exit-3-resets");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["exit=1", "exit=3", "exit=1", "ready"]);
+    let _launcher = sandbox.launch(&FAST);
+
+    wait_for("four spawns", WAIT, || {
+        Some(restricted_spawns(&sandbox, "v2")).filter(|spawns| spawns.len() == 4)
+    });
+    assert_eq!(restricted_spawns(&sandbox, "v2"), [false; 4]);
+}
+
+#[test]
+fn a_crash_records_no_problems_from_an_older_refusal() {
+    let sandbox = Sandbox::new("stale-refusal");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["exit=1"]);
+    fs::write(
+        sandbox.home.join("state/start-refused.json"),
+        r#"{"problems":[{"plugins":[],"message":"an older refusal"}]}"#,
+    )
+    .unwrap();
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the rollback", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+
+    let text = fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap();
+    assert!(!text.contains("an older refusal"), "{text}");
+    assert!(!sandbox.home.join("state/start-refused.json").exists());
 }

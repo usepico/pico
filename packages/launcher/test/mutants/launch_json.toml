@@ -80,25 +80,19 @@ replace = 'match File::options().create(true).append(true).open(&path).map(Some)
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_gives_up_with_75_while_another_process_holds_launch_json' }
 
 [[mutant]]
-id = 'the staged attempts are written as 0'
+id = 'the staged failures are written as none'
 file = 'packages/launcher/src/launch_json.rs'
-find = '''
-                staged.attempts
-'''
-replace = '''
-                0
-'''
+find = '"failures": failure::list_json(&staged.failures),'
+replace = '"failures": failure::list_json(&[]),'
 catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_state_reads_back_what_it_writes' }
 
 [[mutant]]
-id = 'a staged slot without attempts is read as a fresh stage'
+id = 'staged failures that are not a list are read as none'
 file = 'packages/launcher/src/launch_json.rs'
 find = '''
-.ok_or_else(|| {
-                    format!('''
-replace = '''
-.or(Some(0)).ok_or_else(|| {
-                    format!('''
+            failures: failure::list_from_json(staged.get("failures"))
+                .map_err(|why| format!("staged.{why}"))?,'''
+replace = '            failures: failure::list_from_json(staged.get("failures")).unwrap_or_default(),'
 catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }
 
 [[mutant]]

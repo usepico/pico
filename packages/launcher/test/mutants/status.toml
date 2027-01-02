@@ -5,7 +5,7 @@ find = '''
         state.running = None;
 '''
 replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_the_trial' }
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_killed_launcher_shows_no_running_version_and_costs_the_trial_no_try' }
 
 [[mutant]]
 id = 'status creates the launch.json lock'
@@ -49,8 +49,14 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_report
 [[mutant]]
 id = 'status shows a killed launcher from its stale record'
 file = 'packages/launcher/src/status.rs'
-find = '(true, Some(Record::Running { pid, daemon })) =>'
-replace = '(_, Some(Record::Running { pid, daemon })) =>'
+find = '''
+        (
+            true,
+            Some(Record::Running {'''
+replace = '''
+        (
+            _,
+            Some(Record::Running {'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_reports_the_code_a_launcher_quit_with_until_the_next_launcher_takes_the_lock' }
 
 [[mutant]]
@@ -76,10 +82,10 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follow
 id = 'status reports a stopping launcher as running'
 file = 'packages/launcher/src/status.rs'
 find = '''
-                daemon: None,
+                failures: Vec::new(),
                 stopping: true,'''
 replace = '''
-                daemon: None,
+                failures: Vec::new(),
                 stopping: false,'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }
 
@@ -91,3 +97,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_half_written_record_left_by_a_killed_launcher_reads_as_none_and_a_new_launcher_starts' }
+
+[[mutant]]
+id = 'status shows no failed starts of the launcher'
+file = 'packages/launcher/src/status.rs'
+find = '"failures": failure::list_json(&launcher.failures),'
+replace = '"failures": failure::list_json(&[]),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }

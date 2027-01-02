@@ -3131,6 +3131,17 @@ fn a_refused_start_records_its_problems_and_a_crash_records_its_last_lines() {
     assert_eq!(record["failures"][0]["code"], 79);
     assert!(record["failures"][0].get("lines").is_none());
     assert!(record["failures"][1].get("problems").is_none());
+    let lines = record["failures"][1]["lines"].as_array().unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.as_str().unwrap().ends_with("on stdout"))
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.as_str().unwrap().ends_with("on stderr"))
+    );
     assert!(
         record["failures"][1]["lines"][0]
             .as_str()
@@ -3290,4 +3301,22 @@ fn a_crash_records_no_problems_from_an_older_refusal() {
     let text = fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap();
     assert!(!text.contains("an older refusal"), "{text}");
     assert!(!sandbox.home.join("state/start-refused.json").exists());
+}
+
+#[test]
+fn a_failed_start_of_a_superseded_trial_is_not_charged_to_the_newer_version() {
+    let sandbox = Sandbox::new("superseded-failure");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["await=go exit=1"]);
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the v2 spawn", |log| !log.is_empty());
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["ready"]);
+    fs::write(sandbox.version_dir("v2").join("go"), "").unwrap();
+
+    let log = sandbox.wait_log("the v3 spawn", |log| Sandbox::spawns(log).len() == 2);
+    assert_eq!(trail(&log)[2], ("v3", "spawn", Some(1)));
+    assert_eq!(sandbox.status()["staged"]["failures"], json!([]));
 }

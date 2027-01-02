@@ -66,7 +66,7 @@ id = 'the start refused exit code is 80'
 file = 'packages/launcher/src/exit.rs'
 find = 'pub const START_REFUSED: u8 = 79;'
 replace = 'pub const START_REFUSED: u8 = 80;'
-catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::each_daemon_exit_maps_to_what_the_launcher_does_next' }
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::a_restricted_current_daemon_quits_with_its_code_on_a_refusal' }
 
 [[mutant]]
 id = 'a restricted trial that exits 79 ends the launcher'

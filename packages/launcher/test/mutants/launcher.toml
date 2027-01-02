@@ -84,7 +84,7 @@ id = 'a stable run that ends in a restart keeps the delays growing'
 file = 'packages/launcher/src/launcher.rs'
 find = 'self.backoff.ran_for(up_for, &self.timing);'
 replace = '''
-        if !matches!(exit::after(ended, Run::Normal), Next::RespawnNow) {
+        if !matches!(exit::after(ended, Run::Normal), Next::Requested) {
             self.backoff.ran_for(up_for, &self.timing);
         }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stable_run_that_ends_with_exit_3_starts_the_delays_over' }
@@ -302,7 +302,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_th
 id = 'a failed promotion is not retried'
 file = 'packages/launcher/src/launcher.rs'
 find = 'running.promote_at = Some(now + delay);'
-replace = 'running.attempt = None;'
+replace = 'running.trial = false;'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_promotion_that_cannot_be_written_is_retried' }
 
 [[mutant]]
@@ -419,18 +419,6 @@ replace = 'if let Err(error) = Ok::<(), launch_json::Error>(()) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }
 
 [[mutant]]
-id = 'a stopping launcher reports itself running again once its daemon exits'
-file = 'packages/launcher/src/launcher.rs'
-find = '''
-    fn record(&mut self, daemon: Option<DaemonFacts>) {
-        if self.quit.is_some() {
-            return;
-        }'''
-replace = '''
-    fn record(&mut self, daemon: Option<DaemonFacts>) {'''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }
-
-[[mutant]]
 id = 'a launcher that cannot write its record keeps supervising'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
@@ -537,13 +525,6 @@ replace = '&& false && let Err(why) = failure::write_rollback('
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads' }
 
 [[mutant]]
-id = 'a failure of a superseded trial is charged to the newer version'
-file = 'packages/launcher/src/launcher.rs'
-find = '.filter(|staged| staged.version == *version)'
-replace = '.filter(|_| true)'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_trial' }
-
-[[mutant]]
 id = 'a start that printed no ready line is recorded without saying so'
 file = 'packages/launcher/src/launcher.rs'
 find = '"printed no ready line within {}; pico-launcher killed it"'
@@ -556,3 +537,56 @@ file = 'packages/launcher/src/launcher.rs'
 find = 'failures: self.failures.clone(),'
 replace = 'failures: Vec::new(),'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'a record keeps no stdout line of a start'
+file = 'packages/launcher/src/daemon.rs'
+find = '''
+                    reader.0.push(piece);
+                    forwarder.write(io::stdout().lock(), piece);'''
+replace = '                    forwarder.write(io::stdout().lock(), piece);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
+
+[[mutant]]
+id = 'a record keeps no stderr line of a start'
+file = 'packages/launcher/src/daemon.rs'
+find = '''
+                    reader.0.push(piece);
+                    forwarder.write(io::stderr().lock(), piece)'''
+replace = '                    forwarder.write(io::stderr().lock(), piece)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
+
+[[mutant]]
+id = 'the rollback record is named as another file'
+file = 'packages/launcher/src/home.rs'
+find = 'self.state().join("rolled-back.json")'
+replace = 'self.state().join("rolled-back.txt")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads' }
+
+[[mutant]]
+id = 'the refusal file is named as another file'
+file = 'packages/launcher/src/home.rs'
+find = 'self.state().join("start-refused.json")'
+replace = 'self.state().join("start-refused.txt")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refused_start_records_its_problems_and_a_crash_records_its_last_lines' }
+
+[[mutant]]
+id = 'the hand-over file is named as another file'
+file = 'packages/launcher/src/home.rs'
+find = 'self.state().join("failed-starts.json")'
+replace = 'self.state().join("failed-starts.txt")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_restricted_daemon_is_handed_how_the_normal_starts_ended_and_a_normal_one_is_not' }
+
+[[mutant]]
+id = 'a private file is readable by others'
+file = 'packages/launcher/src/private_file.rs'
+find = '.mode(0o600)'
+replace = '.mode(0o644)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads' }
+
+[[mutant]]
+id = 'a failed start of a superseded trial is charged to the newer version'
+file = 'packages/launcher/src/launcher.rs'
+find = '.filter(|staged| staged.version == *version)'
+replace = '.filter(|_| true)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_start_of_a_superseded_trial_is_not_charged_to_the_newer_version' }

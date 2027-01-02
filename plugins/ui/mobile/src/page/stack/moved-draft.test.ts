@@ -61,7 +61,10 @@ describe("the phone's stack of pages and the drafts that move", () => {
         yield* Context.get(first.context, DraftStore).written;
         // The stack the page saved before it followed.
         const kv = yield* KeyValueStore.KeyValueStore;
-        yield* kv.set(stackKey, `[{"id":"page-1","tab":{"feature":"acme/todo/item","props":{"id":"${old}"}}}]`);
+        yield* kv.set(
+          stackKey,
+          `[{"id":"page-1","tab":{"feature":"acme/todo/item","props":{"id":"${old}"}}}]`,
+        );
         yield* first.close;
 
         const second = yield* showWith<Drafts | DraftStore>(real());

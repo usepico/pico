@@ -23,16 +23,7 @@ import { watchCovered } from "./covered.ts";
 import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
 import { keepPresses } from "./press.ts";
 import { makeSlide } from "./slide.ts";
-import {
-  back,
-  makeIds,
-  opened,
-  type Page,
-  restored,
-  type Stack,
-  start,
-  topOf,
-} from "./stack.ts";
+import { back, makeIds, opened, type Page, restored, type Stack, start, topOf } from "./stack.ts";
 
 // The plugins as the menu lists them on home: without home itself.
 const besidesHome = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Plugin> =>

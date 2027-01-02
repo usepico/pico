@@ -9,7 +9,14 @@ import * as Mount from "effect/ui/Mount";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Arrivals, Daemon, type DaemonFailed, Layout, TabPlace, UiPlugin } from "@usepico/ui/client";
+import {
+  Arrivals,
+  Daemon,
+  type DaemonFailed,
+  Layout,
+  TabPlace,
+  UiPlugin,
+} from "@usepico/ui/client";
 import { Todo, TodoApi } from "./api.ts";
 import { TodoEdit, TodoItem, TodoList } from "./features.ts";
 
@@ -119,12 +126,13 @@ const encodePlace = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const Received = Mount.make(
   "acme/todo/Received",
   { args: {} },
-  (
-    element: {
-      readonly setAttribute: (name: string, value: string) => void
-      readonly addEventListener: (type: string, listener: (event: CustomEvent<Schema.Json>) => void) => void
-    },
-  ) =>
+  (element: {
+    readonly setAttribute: (name: string, value: string) => void;
+    readonly addEventListener: (
+      type: string,
+      listener: (event: CustomEvent<Schema.Json>) => void,
+    ) => void;
+  }) =>
     Effect.gen(function* () {
       const arrivals = yield* Arrivals;
       const place = yield* TabPlace;

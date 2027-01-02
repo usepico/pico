@@ -265,7 +265,10 @@ export const showOver = (file: string, pico = "a/") =>
     return {
       ...phone,
       places,
-      close: Effect.andThen(places.written, Effect.andThen(phone.close, Scope.close(scope, Exit.void))),
+      close: Effect.andThen(
+        places.written,
+        Effect.andThen(phone.close, Scope.close(scope, Exit.void)),
+      ),
     };
   });
 

@@ -25,7 +25,10 @@ const found = (phone: Phone) =>
 
 // The reader scrolls the page in view to a place.
 const scrollTo = (phone: Phone, place: { readonly top: number }) =>
-  phone.inView()[0]?.querySelector("article")?.dispatchEvent(new CustomEvent("acme-keep", { detail: place }));
+  phone
+    .inView()[0]
+    ?.querySelector("article")
+    ?.dispatchEvent(new CustomEvent("acme-keep", { detail: place }));
 
 const idsOf = (phone: Phone) => phone.shown().map((page) => page.dataset["tab"]);
 

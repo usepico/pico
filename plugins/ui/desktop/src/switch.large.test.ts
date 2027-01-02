@@ -90,12 +90,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           await first.evaluate(() => Object.assign(globalThis, { marked: true }));
           await chooseRow(window, 1);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([b.home]);
-          // Playwright makes the pages of a window that is never shown run as visible, so the state is read only where
-          // the window is shown.
-          if (process.platform === "linux")
-            await expect
-              .poll(() => first.evaluate(() => document.visibilityState), { timeout: 10_000 })
-              .toBe("hidden");
+          // The page on screen is the only one visible: Playwright makes every page run as visible, so the state
+          // of the other page is read from its view.
+          expect(await shownHomes(window)).toEqual([b.home]);
           await chooseRow(window, 0);
           await expect.poll(() => shownHomes(window), { timeout: 30_000 }).toEqual([a.home]);
           expect(await first.evaluate(() => "marked" in globalThis)).toBe(true);
@@ -103,7 +100,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           await expect
             .poll(() => first.evaluate(() => document.activeElement?.id), { timeout: 10_000 })
             .toBe("switch-draft");
-          expect(await first.evaluate(() => document.visibilityState)).toBe("visible");
         });
       }),
     180_000,

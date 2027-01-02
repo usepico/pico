@@ -31,7 +31,7 @@ describe("pico/files-tools/edit's text", () => {
     );
     expect(edit.input.fields.input.ast.annotations?.description).toBe(
       `Patch text in this Lark grammar:\n${replaced(editGrammar("hashline") ?? "", [
-        ["begin_patch file_patch+ end_patch", "begin_patch file_patch end_patch"],
+        ["start: begin_patch file_patch+", "start: begin_patch file_patch"],
       ])}`,
     );
   });

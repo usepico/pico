@@ -87,6 +87,7 @@ export const modelCaller =
           signal: guard.signal,
           fetch: asBuiltTransport(target, guard.fetch),
           onSseEvent: guard.onSseEvent,
+          onProviderRetry: guard.onProviderRetry,
           loopGuard: { enabled: false },
           acceptEmptyResponse: true,
           ...(cacheKey === undefined ? {} : { sessionId: cacheKey }),
@@ -99,6 +100,7 @@ export const modelCaller =
           );
       });
       const first = guard.failure();
+      const declined = guard.declined();
       const answer =
         !guard.stopped() &&
         "message" in sent &&
@@ -117,9 +119,11 @@ export const modelCaller =
                 first.after ?? extractProviderRetryHint(target.provider, first.message),
                 first.status,
               )
-            : "error" in sent
-              ? rejected(sent.error)
-              : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
+            : declined !== undefined
+              ? { _tag: "Rejected", ...declined }
+              : "error" in sent
+                ? rejected(sent.error)
+                : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
       const refusal = key.refusal();
       const error: ModelError =
         refusal === undefined

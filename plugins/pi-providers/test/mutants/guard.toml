@@ -191,3 +191,34 @@ file = 'plugins/pi-providers/src/model-call/transport.ts'
 find = '    (target.provider === "anthropic" && target.api === "anthropic-messages" ? coworkFetch : fetch);'
 replace = '    fetch;'
 catcher = { test = 'plugins/pi-providers/src/model-call/transport.test.ts', title = "sends what pi-ai's own transport sends, for a direct Anthropic model behind a proxy, with an extra CA" }
+
+[[mutant]]
+id = 'pi-providers: pi-ai waits out a refusal and sends its request again'
+file = 'plugins/pi-providers/src/model-call/retry-guard.ts'
+find = '''
+      stop();
+    },
+    declined:'''
+replace = '''
+    },
+    declined:'''
+catcher = { test = 'plugins/pi-providers/src/model-call/retry-guard.test.ts', title = 'google-interactions: a 403 that pi-ai would wait out and resend is rejected with its text after one request' }
+
+[[mutant]]
+id = 'pi-providers: a tool call the model wrote as text runs'
+file = 'plugins/pi-providers/src/model-call/call-model.ts'
+find = '''
+          acceptEmptyResponse: true,
+'''
+replace = '''
+          acceptEmptyResponse: true,
+          textToolCalls: true,
+'''
+catcher = { test = 'plugins/pi-providers/src/model-call/text-call.test.ts', title = 'is not run as the tool it spells, and the next request tells the model that nothing ran' }
+
+[[mutant]]
+id = 'pi-providers: a keep-alive comment in the event stream fails the call'
+file = 'plugins/pi-providers/src/model-call/retry-guard.ts'
+find = 'if (comment !== undefined || data === "[DONE]") return;'
+replace = 'if (data === "[DONE]") return;'
+catcher = { test = 'plugins/pi-providers/src/model-call/retry-guard.test.ts', title = 'keep-alive comments leave a valid reply intact' }

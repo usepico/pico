@@ -38,8 +38,8 @@ catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = 'shows the mo
 [[mutant]]
 id = 'files-tools: edit grammar still takes several files'
 file = 'plugins/files-tools/src/edit-text.ts'
-find = 'begin_patch file_patch end_patch'
-replace = 'begin_patch file_patch+ end_patch'
+find = 'start: begin_patch file_patch\nbegin_patch'
+replace = 'start: begin_patch file_patch+\nbegin_patch'
 catcher = { test = 'plugins/files-tools/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]

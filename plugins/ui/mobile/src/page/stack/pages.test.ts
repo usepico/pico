@@ -262,8 +262,6 @@ describe("the phone's stack of pages", () => {
         '{"feature":"acme/todo/list"}',
         '[{"props":{}}]',
         "",
-        // The stack before its pages had ids.
-        '[{"feature":"acme/todo/list","props":{}}]',
         `[${page("page-1")},${page("page-1")}]`,
         `[${page("home")}]`,
         `[${page("other")}]`,

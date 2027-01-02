@@ -31,6 +31,9 @@ const lay = (body: HTMLElement) => {
     },
     snapped: () => body.dispatchEvent(new dom.Event("scroll") as never),
     top: () => top,
+    grow: (to: number) => {
+      height = to;
+    },
     shorten: (to: number) => {
       height = to;
       top = Math.min(top, to - 500);
@@ -96,11 +99,48 @@ describe("Holding", () => {
       const body = element.querySelector("[role=region]") as unknown as HTMLElement;
       const layout = lay(body);
       layout.scrollTo(900);
+      body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
       layout.shorten(1000);
       expect(layout.top()).toBe(500);
       yield* TestClock.adjust("200 millis");
       expect(topOf(kept)).toBe(900);
     }),
+  );
+  it.effect(
+    "keeps where the reader scrolls to in content that grew to end there, after a touch",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.scrollTo(900);
+        layout.shorten(600);
+        layout.detached();
+        body.dispatchEvent(new dom.Event("touchstart", { bubbles: true }) as never);
+        layout.grow(1000);
+        expect(topOf(kept)).toBe(900);
+        layout.scrollTo(500);
+        expect(topOf(kept)).toBe(500);
+      }),
   );
   it.effect(
     "keeps the pixel at which a momentum scroll stops, which it reports one pixel at a time",

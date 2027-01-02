@@ -174,8 +174,11 @@ export const Holding = Mount.make(
         follow();
       };
       // A finger on the page ends the restoring, since writing scrollTop stops a momentum scroll and fights a drag.
+      // Where the page stands is then the place to guard, and the stored place stays until the reader scrolls.
       const onTouch = () => {
         armed = false;
+        wanted = Math.round(node.scrollTop);
+        block = blockIn(node);
       };
       const onScrolled = (event: Event) => {
         const top = Scrolled.topOf(event);

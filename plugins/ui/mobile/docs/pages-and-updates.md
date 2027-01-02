@@ -28,7 +28,7 @@ The saved stack holds each page's id with its tab, and the device database holds
 
 - Closing a page ends its place. Opening the same file again starts at its top.
 - A link that names a line goes to that line, not to the kept place.
-- A stack that cannot be read, or one saved before pages had ids, starts at the session list, and every place goes.
+- A stack that cannot be read starts at the session list, and every place goes.
 
 ## Leaving
 

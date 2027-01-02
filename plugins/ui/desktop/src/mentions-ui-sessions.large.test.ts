@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { a, b, conversation, inputsOf } from "../test/drafts.ts";
+import { a, b, conversation, inputsOf, open } from "../test/drafts.ts";
 import { BuiltApp, envWith, openApp, quit } from "../test/electron.ts";
 import {
   click,
@@ -24,7 +24,6 @@ import {
   work,
 } from "../test/mentions-window.ts";
 import { FirstParty, startDaemon } from "../test/pico.ts";
-import { storedLayout } from "../test/presets.ts";
 import { spaceTitled } from "../test/space-title.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -148,10 +147,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { home, window, field } = yield* opened();
         const { page } = window;
-        // A reload right after a change of tab can bring back the tab from before (#833), so the layout with a is stored first.
-        yield* settled(storedLayout(window), (layout) => layout?.includes(a) === true);
+        // A reload right after a change of tab can bring back the tab from before (#833), so a is opened again after it.
         yield* slowPico(window, 700);
-        yield* promise(() => field.waitFor());
+        yield* open(window, a);
         yield* promise(() => sessionRow(window, b).waitFor());
 
         yield* promise(() => field.click());

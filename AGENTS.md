@@ -179,6 +179,10 @@ A test file that takes more than 15 seconds on the PR runner, or starts a browse
 slow test: name it `*.large.test.ts`. A PR runs only the slow tests it edits, so before you push a
 change to what a slow test covers, run that file with `bun run test:large <file>`.
 
+A slow test of one behavior starts the first-party plugins it needs and no others: it passes a list to
+`picoHomeWith` (`plugins/ui/desktop/test/plugin-lists.ts`), which turns every other one off, so a plugin
+added later cannot break it. Only a test of the whole product starts them all.
+
 Find an element in a slow test by its test id, which the plugin that draws it sets as
 `data-testid="<plugin dir>/<what it is>"`. Find by role and name when the name is what the test
 checks.

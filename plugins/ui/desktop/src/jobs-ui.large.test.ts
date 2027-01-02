@@ -14,7 +14,15 @@ import {
   settled,
 } from "../test/layout-window.ts";
 import { EndedCommands, endingCommands, stopOf } from "../test/jobs.ts";
-import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { jobsPlugins } from "../test/plugin-lists.ts";
+import {
+  asking,
+  FirstParty,
+  picoHomeWith,
+  type PluginList,
+  scriptOn,
+  startDaemon,
+} from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -46,9 +54,9 @@ const frames = (window: { readonly page: import("playwright").Page }) => {
 const slow =
   "printf '\\033[32mgreen\\033[0m\\n'; for i in 10 50 100; do printf \"progress $i%%\\r\"; done; echo; for w in $(seq 1 600); do [ -e go ] && break; sleep 0.2; done; echo late; sleep 120";
 
-const startWith = (off: string) =>
+const startWith = (only: PluginList = jobsPlugins) =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith(`[plugins."@acme/automations"]\nenabled = true\n${off}`);
+    const home = yield* picoHomeWith(`[plugins."@acme/automations"]\nenabled = true\n`, only);
     const daemon = yield* startDaemon(home);
     yield* endingCommands(home);
     const script = yield* scriptOn(home.home);
@@ -74,7 +82,7 @@ const startWith = (off: string) =>
     return { home, daemon, script, project, window, tray, sent, arrived };
   });
 
-const start = startWith("");
+const start = startWith();
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
   excludeTestServices: true,
@@ -287,7 +295,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     () =>
       Effect.gen(function* () {
         const { script, window, tray } = yield* startWith(
-          '[plugins."@usepico/automation-ui"]\nenabled = false\n',
+          jobsPlugins.filter((folder) => folder !== "automation-ui"),
         );
         const { page } = window;
         yield* script("pico/automation-tools/start", {

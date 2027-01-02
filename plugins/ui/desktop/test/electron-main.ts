@@ -217,7 +217,9 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
   app.on("session-created", recordFrames);
   void app.whenReady().then(() => recordFrames(session.defaultSession));
   let count = 0;
-  ipcMain.on("pico-test-frame", (_event, frame: (typeof harness.pageFrames)[number]) => {
+  ipcMain.on("pico-test-frame", (event, frame: (typeof harness.pageFrames)[number]) => {
+    // The app's own page is not the page whose frames the tests read.
+    if (!event.sender.getURL().startsWith("app://pico/")) return;
     const last = harness.pageFrames.at(-1);
     if (
       last !== undefined &&

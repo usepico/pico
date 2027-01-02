@@ -1022,5 +1022,5 @@ catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "turns back to t
 id = 'ui lines: the message a window sent goes on announcing its turn'
 file = 'plugins/ui/src/live/lines.ts'
 find = '''calm({ ...now, sent: id })'''
-replace = '''{ ...now, sent: id }'''
+replace = '''({ ...now, sent: id })'''
 catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "ends the announcement of a turn when the window sends a message" }

@@ -16,9 +16,18 @@ export const sameFile = noise(40_000);
 const runtime = (name: string) =>
   `#!/bin/sh\nshift 4\nfor arg; do [ "$arg" = version ] && echo ${name} && exit 0; done\nexec "${process.execPath}" "${main}" "$@"\n`;
 
+const idleStatus = {
+  current: null,
+  previous: null,
+  staged: null,
+  running: null,
+  launcher: null,
+  exited: null,
+};
+
 export const newFiles = (extra: Readonly<Record<string, string>> = {}, at = version) => ({
   "bin/usepico": "new usepico\n",
-  "bin/pico-launcher": "#!/bin/sh\nexit 0\n",
+  "bin/pico-launcher": `#!/bin/sh\necho '${JSON.stringify(idleStatus)}'\n`,
   "release/pico-runtime": runtime(at),
   "release/release.json": JSON.stringify({ version: at }),
   "release/plugins/acme/package.json": JSON.stringify({

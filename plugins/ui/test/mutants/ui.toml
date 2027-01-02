@@ -938,3 +938,45 @@ file = 'plugins/ui/src/live/lines.ts'
 find = 'if (view !== null) yield* turn(session, view);'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "turns to the version that holds the seq it is asked to show, when the conversation left it out" }
+
+[[mutant]]
+id = 'ui: an edit opens at a place that holds an unsent message'
+file = 'plugins/ui/src/drafts.ts'
+find = '!draft.messages.some(({ continues }) => continues?.at?.place === edit.place)'
+replace = 'true'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "turns to the unsent message, and opens no edit, when Edit is pressed at its place" }
+
+[[mutant]]
+id = 'ui: a place with a message on its way counts as free'
+file = 'plugins/ui/src/lines.ts'
+find = 'sending: unsentAt(place)?.state._tag === "Sending",'
+replace = 'sending: false,'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "shows no Edit under a message whose place has a version on its way" }
+
+[[mutant]]
+id = 'ui lines: a reader that comes late starts from the conversation'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'window: yield* SubscriptionRef.get(window),'
+replace = 'window: conversationWindow,'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "shows a reader that comes after the last one left the version the window was turned to, as its first line" }
+
+[[mutant]]
+id = 'ui lines: a closed session keeps its line'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'latest.delete(session);'
+replace = 'void session;'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "forgets the line and the entries of a session once no reader holds its line" }
+
+[[mutant]]
+id = 'ui lines: a turn to a version of the conversation is stored as that version'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'lineOf(held.get(session) ?? []).some((entry) => entry.seq === view.input)'
+replace = 'false'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "stores the conversation when the window turns to a version that the conversation holds" }
+
+[[mutant]]
+id = 'ui lines: a link to an older version asks once before the entries are there'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'Stream.filter(() => held.get(session)?.some((e) => e.seq === seq) === true),'
+replace = 'Stream.filter(() => true),'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "turns to a version once the entries that hold the seq arrive" }

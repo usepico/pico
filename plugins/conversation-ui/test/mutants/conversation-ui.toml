@@ -3685,3 +3685,17 @@ file = 'plugins/conversation-ui/src/row.ts'
 find = '  type: ActionName,'
 replace = '  type: Schema.String,'
 catcher = { test = 'plugins/conversation-ui/src/row.test.ts', title = "has a type named like an action, and a key, the seqs it stands for and data" }
+
+[[mutant]]
+id = 'conversation-ui: the tap on Edit gives the field at the bottom no focus'
+file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
+find = 'bottom?.focus({ preventScroll: true });'
+replace = 'void bottom;'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "gives the focus to the field that is there in the tap on Edit, before any task has run" }
+
+[[mutant]]
+id = 'conversation-ui: the announcement of a turn is not shown'
+file = 'plugins/conversation-ui/src/ui/rows/slot.ts'
+find = 'Stream.map((line) => line.announcement ?? ""),'
+replace = 'Stream.map(() => ""),'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "changes the text of the announcement in a node that stays when an arrow turns" }

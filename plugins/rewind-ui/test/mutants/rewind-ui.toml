@@ -129,3 +129,10 @@ file = 'plugins/rewind-ui/src/ui/edit.ts'
 find = '"data-heir": `edit:${h.props.seq}`,'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "gives the focus to Edit of the message when its edit is discarded" }
+
+[[mutant]]
+id = 'rewind-ui: Edit shows under a message whose place has a version on its way'
+file = 'plugins/rewind-ui/src/ui/edit.ts'
+find = 'AsyncResult.getOrElse(h.queries.sending, () => false)'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "shows no Edit under a message whose place has a version on its way" }

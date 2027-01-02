@@ -1925,3 +1925,31 @@ file = 'plugins/composer-ui/src/ui/slot/slot.ts'
 find = '.on("click", ComposerMessage.Dropped())'
 replace = '.on("click", ComposerMessage.Ignored())'
 catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "gives the focus to Edit of the message when its edit is discarded" }
+
+[[mutant]]
+id = 'composer-ui: the bottom button stops the run of another version'
+file = 'plugins/composer-ui/src/ui/row/press.ts'
+find = 'open?.watched === session && line.live ? open.run : null'
+replace = 'open?.watched === session ? open.run : null'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "does not stop the run of version 2 from the bottom button while version 1 shows" }
+
+[[mutant]]
+id = 'composer-ui: Retry does not tell the window the message was sent'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = "// The window may have turned since the send: the conversation shows once the input is held.\n            if (message.continues !== undefined) yield* lines.sent(session, id);"
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "shows the conversation when B2 arrives after Retry of a failed B2 that the window turned away from and back to" }
+
+[[mutant]]
+id = 'composer-ui: Retry takes back while another message takes back'
+file = 'plugins/composer-ui/src/ui/draft.ts'
+find = '|| turnsElsewhere(draft, message)'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "keeps Retry of a failed message off while another one that takes the conversation back is on its way" }
+
+[[mutant]]
+id = 'composer-ui: Retry above the field is on while another message takes back'
+file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
+find = '.attrs({ type: "button", disabled: waiting ? "" : undefined })'
+replace = '.attrs({ type: "button" })'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "keeps Retry of a failed message off while another one that takes the conversation back is on its way" }

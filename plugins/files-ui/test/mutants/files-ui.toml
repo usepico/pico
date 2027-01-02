@@ -1349,7 +1349,7 @@ catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers only th
 id = 'files-ui: read hashes only the start of the part when it grew'
 file = 'plugins/files-ui/src/read.ts'
 find = 'hasher.update(bytes.subarray(prefix.length));'
-replace = ''
+replace = 'void 0;'
 catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers only the bytes after known when the file grew, from where they start in the file" }
 
 [[mutant]]

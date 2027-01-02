@@ -215,3 +215,10 @@ replace = '''
           textToolCalls: true,
 '''
 catcher = { test = 'plugins/pi-providers/src/model-call/text-call.test.ts', title = 'is not run as the tool it spells, and the next request tells the model that nothing ran' }
+
+[[mutant]]
+id = 'pi-providers: a keep-alive comment in the event stream fails the call'
+file = 'plugins/pi-providers/src/model-call/retry-guard.ts'
+find = 'if (comment !== undefined || data === "[DONE]") return;'
+replace = 'if (data === "[DONE]") return;'
+catcher = { test = 'plugins/pi-providers/src/model-call/retry-guard.test.ts', title = 'keep-alive comments leave a valid reply intact' }

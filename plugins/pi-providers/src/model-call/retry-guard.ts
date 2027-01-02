@@ -200,8 +200,8 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
       stop();
     },
     declined: () => declined,
-    onSseEvent: ({ data }) => {
-      if (data === "[DONE]") return;
+    onSseEvent: ({ data, comment }) => {
+      if (comment !== undefined || data === "[DONE]") return;
       const event = parsed(data);
       if (event === undefined) return stop({ message: `the reply from ${host} could not be read` });
       const found = inBandOf(event);

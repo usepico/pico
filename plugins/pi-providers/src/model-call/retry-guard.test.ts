@@ -512,3 +512,37 @@ describe("a provider call", () => {
     }).pipe(Effect.scoped),
   );
 });
+
+// A keep-alive comment before the first event, between every two events and before the end.
+const withComments =
+  (answer: Answer): Answer =>
+  async (request) => {
+    const events = (await answer(request).text()).split("\n\n").filter((event) => event !== "");
+    return stream(
+      `: ping\n\n${events.map((event) => `${event}\n\n: OPENROUTER PROCESSING\n\n`).join("")}: ping\n\n`,
+    );
+  };
+
+describe("server-sent event comments", () => {
+  it.effect.each(apis)("%s: keep-alive comments leave a valid reply intact", ([, ref]) =>
+    Effect.gen(function* () {
+      const { result, sent } = yield* once(ref, [
+        withComments(reply([{ type: "text", text: "Hello." }])),
+      ]);
+      expect(sent).toBe(1);
+      expect(result).toMatchObject({
+        _tag: "Reply",
+        content: [{ type: "text", text: "Hello." }],
+      });
+    }),
+  );
+
+  it.effect.each(apis)("%s: an event with unreadable data still fails the call", ([, ref]) =>
+    Effect.gen(function* () {
+      const { result } = yield* once(ref, [
+        withComments(() => stream("event: message_start\ndata: {not json\n\n")),
+      ]);
+      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+    }),
+  );
+});

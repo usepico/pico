@@ -1,10 +1,8 @@
 import type { OpenRequest } from "@usepico/ui-page/front-end";
-import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import { identityOf } from "@usepico/ui-page/tab";
+import { idPattern, type Page } from "../service/stack-store.ts";
 
-export interface Page {
-  readonly id: string;
-  readonly tab: Tab;
-}
+export type { Page };
 
 // The pages from the bottom to the one in view. The first is always home, the session list.
 export type Stack = readonly [Page, ...Array<Page>];
@@ -40,8 +38,6 @@ export const restored = (pages: ReadonlyArray<Page>): Stack =>
     start,
   );
 
-const idPattern = /^page-(\d+)$/u;
-
 // Ids of the pages above home, never reused while a stack that holds one is saved, so a closed page's place
 // cannot come back under a new page. after(pages) goes on past the highest number that saved pages use.
 export const makeIds = () => {
@@ -56,5 +52,3 @@ export const makeIds = () => {
     },
   };
 };
-
-export const isPageId = (id: string) => idPattern.test(id);

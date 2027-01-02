@@ -1846,9 +1846,9 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "st
 
 [[mutant]]
 id = "phone places: a saved id that is not a page id is read"
-file = 'plugins/ui/mobile/src/page/stack/stack.ts'
-find = 'export const isPageId = (id: string) => idPattern.test(id);'
-replace = 'export const isPageId = (_id: string) => true;'
+file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
+find = 'Schema.makeFilter((id: string) => idPattern.test(id))'
+replace = 'Schema.makeFilter((_id: string) => true)'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list when the stored stack cannot be read" }
 
 [[mutant]]

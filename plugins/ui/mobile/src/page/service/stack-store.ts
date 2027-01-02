@@ -7,9 +7,18 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Tab } from "@usepico/ui-page/tab";
-import { isPageId, type Page } from "../stack/stack.ts";
 
-const SavedPage = Schema.Struct({ id: Schema.String.check(Schema.makeFilter(isPageId)), tab: Tab });
+export interface Page {
+  readonly id: string;
+  readonly tab: Tab;
+}
+
+export const idPattern = /^page-(\d+)$/u;
+
+const SavedPage = Schema.Struct({
+  id: Schema.String.check(Schema.makeFilter((id: string) => idPattern.test(id))),
+  tab: Tab,
+});
 
 // Page ids are unique, or two pages would share one element and one place.
 const Saved = Schema.fromJsonString(

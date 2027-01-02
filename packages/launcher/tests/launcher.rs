@@ -1497,6 +1497,27 @@ fn a_staged_version_that_fails_every_start_is_started_normally_twice_then_restri
 }
 
 #[test]
+fn a_rollback_whose_record_cannot_be_written_still_happens_and_does_not_point_at_the_record() {
+    let sandbox = Sandbox::new("rollback-no-record");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["exit=1"]);
+    fs::create_dir_all(sandbox.home.join("state/rolled-back.json")).unwrap();
+    let launcher = sandbox.launch(&["--backoff-ms", "50"]);
+
+    sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
+    let out = wait_for("the rollback note", WAIT, || {
+        Some(launcher.stderr()).filter(|err| err.contains("was rolled back to v1"))
+    });
+    assert!(!out.contains("what each start printed"), "{out}");
+    assert!(
+        out.contains("rolled-back.json"),
+        "the write error is named: {out}"
+    );
+}
+
+#[test]
 fn a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads() {
     let sandbox = Sandbox::new("rollback-record");
     sandbox.install("v1", &["ready"]);
@@ -3042,17 +3063,23 @@ fn one_exit_of_the_current_version_is_followed_by_a_normal_start_and_a_good_run_
     let sandbox = Sandbox::new("current-one-crash");
     sandbox.install(
         "v1",
-        &["exit=1", "ready sleep=400 exit=1", "exit=1", "exit=1"],
+        &[
+            "exit=1",
+            "ready sleep=400 exit=1",
+            "exit=1",
+            "exit=1",
+            "exit=1",
+        ],
     );
     sandbox.set_current("v1");
     let _launcher = sandbox.launch(&[FAST.as_slice(), &["--stable-ms", "200"]].concat());
 
-    wait_for("four spawns", WAIT, || {
-        Some(restricted_spawns(&sandbox, "v1")).filter(|spawns| spawns.len() >= 4)
+    wait_for("five spawns", WAIT, || {
+        Some(restricted_spawns(&sandbox, "v1")).filter(|spawns| spawns.len() >= 5)
     });
     assert_eq!(
-        restricted_spawns(&sandbox, "v1")[..4],
-        [false, false, false, false]
+        restricted_spawns(&sandbox, "v1")[..5],
+        [false, false, false, false, true]
     );
 }
 

@@ -215,15 +215,17 @@ impl Launcher {
         let current = read.current.clone();
         let (pick, rolled_back) = choose(&mut state, &mut self.failures)
             .ok_or_else(|| not_installed("names no current version"))?;
-        if let (Some(rolled_back), Some(current)) = (&rolled_back, &current)
-            && let Err(why) = failure::write_rollback(
+        let mut record_written = false;
+        if let (Some(rolled_back), Some(current)) = (&rolled_back, &current) {
+            match failure::write_rollback(
                 &self.home,
                 &rolled_back.version,
                 current,
                 &rolled_back.failures,
-            )
-        {
-            self.output.note(format!("pico-launcher: {why}"));
+            ) {
+                Ok(()) => record_written = true,
+                Err(why) => self.output.note(format!("pico-launcher: {why}")),
+            }
         }
         if state != read {
             lock.write(&state)?;
@@ -234,11 +236,20 @@ impl Launcher {
                         attempts: rolled_back.failures.len(),
                     },
                 );
+                let record = if record_written {
+                    format!(
+                        "; what each start printed is in {}",
+                        self.home.rollback().display()
+                    )
+                } else {
+                    String::new()
+                };
                 self.output.note(format!(
-                    "pico-launcher: {} did not start and was rolled back to {}; what each start printed is in {}",
+                    "pico-launcher: {} did not start and was rolled back to {}{record}",
                     rolled_back.version,
-                    current.as_ref().map_or("nothing".into(), ToString::to_string),
-                    self.home.rollback().display()
+                    current
+                        .as_ref()
+                        .map_or("nothing".into(), ToString::to_string),
                 ));
             }
         }

@@ -223,15 +223,16 @@ describe("a start that a plugin refuses", () => {
         yield* Effect.sleep("5 seconds");
         expect(json(yield* runEnds())).not.toContain("Done");
         expect(provider.requests).toHaveLength(2);
-        yield* Effect.scoped(
+        const sent = yield* Effect.scoped(
           Effect.flatMap(clientOf(home), (after) =>
             after.call("pico/loop/send", {
               session,
-              id: "01KDVDNAZ9GMVY4WD7SY5WWXHL",
+              id: "01KDVDNAZ9GMVY4WD7SY5WWXHM",
               text: "Go on.",
             }),
           ),
         );
+        expect(sent._tag).toBe("Success");
         let ends = "";
         const end = (yield* Clock.currentTimeMillis) + 90_000;
         while (!ends.includes("Done") && (yield* Clock.currentTimeMillis) < end) {

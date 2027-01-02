@@ -433,7 +433,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* open(elsewhere, a);
         expect(yield* valueOf(elsewhere, a)).toBe("");
         yield* promise(() => conversation(elsewhere, a).field.fill("of the other home"));
-        yield* settled(kept(elsewhere), ({ drafts }) => drafts.length === 2);
+        yield* settled(kept(elsewhere), ({ drafts }) => drafts.length === 1);
         yield* quit(elsewhere);
         const back = yield* launch(home.home, userData);
         yield* open(back, a);

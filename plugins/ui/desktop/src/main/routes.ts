@@ -5,6 +5,8 @@ import * as Schema from "effect/Schema";
 import { Current, Page } from "@usepico/page-build/page";
 import { type Home, launchOf } from "@usepico/ui-page/home";
 import { currentRoute, serverJsonRoute, type Waiting } from "../launch.ts";
+import { windowFiles } from "../window-files.ts";
+import { codeIn } from "./code.ts";
 import { neverStarted, unreadable, waitingPage } from "./waiting.ts";
 
 const html = "text/html; charset=utf-8";
@@ -33,7 +35,7 @@ const serverJson = async (home: Home): Promise<Response> => {
   }
 };
 
-const desktopOf = (dir: string, id: string) => `${dir}/page/${id}/desktop`;
+export const desktopOf = (dir: string, id: string) => `${dir}/page/${id}/desktop`;
 
 const pageOf = async (dir: string, id: string) =>
   Schema.decodeOption(Page)(await readFile(`${dir}/page/${id}/page.json`, "utf8"));
@@ -43,12 +45,14 @@ type Open =
       readonly _tag: "Page";
       readonly current: typeof Current.Type;
       readonly html: Uint8Array<ArrayBuffer>;
+      // The name of the window code the page brings, or undefined when it brings none that can be read.
+      readonly code: string | undefined;
     }
   | { readonly _tag: "None"; readonly waiting: Waiting };
 
 // The page of the home's last start that became ready, read on every request, as each start may
 // build another.
-const openPage = async (home: Home): Promise<Open> => {
+export const openPage = async (home: Home): Promise<Open> => {
   if (home._tag === "NoHome")
     return { _tag: "None", waiting: { why: `${home.problem}.`, command: null } };
   const file = "page/current.json";
@@ -74,7 +78,12 @@ const openPage = async (home: Home): Promise<Open> => {
   }
   try {
     const bytes = await readFile(`${desktopOf(home.dir, current.value.page)}/index.html`);
-    return { _tag: "Page", current: current.value, html: bytes };
+    return {
+      _tag: "Page",
+      current: current.value,
+      html: bytes,
+      code: codeIn(desktopOf(home.dir, current.value.page)),
+    };
   } catch (error) {
     return problem(`page/${current.value.page}/desktop/index.html`, errorCode(error));
   }
@@ -87,7 +96,9 @@ const pageFile = async (home: Home, pathname: string): Promise<Response> => {
   if (home._tag === "NoHome" || id === undefined || path === undefined) return notFound();
   try {
     const page = await pageOf(home.dir, id);
-    const file = Option.getOrUndefined(page)?.shells.desktop.find((each) => each.path === path);
+    const file = windowFiles.includes(path)
+      ? undefined
+      : Option.getOrUndefined(page)?.shells.desktop.find((each) => each.path === path);
     return file === undefined
       ? notFound()
       : new Response(await readFile(`${desktopOf(home.dir, id)}/${file.path}`), {
@@ -97,6 +108,12 @@ const pageFile = async (home: Home, pathname: string): Promise<Response> => {
     return notFound();
   }
 };
+
+// What the window gets at its URL: the page, or the page that waits for one.
+export const indexOf = (open: Open) =>
+  new Response(open._tag === "Page" ? open.html : waitingPage, {
+    headers: { "content-type": html },
+  });
 
 export const respond = async (request: Request, home: Home): Promise<Response> => {
   const { pathname } = new URL(request.url);
@@ -111,10 +128,7 @@ export const respond = async (request: Request, home: Home): Promise<Response> =
     }
     case "/":
     case "/index.html": {
-      const open = await openPage(home);
-      return new Response(open._tag === "Page" ? open.html : waitingPage, {
-        headers: { "content-type": html },
-      });
+      return indexOf(await openPage(home));
     }
     default:
       return pageFile(home, pathname);

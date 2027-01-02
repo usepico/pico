@@ -6,6 +6,8 @@ watchOwner();
 
 const harness = {
   opened: new Array<string>(),
+  // How often the app asked to start again. The request is recorded and the quit that follows is skipped once, so the window stays for the test to read.
+  relaunched: 0,
   unguardedWindows: 0,
   // How each folder dialog ends, in turn: with a folder, cancelled, or with why it could not open.
   // One without an answer is cancelled.
@@ -112,6 +114,13 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
     window.once("ready-to-show", () => void sample());
   });
 }
+app.relaunch = () => {
+  harness.relaunched += 1;
+  const quit = app.quit.bind(app);
+  app.quit = () => {
+    app.quit = quit;
+  };
+};
 shell.openExternal = record;
 shell.openPath = openPath;
 shell.showItemInFolder = showItemInFolder;

@@ -2,164 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type * as Electron from "electron";
 import { start } from "@usepico/ui-desktop/main";
-
-type Parts = Parameters<typeof start>[0];
-
-// Electron's app, protocol and BrowserWindow as far as the main process uses them, recording what
-// the app was told in order, with "ready" where whenReady resolved, and each window's options.
-// The shape of Electron's default menu on a Mac that matters here: a role with a submenu, plain roles, a
-// separator and a submenu without a role.
-// Electron reports roles in lower case, and null for an item with none, as MenuItem's type does not say.
-const item = (init: object) => init as Electron.MenuItem;
-const defaultMenu = {
-  items: [
-    item({
-      role: "filemenu",
-      type: "submenu",
-      label: "File",
-      submenu: {
-        items: [item({ role: "close", type: "normal", label: "Close Window" })],
-      } as Electron.Menu,
-    }),
-    item({
-      role: "editmenu",
-      type: "submenu",
-      label: "Edit",
-      submenu: {
-        items: [
-          item({ role: "copy", type: "normal", label: "Copy" }),
-          item({ role: null, type: "separator", label: "" }),
-          item({
-            role: null,
-            type: "submenu",
-            label: "Speech",
-            submenu: {
-              items: [item({ role: "startspeaking", type: "normal", label: "Start" })],
-            } as Electron.Menu,
-          }),
-        ],
-      } as Electron.Menu,
-    }),
-  ],
-} as Electron.Menu;
-
-const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = defaultMenu) => {
-  const events: Array<string> = [];
-  const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
-  const opened: Array<string> = [];
-  const openHandlers: Array<(details: { readonly url: string }) => { readonly action: "deny" }> =
-    [];
-  const asks: Array<(event: { readonly senderFrame: unknown }) => Promise<unknown>> = [];
-  const closeAsks: Array<(event: { readonly senderFrame: unknown }) => Promise<unknown>> = [];
-  const openAsks: Array<
-    (event: { readonly senderFrame: unknown }, path: unknown) => Promise<unknown>
-  > = [];
-  const openedPaths: Array<string> = [];
-  const shownPaths: Array<string> = [];
-  const closes: Array<string> = [];
-  const installed: Array<ReadonlyArray<Electron.MenuItemConstructorOptions>> = [];
-  const dialogs: Array<{ window: unknown; options: Electron.OpenDialogOptions }> = [];
-  const made: Array<unknown> = [];
-  const dialogsLeft: Array<Promise<{ canceled: boolean; filePaths: Array<string> }>> = [];
-  const navigations: Array<Parameters<ReturnType<Parts["openWindow"]>["webContents"]["on"]>[1]> =
-    [];
-  const loaded: Array<string> = [];
-  const readyListeners: Array<() => void> = [];
-  const permissionHandlers: Array<
-    Parameters<
-      ReturnType<Parts["openWindow"]>["webContents"]["session"]["setPermissionRequestHandler"]
-    >[0]
-  > = [];
-  const mainFrame = {};
-  const parts: Parts = {
-    app: {
-      commandLine: { hasSwitch: (name) => switches.includes(name) },
-      setActivationPolicy: (policy) => void events.push(`policy ${policy}`),
-      whenReady: () => Promise.resolve().then(() => void events.push("ready")),
-      on: () => {},
-      quit: () => {},
-    },
-    protocol: { registerSchemesAsPrivileged: () => {}, handle: () => {} },
-    menu: {
-      current: () => menu,
-      install: (template) => void installed.push(template),
-    },
-    openExternal: (url) => Promise.resolve(void opened.push(url)),
-    openPath: (path) => Promise.resolve(void openedPaths.push(path)).then(() => ""),
-    showItemInFolder: (path) => void shownPaths.push(path),
-    openWindow: (options) => {
-      windows.push(options);
-      const window = {
-        webContents: {
-          on: (_, listener) => void navigations.push(listener),
-          setWindowOpenHandler: (handler) => void openHandlers.push(handler),
-          executeJavaScript: () => Promise.resolve(),
-          mainFrame,
-          session: {
-            setPermissionRequestHandler: (handler) => void permissionHandlers.push(handler),
-          },
-          ipc: {
-            handle: (channel, ask) => {
-              if (channel === "pico:choose-folder") asks.push(ask);
-              if (channel === "pico:close-window") closeAsks.push(ask);
-              if (channel === "pico:open-file") openAsks.push(ask);
-            },
-          },
-        },
-        on: () => {},
-        once: (_, listener) => void readyListeners.push(listener),
-        show: () => void events.push("show"),
-        close: () => void closes.push("close"),
-        loadURL: (url) => Promise.resolve(void loaded.push(url)),
-      } satisfies ReturnType<Parts["openWindow"]>;
-      made.push(window);
-      return window;
-    },
-    showOpenDialog: (window, options) => {
-      dialogs.push({ window, options });
-      return dialogsLeft.shift() ?? Promise.reject(new Error("no GTK portal"));
-    },
-  };
-  return {
-    parts,
-    // Tells that the window's page is ready to show.
-    ready: () => readyListeners.forEach((listener) => listener()),
-    events,
-    windows,
-    opened,
-    openHandlers,
-    navigations,
-    // Asks for a permission as the page itself or as a frame of it, and answers what was decided.
-    permission: (isMainFrame: boolean) => {
-      const answers: Array<boolean> = [];
-      permissionHandlers[0]?.({}, "notifications", (granted) => answers.push(granted), {
-        isMainFrame,
-      });
-      return answers;
-    },
-    loaded,
-    made,
-    dialogs,
-    dialogsLeft,
-    // Asks for a folder as the page itself does, or as another frame.
-    ask: (senderFrame: unknown = mainFrame) => asks[0]?.({ senderFrame }),
-    closes,
-    installed,
-    // Asks to close the window as the page itself does, or as another frame.
-    // Asks to open a file as the page itself does, or as another frame.
-    askOpen: (path: unknown, senderFrame: unknown = mainFrame) =>
-      openAsks[0]?.({ senderFrame }, path),
-    openedPaths,
-    shownPaths,
-    askClose: (senderFrame: unknown = mainFrame) => closeAsks[0]?.({ senderFrame }),
-  };
-};
+import { appDir, fakeElectron, item } from "../../test/fake-electron.ts";
 
 const launched = async (switches: ReadonlyArray<string>, platform: NodeJS.Platform) => {
   const electron = fakeElectron(switches);
-  await start(electron.parts, { argv: [], env: { PICO_HOME: "/homes/a" }, dir: "/app", platform });
+  await start(electron.parts, { argv: [], env: { PICO_HOME: "/homes/a" }, dir: appDir, platform });
   electron.ready();
   return { events: electron.events, show: electron.windows.map((options) => options.show) };
 };
@@ -187,7 +35,7 @@ describe("the desktop app's main process", () => {
       await start(electron.parts, {
         argv: [],
         env: { PICO_HOME: "/homes/a" },
-        dir: "/app",
+        dir: appDir,
         platform,
       });
       const [{ titleBarStyle, titleBarOverlay, trafficLightPosition } = {}] = electron.windows;
@@ -220,7 +68,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     expect([electron.permission(true), electron.permission(false)]).toStrictEqual([
@@ -234,7 +82,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const [page = ""] = electron.loaded;
@@ -257,7 +105,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const urls = [
@@ -284,7 +132,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const { promise: first, resolve } = Promise.withResolvers<{
@@ -315,7 +163,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     expect(electron.installed).toStrictEqual([
@@ -373,7 +221,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const [[{ submenu = [] } = {}] = []] = electron.installed;
@@ -398,7 +246,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const [[file] = []] = electron.installed;
@@ -412,7 +260,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     await electron.askClose();
@@ -430,7 +278,7 @@ describe("the desktop app's main process", () => {
       await start(electron.parts, {
         argv: [],
         env: { PICO_HOME: "/homes/a" },
-        dir: "/app",
+        dir: appDir,
         platform: "linux",
       });
       await expect(electron.askOpen(pdf, {})).rejects.toThrow();

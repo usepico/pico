@@ -183,6 +183,11 @@ Find an element in a slow test by its test id, which the plugin that draws it se
 `data-testid="<plugin dir>/<what it is>"`. Find by role and name when the name is what the test
 checks.
 
+The whole-product journeys (`plugins/ui/desktop/src/journeys-*.large.test.ts`) run every first-party
+plugin, with none turned off, and check that they work together along one main path of a person through
+pico. They assert only items the test made itself. They hold no complete list of anything plugins can
+add, such as buttons, tabs, menu rows, tools or prompt parts, so a new plugin never breaks one.
+
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
 (`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior
 catches it.

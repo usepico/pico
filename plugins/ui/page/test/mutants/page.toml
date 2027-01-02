@@ -2219,13 +2219,9 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "k
 [[mutant]]
 id = "page drafts: an image attached with the old id of a moved draft is stored under it"
 file = 'plugins/ui/src/drafts.ts'
-find = 'attach: (session, files) => Effect.suspend(() => drafts.attach(resolve(session), files)),'
-replace = 'attach: (session, files) => Effect.suspend(() => drafts.attach(session, files)),'
-catcher = { test = 'plugins/ui/src/testing/drafts.test.ts', title = "attach and discard by the id the draft left reach the draft" }
-
 find = 'attach: (session, files, to) => Effect.suspend(() => drafts.attach(resolve(session), files, to)),'
 replace = 'attach: (session, files, to) => Effect.suspend(() => drafts.attach(session, files, to)),'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image attached with the old id after the move under the new one" }
+catcher = { test = 'plugins/ui/src/testing/drafts.test.ts', title = "attach and discard by the id the draft left reach the draft" }
 
 [[mutant]]
 id = "page drafts: a draft is discarded by its new id only"
@@ -3806,7 +3802,7 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'places.of(id, content.current).keep(kept)'
 replace = 'places.of(id, identityOf(entry.tab ?? { feature: "", props: {} })).keep(kept)'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own" }
-
+[[mutant]]
 id = 'page drafts: the images attached to an edit go to the field'
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'to === undefined'

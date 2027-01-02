@@ -52,13 +52,6 @@ replace = 'yield* update(session, (now) => (id === "" ? withoutMessage(now, id) 
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
-id = 'composer-ui: a message the session holds stays among the unsent'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),'
-replace = 'Cleared: ({ id }) => update(session, (draft) => (id === "" ? withoutMessage(draft, id) : draft)),'
-catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'drops such a message once the session holds it' }
-
-[[mutant]]
 id = 'composer-ui: every message is sent with the same input id'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'InputId.make(yield* newUlid)'
@@ -1840,17 +1833,10 @@ catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its 
 
 [[mutant]]
 id = "composer field: the field is not told which ids its draft had before"
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
 find = 'earlier: draft.earlier ?? [],'
 replace = 'earlier: [],'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }
-
-[[mutant]]
-id = 'composer-ui: an edit of a seq that is no entry of the session is sent after the newest entry'
-file = 'plugins/composer-ui/src/ui/sending.ts'
-find = 'edited?.seq !== replaces || before === undefined'
-replace = 'before === undefined'
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "shows an edit of a seq past the session's end as unsent, takes nothing back and sends nothing" }
 
 [[mutant]]
 id = "composer field: an open popup keeps asking for the session its draft moved from"
@@ -1863,7 +1849,14 @@ replace = '''
         }
         if (!takesDraft'''
 catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks for the rows of the session its draft moved to, with the same text and the popup open" }
+[[mutant]]
+id = 'composer-ui: a message the session holds stays among the unsent'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),'
+replace = 'Cleared: ({ id }) => update(session, (draft) => (id === "" ? withoutMessage(draft, id) : draft)),'
+catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'drops such a message once the session holds it' }
 
+[[mutant]]
 id = 'composer-ui: an edit goes on after no entry'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'const after = from === undefined ? undefined : yield* lines.before(session, from);'

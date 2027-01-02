@@ -69,11 +69,13 @@ impl State {
                 .map_or(Value::Null, |version| Value::from(version.as_str()))
         };
         let staged = self.staged.as_ref().map_or("null".to_owned(), |staged| {
-            serde_json::json!({
-                "version": staged.version.as_str(),
-                "failures": failure::list_json(&staged.failures),
-            })
-            .to_string()
+            // install.sh reads the staged version with a text match on `"staged":{"version":"`,
+            // so version stays first; a serde_json map would sort failures before it.
+            format!(
+                r#"{{"version":{},"failures":{}}}"#,
+                Value::from(staged.version.as_str()),
+                failure::list_json(&staged.failures)
+            )
         });
         format!(
             r#""current":{},"previous":{},"staged":{staged},"running":{}"#,
@@ -301,7 +303,7 @@ mod tests {
         let text = format!("{{{}}}", state.json_fields());
         assert_eq!(
             text,
-            r#"{"current":"a4f1fe64a847","previous":"c9b1b34aaaaa","staged":{"failures":[{"at":"2027-01-01T00:00:00.000Z","code":79,"ended":"exited with code 79 before it was ready","problems":["a is wrong"],"restricted":false}],"version":"0123456789ab"},"running":"0123456789ab"}"#
+            r#"{"current":"a4f1fe64a847","previous":"c9b1b34aaaaa","staged":{"version":"0123456789ab","failures":[{"at":"2027-01-01T00:00:00.000Z","code":79,"ended":"exited with code 79 before it was ready","problems":["a is wrong"],"restricted":false}]},"running":"0123456789ab"}"#
         );
         assert_eq!(parse(text.as_bytes()), Ok(state));
         assert_eq!(

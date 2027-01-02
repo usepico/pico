@@ -515,6 +515,11 @@ impl Launcher {
             match self.promote(&running.version) {
                 Ok(promoted) => {
                     if promoted {
+                        self.failures.clear();
+                        self.record(Some(DaemonFacts {
+                            pid: running.daemon.pid(),
+                            ready: true,
+                        }));
                         running.trial = false;
                     }
                     running.promote_at = None;
@@ -614,25 +619,18 @@ impl Launcher {
                 until: Instant::now() + delay,
             })
         };
+        self.record(None);
         match next {
-            Next::Quit(code) => {
-                self.record(None);
-                Break(code)
-            }
+            Next::Quit(code) => Break(code),
             Next::Requested => {
                 self.forget_failures();
-                self.record(None);
                 self.spawn()
             }
-            Next::Locked => {
-                self.record(None);
-                wait_then_spawn(self, ended.text())
-            }
+            Next::Locked => wait_then_spawn(self, ended.text()),
             Next::Failed => {
                 let good = up_for.is_some_and(|up| up >= self.timing.stable_after);
                 if good {
                     self.failures.clear();
-                    self.record(None);
                     return wait_then_spawn(self, ended.text());
                 }
                 let what = describe(ended, &life, up_for, self.timing.ready_timeout);
@@ -640,7 +638,6 @@ impl Launcher {
                     Ended::Code(code) => Some(code),
                     Ended::Signal(_) => None,
                 };
-                self.record(None);
                 let lines = tail.settle(OUTPUT_IDLE, self.timing.stop_grace);
                 if signals::stop_requested() {
                     self.stop(exit::OK);

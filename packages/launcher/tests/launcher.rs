@@ -1935,6 +1935,94 @@ fn staging_the_staged_version_again_keeps_its_failed_starts() {
     );
 }
 
+// scripts/release/install.sh reads the staged version out of this text with sed, so the order of
+// the keys is part of what status prints.
+#[test]
+fn status_prints_the_staged_version_before_its_failed_starts_for_install_sh_to_read() {
+    let sandbox = Sandbox::new("install-sh-reads");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.write_launch_json(&format!(
+        r#"{{"current":"v1","previous":null,"staged":{{"version":"v2","failures":[{}]}},"running":null}}"#,
+        failed_json(false)
+    ));
+    let output = sandbox.cli("status", &[]);
+    let status = String::from_utf8(output.stdout).unwrap();
+
+    let script = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release/install.sh"),
+    )
+    .unwrap();
+    let key = r#""staged":{"version":""#;
+    assert!(
+        script.contains(&format!("'{key}'")),
+        "install.sh no longer reads {key}"
+    );
+    let sed = Command::new("sh")
+        .arg("-c")
+        .arg(r#"printf '%s' "$1" | sed -n "s/.*$2\([^\"]*\)\".*/\1/p""#)
+        .arg("sh")
+        .arg(&status)
+        .arg(key)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(sed.stdout).unwrap().trim(),
+        "v2",
+        "{status}"
+    );
+}
+
+#[test]
+fn after_exit_3_the_record_shows_no_daemon_even_while_launch_json_is_held() {
+    let sandbox = Sandbox::new("exit-3-record");
+    sandbox.install("v1", &["ready await=go exit=3", "ready"]);
+    sandbox.set_current("v1");
+    let launcher = sandbox.launch(&[]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+
+    let held = File::create(sandbox.home.join("state/launch.json.lock")).unwrap();
+    held.lock().unwrap();
+    fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
+    wait_for(
+        "a record without the ended daemon",
+        Duration::from_secs(3),
+        || {
+            let text = fs::read_to_string(sandbox.home.join("state/launcher.json")).ok()?;
+            let record: Value = serde_json::from_str(&text).ok()?;
+            record["daemon"].is_null().then_some(())
+        },
+    );
+    drop(held);
+}
+
+#[test]
+fn a_promoted_version_does_not_show_the_failed_starts_of_the_version_before_it() {
+    let sandbox = Sandbox::new("promote-forgets");
+    sandbox.install("v1", &["exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let launcher = sandbox.launch(&["--backoff-ms", "1500", "--stable-ms", "300"]);
+    sandbox.wait_log("the first v1 exit", |log| log.len() == 2);
+    let (between, _) = launcher_status(&sandbox);
+    assert_eq!(
+        between["failures"].as_array().unwrap().len(),
+        1,
+        "{between}"
+    );
+
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready"]);
+    sandbox.wait_log("the promotion", |log| {
+        trail(log).contains(&("v2", "promoted", None))
+    });
+    let (after, _) = launcher_status(&sandbox);
+    assert_eq!(after["failures"], json!([]), "{after}");
+    drop(launcher);
+}
+
 #[test]
 fn a_release_a_killed_stage_put_in_place_and_did_not_record_is_staged_as_it_is() {
     let sandbox = Sandbox::new("unrecorded");
@@ -2691,7 +2779,7 @@ fn a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace(
     );
     assert_eq!(
         sandbox.launch_json(),
-        "{\"current\":\"v1\",\"previous\":null,\"staged\":{\"failures\":[],\"version\":\"v2\"},\"running\":null}\n"
+        "{\"current\":\"v1\",\"previous\":null,\"staged\":{\"version\":\"v2\",\"failures\":[]},\"running\":null}\n"
     );
 }
 
@@ -3021,7 +3109,7 @@ fn a_second_stage_waits_for_the_first() {
     assert!(
         sandbox
             .launch_json()
-            .contains(r#""staged":{"failures":[],"version":"v3"}"#)
+            .contains(r#""staged":{"version":"v3","failures":[]}"#)
     );
 }
 

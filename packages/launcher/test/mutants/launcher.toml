@@ -357,6 +357,11 @@ id = 'a superseded trial loses its trial exit handling'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
                     if promoted {
+                        self.failures.clear();
+                        self.record(Some(DaemonFacts {
+                            pid: running.daemon.pid(),
+                            ready: true,
+                        }));
                         running.trial = false;
                     }'''
 replace = 'running.trial = false;'
@@ -480,10 +485,8 @@ id = 'a good run of the current version does not clear its failed starts'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
                     self.failures.clear();
-                    self.record(None);
                     return wait_then_spawn(self, ended.text());'''
 replace = '''
-                    self.record(None);
                     return wait_then_spawn(self, ended.text());'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'one_exit_of_the_current_version_is_followed_by_a_normal_start_and_a_good_run_forgets_it' }
 
@@ -610,16 +613,6 @@ let lines = tail.settle(OUTPUT_IDLE, self.timing.stop_grace);
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_while_the_launcher_waits_for_a_dead_daemon_s_output_keeps_the_trial_and_shows_no_daemon' }
 
 [[mutant]]
-id = 'a dead daemon stays in the record while its output is awaited'
-file = 'packages/launcher/src/launcher.rs'
-find = '''
-self.record(None);
-                let lines = tail.settle'''
-replace = '''
-let lines = tail.settle'''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_while_the_launcher_waits_for_a_dead_daemon_s_output_keeps_the_trial_and_shows_no_daemon' }
-
-[[mutant]]
 id = 'a crash takes the problems of an older refusal'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
@@ -627,3 +620,23 @@ detail: (code == Some(failure::REFUSED))'''
 replace = '''
 detail: (true)'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refusal_left_behind_by_a_start_that_did_not_exit_79_explains_nothing' }
+
+[[mutant]]
+id = 'a promoted version keeps the failed starts of the version before it'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                        self.failures.clear();
+                        self.record(Some(DaemonFacts {'''
+replace = '''
+                        self.record(Some(DaemonFacts {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_promoted_version_does_not_show_the_failed_starts_of_the_version_before_it' }
+
+[[mutant]]
+id = 'the ended daemon stays in the record until launch.json can be locked'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        self.record(None);
+        match next {'''
+replace = '''
+        match next {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_exit_3_the_record_shows_no_daemon_even_while_launch_json_is_held' }

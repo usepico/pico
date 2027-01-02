@@ -10,11 +10,16 @@ pub fn append_output_to(path: &Path) -> Result<(), String> {
 }
 
 // The log holds what the daemon printed, like the records do, so it is owner-only from creation.
+#[cfg(unix)]
 fn private_options() -> OpenOptions {
     let mut options = OpenOptions::new();
-    #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options
+}
+
+#[cfg(not(unix))]
+fn private_options() -> OpenOptions {
+    OpenOptions::new()
 }
 
 #[cfg(unix)]

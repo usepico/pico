@@ -17,6 +17,7 @@ export class HtmlView extends Feature.Service<HtmlView>()("pico/html-ui/html", {
     html: Schema.String,
     title: Schema.String,
     height: Schema.optionalKey(Schema.Literals(["content", "fill"])),
+    top: Schema.optionalKey(Schema.Finite),
   }),
 }) {}
 

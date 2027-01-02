@@ -1,0 +1,193 @@
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Component from "effect/ui/Component";
+import * as Mount from "effect/ui/Mount";
+import { TabPlace } from "@usepico/ui/client";
+import { Scrolled } from "./scrolled.ts";
+
+// What a FilePage keeps for its tab: for each view that shows the file, how far its reader scrolled it, and
+// the block in view there. A file that another view or another path shows in the same tab, as a page embedded
+// in another plugin's tab may, reads nothing of it.
+const Block = Schema.Struct({
+  path: Schema.mutable(Schema.Array(Schema.Int)),
+  offset: Schema.Finite,
+});
+type Block = typeof Block.Type;
+const Kept = Schema.Struct({
+  views: Schema.Record(
+    Schema.String,
+    Schema.Struct({ path: Schema.String, top: Schema.Finite, block: Schema.optionalKey(Block) }),
+  ),
+});
+const decodeKept = Schema.decodeUnknownOption(Kept);
+
+const placeOf = (value: Schema.Json | null, viewer: string, path: string) => {
+  const view = Option.getOrUndefined(decodeKept(value))?.views[viewer];
+  return view?.path === path ? view : null;
+};
+
+export const topOf = (value: Schema.Json | null, viewer: string, path: string) =>
+  placeOf(value, viewer, path)?.top ?? null;
+
+// The first block of the node that reaches below the node's top edge, as child indices from the node, and how
+// far its top is above that edge. A binary search over each level's children, since they are in order.
+const blockIn = (node: HTMLElement): Block | null => {
+  const edge = node.getBoundingClientRect().top;
+  const path: number[] = [];
+  let at: Element = node;
+  while (path.length < 8) {
+    const kids = at.children;
+    let low = 0;
+    let high = kids.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if ((kids[mid]?.getBoundingClientRect().bottom ?? 0) > edge) high = mid;
+      else low = mid + 1;
+    }
+    const next = kids[low];
+    if (next === undefined) break;
+    path.push(low);
+    at = next;
+    if (at.getBoundingClientRect().top >= edge) break;
+  }
+  return path.length === 0
+    ? null
+    : { path, offset: Math.round(edge - at.getBoundingClientRect().top) };
+};
+
+const blockOf = (node: HTMLElement, block: Block): Element | null => {
+  let at: Element = node;
+  for (const index of block.path) {
+    const next = at.children[index];
+    if (next === undefined) return null;
+    at = next;
+  }
+  return at;
+};
+
+// Puts back the place this tab kept, the block in view and its offset (the pixels from the top when the block
+// is gone), and keeps each place its reader scrolls to. Restoring is armed when the view mounts and whenever
+// its element is attached again (animationstart), and ends once the place is reached or the reader scrolls.
+// `rest` is where the window last put the place or the reader left it: a scroll within 1 px of it is the
+// browser snapping to a pixel. A view that scrolls inside itself, as a frame does, reports with Scrolled.
+export const Holding = Mount.make(
+  "pico/files-ui/Holding",
+  {
+    args: { viewer: Schema.NullOr(Schema.String), path: Schema.String, aimed: Schema.String },
+  },
+  (node: HTMLElement, first, changes) =>
+    Effect.gen(function* () {
+      const place = yield* TabPlace;
+      const services = yield* Effect.context<never>();
+      const run = Effect.runSyncWith(services);
+      let args = first;
+      const kept =
+        first.viewer === null
+          ? null
+          : run(Effect.map(place.last, (last) => placeOf(last, first.viewer ?? "", first.path)));
+      let wanted: number | null = kept?.top ?? null;
+      let block: Block | null = kept?.block ?? null;
+      // A line that is aimed at is where the reader is, so it is kept as any scroll is.
+      const aiming = (aimed: string) => {
+        if (aimed !== "") {
+          wanted = null;
+          block = null;
+        }
+      };
+      aiming(first.aimed);
+
+      let armed = true;
+      let rest: number | null = null;
+      const keep = (top: number, at: Block | null = null) => {
+        wanted = top;
+        block = at;
+        rest = top;
+        armed = false;
+        const { viewer, path } = args;
+        if (viewer === null) return;
+        run(
+          Effect.flatMap(place.last, (last) => {
+            const views = Option.getOrUndefined(decodeKept(last))?.views ?? {};
+            return place.keep({
+              views: { ...views, [viewer]: { path, top, ...(at === null ? {} : { block: at }) } },
+            });
+          }),
+        );
+      };
+      const reach = () => Math.max(0, node.scrollHeight - node.clientHeight);
+      const goalOf = () => {
+        const found = block === null ? null : blockOf(node, block);
+        if (block !== null && found !== null)
+          return (
+            node.scrollTop +
+            found.getBoundingClientRect().top -
+            node.getBoundingClientRect().top +
+            block.offset
+          );
+        return block !== null && node.children.length === 0 ? null : wanted;
+      };
+      const restore = () => {
+        const goal = goalOf();
+        if (!armed || goal === null || node.clientHeight === 0) return;
+        if (Math.abs(node.scrollTop - Math.min(goal, reach())) > 1) {
+          node.scrollTop = goal;
+        }
+        rest = node.scrollTop;
+        if (goal <= reach()) armed = false;
+      };
+      const onScroll = () => {
+        const top = node.scrollTop;
+        if (node.clientHeight === 0) return;
+        if (rest !== null && Math.abs(top - rest) <= 1) return;
+        if (wanted !== null && top < wanted && top >= reach() - 1) return;
+        keep(Math.round(top), blockIn(node));
+      };
+      const onScrolled = (event: Event) => {
+        const top = Scrolled.topOf(event);
+        if (top !== undefined) keep(top);
+      };
+      const onAttached = (event: AnimationEvent) => {
+        if (event.target !== node) return;
+        armed = true;
+        restore();
+      };
+      const watching = new ResizeObserver(restore);
+      const watched = new Set<Element>();
+      const watchChildren = () => {
+        for (const child of node.children)
+          if (!watched.has(child)) {
+            watched.add(child);
+            watching.observe(child);
+          }
+      };
+      const children = new MutationObserver(watchChildren);
+
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          node.addEventListener("scroll", onScroll, { passive: true });
+          node.addEventListener(Scrolled.name, onScrolled);
+          node.addEventListener("animationstart", onAttached);
+          watching.observe(node);
+          watchChildren();
+          children.observe(node, { childList: true });
+          restore();
+        }),
+        () =>
+          Effect.sync(() => {
+            node.removeEventListener("scroll", onScroll);
+            node.removeEventListener(Scrolled.name, onScrolled);
+            node.removeEventListener("animationstart", onAttached);
+            watching.disconnect();
+            children.disconnect();
+          }),
+      );
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          if (next.aimed !== args.aimed) aiming(next.aimed);
+          args = next;
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.as(Component.noop)),
+);

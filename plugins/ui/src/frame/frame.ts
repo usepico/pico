@@ -14,7 +14,7 @@ export const FrameReport = Schema.Union([
   Schema.Struct({ kind: Schema.tag("loaded") }),
   Schema.Struct({ kind: Schema.tag("pong"), top: Schema.Finite }),
   Schema.Struct({ kind: Schema.tag("height"), height: Schema.Finite }),
-  Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite }),
+  Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite, reader: Schema.Boolean }),
   Schema.Struct({ kind: Schema.tag("open"), url: Schema.String.check(isExternalAddress) }),
 ]);
 export type FrameReport = typeof FrameReport.Type;

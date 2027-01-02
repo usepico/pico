@@ -11,7 +11,6 @@ import {
   fieldValue,
   launch,
   openFromMenu,
-  panel,
   panels,
   pickSidebar,
   promise,
@@ -20,6 +19,7 @@ import {
   sidebar,
   sidebarMenu,
   sidebarToggle,
+  tabIn,
 } from "../test/layout-window.ts";
 import {
   cleanup,
@@ -34,6 +34,7 @@ import {
   message,
   mod,
   nightly,
+  noticeTexts,
   press,
   release,
   startedOf,
@@ -41,6 +42,7 @@ import {
   writtenHere,
 } from "../test/keys-home.ts";
 import { betweenPico, newPage } from "../test/new-session.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { FirstParty } from "../test/pico.ts";
 
 const focusIsOn = (locator: Locator) =>
@@ -91,14 +93,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (n) => n === 1,
         );
 
-        for (const _ of [1, 2])
-          yield* closeTab(
-            window,
-            page
-              .getByRole("button", { name: "Stop" })
-              .or(page.getByRole("heading", { name: "nightly-tests" }))
-              .first(),
-          );
+        yield* closeTab(window, page.getByRole("button", { name: "Stop" }));
+        yield* closeTab(window, page.getByRole("heading", { name: "nightly-tests" }));
         yield* press(window, mod("n"));
         yield* promise(() => page.getByText("Open an automation to start it.").waitFor());
         expect(yield* startedOf(script, nightly)).toBe(2);
@@ -157,7 +153,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => keysButton(window).click());
         yield* promise(() => keysList(window).waitFor());
         yield* press(window, "Escape");
-        expect(yield* shownIn(window, 0)).toBeDefined();
+        expect(yield* shownIn(window, panelWith(window, "release"))).toBeDefined();
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -304,7 +300,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => row("release").click());
         const heading = page.getByRole("heading", { name: "release" });
         yield* promise(() => heading.waitFor());
-        yield* openFromMenu(window, 0, "Sessions");
+        yield* openFromMenu(window, "Sessions", undefined, panelWith(window, "release"));
         yield* settled(
           promise(() => heading.isVisible()),
           (visible) => !visible,
@@ -329,10 +325,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           sidebar(window).getByRole("button", { name: "nightly-tests" }).click(),
         );
         yield* promise(() => page.getByRole("heading", { name: "nightly-tests" }).waitFor());
-        yield* openFromMenu(window, 0, "New session");
+        yield* openFromMenu(window, "New session");
         yield* settled(panels(window), (shown) => shown[0]?.length === 2);
-        const right = yield* contentOf(window, 0);
-        yield* drag(window, panel(window, 0).getByRole("tab").last(), {
+        const right = yield* contentOf(window);
+        yield* drag(window, tabIn(window, "New session"), {
           x: right.x + right.width - 20,
           y: right.y + right.height / 2,
         });
@@ -361,9 +357,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         yield* press(window, mod("n"));
         yield* promise(() => newPage(window).section.waitFor());
-        expect(
-          yield* promise(() => window.page.locator("p[role=status]").first().innerText()),
-        ).toBe("");
+        expect((yield* noticeTexts(window)).join("")).toBe("");
         yield* press(window, mod("b"));
         yield* settled(pressed(window), (is) => is === "false");
       }).pipe(Effect.scoped),

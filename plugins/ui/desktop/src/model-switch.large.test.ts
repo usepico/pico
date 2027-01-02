@@ -81,7 +81,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const lists = () => sent.filter((each) => each === "Call pico/models/list").length;
         yield* promise(() => first.page.reload());
         yield* settled(panels(first), (layout) => layout.length === 1);
-        yield* openFromMenu(first, 0, "Sessions");
+        yield* openFromMenu(first, "Sessions");
         yield* promise(() => sessionRow(first, s1).click());
         yield* shown(first, replyTo("first"));
         const before = ["User first", `Agent ${replyTo("first")}`];

@@ -175,7 +175,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openFromTree(chatWindow, session);
         const settingsWindow = yield* launch;
         yield* settled(panels(settingsWindow), (shown) => shown.length === 1);
-        yield* openFromMenu(settingsWindow, 0, "Settings");
+        yield* openFromMenu(settingsWindow, "Settings");
         const chip = chatWindow.page.getByRole("button", { name: /^Model: / });
         const field = settingsWindow.page
           .locator('[data-field="pico/titles/model"]')

@@ -157,9 +157,9 @@ const shoot = ({ page, window }: Target, plugin: string, shot: Shot) =>
     const path = pictureOf(plugin, shot.name);
     const { act, session, list } = shot;
     if (window !== undefined && (session !== undefined || list === true)) {
-      const tab = tabIn(window, 0, "Sessions");
+      const tab = tabIn(window, "Sessions");
       const opened = yield* step("looking for the Sessions tab", () => tab.count());
-      if (opened === 0) yield* openFromMenu(window, 0, "Sessions");
+      if (opened === 0) yield* openFromMenu(window, "Sessions");
       else yield* step("opening the Sessions tab", () => tab.click());
       if (session !== undefined)
         yield* step(`opening session ${session}`, () =>

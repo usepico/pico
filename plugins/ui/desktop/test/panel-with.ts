@@ -14,3 +14,9 @@ export const emptyPanel = ({ page }: Window): Locator =>
   page
     .locator(`.pico-space-dock:not([hidden]) ${panelGroup}`)
     .filter({ hasNot: page.getByRole("tab") });
+
+// The Panel of the Space on screen that holds no tab with this title, such as the second Panel of a window whose first holds the tree.
+export const panelWithout = ({ page }: Window, tab: string): Locator =>
+  page
+    .locator(`.pico-space-dock:not([hidden]) ${panelGroup}`)
+    .filter({ hasNot: page.getByRole("tab", { name: tab, exact: true }) });

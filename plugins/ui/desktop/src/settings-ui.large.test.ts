@@ -36,7 +36,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         const field = (name: string) => fieldOf(page, name);
         const say = page.locator("[data-bar] [role=status]");
         const retention = field("pico/retention/executionsDays");
@@ -67,7 +67,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.reload());
         yield* promise(() => page.locator("[data-settings-ui]").waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("45");
-        yield* openFromMenu(window, 0, "Plugins");
+        yield* openFromMenu(window, "Plugins");
         const shown = page.locator("[data-settings-ui]:visible");
         yield* promise(() => page.getByText("Off: its setup failed").waitFor());
         yield* promise(() => field("plugin:@usepico/fold").uncheck());

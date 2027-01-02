@@ -208,7 +208,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
         yield* jumpTick(page, said(1));
         yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
-        yield* moveToNewSpace(window, 0, "Sessions");
+        yield* moveToNewSpace(window, "Sessions");
         yield* openFromTree(window, long);
         yield* promise(() => field(page).waitFor());
         const tops = () =>

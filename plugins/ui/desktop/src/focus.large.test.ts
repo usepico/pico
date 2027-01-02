@@ -3,14 +3,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { picoHome } from "@usepico/ui-page/testing";
-import { BuiltApp, quit, type Window } from "../test/electron.ts";
+import type { Locator } from "playwright";
+import { BuiltApp, quit } from "../test/electron.ts";
 import {
   click,
   contentOf,
   drag,
   launch,
   openFromMenu,
-  panel,
+  panelShowing,
   panels,
   promise,
   settled,
@@ -18,6 +19,7 @@ import {
   tabIn,
   todoList,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
@@ -33,28 +35,32 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const { ui, todo } = yield* Fixtures;
         const agent = yield* agentAt(yield* startPico(home, serverDir, [ui, todo]));
         for (const text of ["one", "two", "three"]) yield* agent.add(text);
-        const focused = (window: Window, n: number) =>
-          promise(() =>
-            panel(window, n).evaluate((group) => group.classList.contains("dv-active-group")),
-          );
+        const focused = (group: Locator) =>
+          promise(() => group.evaluate((element) => element.classList.contains("dv-active-group")));
 
         const first = yield* launch(home, userData);
         yield* settled(panels(first), (shown) => shown.length === 1);
-        yield* openFromMenu(first, 0, "acme/todo/list");
-        const list = todoList(yield* shownIn(first, 0));
+        yield* openFromMenu(first, "acme/todo/list");
+        const list = todoList(yield* shownIn(first));
         yield* click(list, "one");
         yield* click(list, "two");
         yield* settled(panels(first), (shown) => shown[1]?.length === 2);
-        const middle = yield* contentOf(first, 1);
-        yield* drag(first, tabIn(first, 1, "acme/todo/item").last(), {
+        const items = panelWith(first, "acme/todo/item");
+        const middle = yield* contentOf(first, items);
+        yield* drag(first, items.locator(".dv-tab.dv-active-tab"), {
           x: middle.x + middle.width - 10,
           y: middle.y + middle.height / 2,
         });
         yield* settled(panels(first), (shown) => shown.length === 3);
-        yield* promise(() => tabIn(first, 2, "acme/todo/item").click());
-        yield* settled(focused(first, 2), (yes) => yes);
-        yield* promise(() => tabIn(first, 0, "acme/todo/list").click());
-        yield* settled(focused(first, 0), (yes) => yes);
+        const dragged = yield* panelShowing(
+          first,
+          first.page.locator("article", { hasText: "two" }),
+        );
+        yield* promise(() => dragged.getByRole("tab").click());
+        yield* settled(focused(dragged), (yes) => yes);
+        const listPanel = panelWith(first, "acme/todo/list");
+        yield* promise(() => tabIn(first, "acme/todo/list").click());
+        yield* settled(focused(listPanel), (yes) => yes);
         expect(yield* panels(first)).toStrictEqual([
           ["acme/todo/list *"],
           ["acme/todo/item *"],
@@ -64,7 +70,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
 
         const again = yield* launch(home, userData);
         yield* settled(panels(again), (shown) => shown.length === 3);
-        yield* click(todoList(yield* shownIn(again, 0)), "three");
+        yield* click(todoList(yield* shownIn(again, panelWith(again, "acme/todo/list"))), "three");
         yield* settled(panels(again), (shown) => shown.flat().length === 4);
         expect(yield* panels(again)).toStrictEqual([
           ["acme/todo/list *"],

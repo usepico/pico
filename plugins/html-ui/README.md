@@ -11,6 +11,7 @@ Shows a `.html` or `.htm` file as a page in the file page, in a sandboxed frame 
 - A click on a link with an `http`, `https` or `mailto` address opens it in your own browser. Other links do nothing, and so does a link whose click the page cancels. `#part` scrolls the page.
 - Window shortcuts do not run while the page has the focus.
 - A file over 1 MiB shows a notice with the source one click away. A changed file replaces the page where it was, with its scroll place kept.
+- A tab that shows the file comes back at the place its reader scrolled to after a reload, a restart and a move. A page in a reply keeps none.
 
 ## Watch out
 

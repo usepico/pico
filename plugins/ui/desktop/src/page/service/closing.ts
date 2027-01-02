@@ -1,13 +1,15 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { DraftStore } from "@usepico/ui-page/front-end";
+import { DraftStore, PlaceStore } from "@usepico/ui-page/front-end";
 import { pageWritten, writeLimit } from "../../launch.ts";
 import { LayoutStore } from "./layout-store.ts";
 
 // Ends once the page has written all it keeps on the device. The layout may change while an image of a
 // draft is still being read, and is written only here, while a page that goes hands over its last texts.
-const written = Effect.map(Effect.all([LayoutStore, DraftStore]), ([layout, drafts]) =>
-  Effect.andThen(drafts.written, layout.written),
+const written = Effect.map(
+  Effect.all([LayoutStore, DraftStore, PlaceStore]),
+  ([layout, drafts, places]) =>
+    Effect.andThen(places.written, Effect.andThen(drafts.written, layout.written)),
 );
 
 // The same, but no later than a close waits for it.

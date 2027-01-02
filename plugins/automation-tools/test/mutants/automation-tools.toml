@@ -440,3 +440,16 @@ file = 'plugins/automation-tools/src/store.ts'
 find = 'SELECT id, session, automation, payload, start FROM starts ORDER BY id'
 replace = 'SELECT id, session, automation, payload, 0 AS start FROM starts ORDER BY id'
 catcher = { test = 'plugins/automation-tools/src/restart.test.ts', title = "a job that pico stopped before recording gets the place of the tool call, not of a message sent after it" }
+
+[[mutant]]
+id = 'automation-tools: the automations group names a tool differently'
+file = 'plugins/automation-tools/src/group.ts'
+find = '''
+    {
+      tool: "automation_get",
+'''
+replace = '''
+    {
+      tool: "automation_get_hidden",
+'''
+catcher = { test = 'plugins/automation-tools/src/group.test.ts', title = "names the automations group and its five tools in the system prompt and leaves them out of the request's tools" }

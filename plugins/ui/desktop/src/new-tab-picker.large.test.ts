@@ -1,18 +1,21 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, type Window } from "../test/electron.ts";
 import {
   launch,
   newSpace,
-  panel,
+  onlyPanel,
   panels,
   promise,
   settled,
   spaces,
+  tabIn,
 } from "../test/layout-window.ts";
 import { focused, mod, press } from "../test/keys-home.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { readFile, writeFile } from "@usepico/ui-page/testing";
 import { panel as pluginPanel, written } from "../test/user-plugins.ts";
@@ -198,8 +201,8 @@ const open = (window: Window, feature: string, where: string, into?: string) =>
 const sizes = (window: Window) =>
   Effect.map(panels(window), (shown) => shown.map((each) => each.join()));
 
-const plus = (window: Window, n: number) =>
-  promise(() => panel(window, n).getByRole("button", { name: "Open a tab" }).click());
+const plus = (window: Window, group: Locator = onlyPanel(window)) =>
+  promise(() => group.getByRole("button", { name: "Open a tab" }).click());
 
 const loadedDemo = (window: Window) =>
   settled(
@@ -213,9 +216,9 @@ const listeners = ({ page }: Window) =>
     page.evaluate((): number => Reflect.get(globalThis, "demo")?.listening ?? 0).catch(() => 0),
   );
 
-// Whether the focus is inside Panel n, on a tab's title or in its content.
-const focusInPanel = (window: Window, n: number) =>
-  promise(() => panel(window, n).evaluate((group) => group.contains(document.activeElement)));
+// Whether the focus is inside the Panel, on a tab's title or in its content.
+const focusInPanel = (group: Locator) =>
+  promise(() => group.evaluate((element) => element.contains(document.activeElement)));
 
 type Focus = { tag: string; label: string | null; old: boolean; panel: number };
 
@@ -248,7 +251,7 @@ const active = ({ page }: Window) =>
     }),
   );
 
-const noteField = ({ page }: Window) => page.locator('input[aria-label="Note"]:visible').last();
+const noteField = ({ page }: Window) => page.locator('input[aria-label="Note"]:visible');
 
 const dialogRow = ({ page }: Window, name: string) =>
   promise(() => page.locator("dialog[open]").getByRole("button", { name }).click());
@@ -284,7 +287,7 @@ const started = (home: Effect.Success<ReturnType<typeof homeWith>>) =>
   });
 
 const openButton = (window: Window) =>
-  promise(() => panel(window, 0).getByRole("button", { name: "Open…" }).click());
+  promise(() => onlyPanel(window).getByRole("button", { name: "Open…" }).click());
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -303,7 +306,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* dropdownShown(window)).toBe(0);
         expect(yield* panels(window)).toStrictEqual([[]]);
         const first = (yield* asked(window))[0]?.panel ?? "";
-        yield* plus(window, 0);
+        yield* plus(window);
         yield* settled(asked(window), (all) => all.length === 2);
         expect((yield* asked(window))[1]?.panel).toBe(first);
         expect(yield* dropdownShown(window)).toBe(0);
@@ -312,14 +315,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* open(window, "demo", "beside");
         yield* settled(panels(window), (shown) => shown.length === 2);
 
-        yield* plus(window, 1);
+        yield* plus(window, panelWith(window, "me/demo/panel"));
         yield* settled(asked(window), (all) => all.length === 3);
         expect(yield* dropdownShown(window)).toBe(0);
         const right = (yield* asked(window))[2];
         expect(right?.panel).not.toBe(first);
         expect(yield* sizes(window)).toStrictEqual(["me/other/panel *", "me/demo/panel *"]);
 
-        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+        yield* promise(() => tabIn(window, "me/other/panel").click());
         yield* press(window, mod("t"));
         yield* settled(asked(window), (all) => all.length === 4);
         expect((yield* asked(window))[3]?.panel).toBe(first);
@@ -331,7 +334,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "me/other/panel *",
           "me/demo/panel,me/third/panel *",
         ]);
-        expect(yield* focusInPanel(window, 1)).toBe(true);
+        expect(yield* focusInPanel(panelWith(window, "me/demo/panel"))).toBe(true);
 
         yield* open(window, "third", "reveal", first);
         yield* newSpace(window);
@@ -344,7 +347,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
 
         yield* promise(() =>
-          panel(window, 1).getByRole("button", { name: "Close Panel" }).dispatchEvent("click"),
+          panelWith(window, "me/demo/panel")
+            .getByRole("button", { name: "Close Panel" })
+            .dispatchEvent("click"),
         );
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* loadedDemo(window);
@@ -360,7 +365,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const dropdown = yield* started(yield* homeWith("() => null"));
-        yield* plus(dropdown, 0);
+        yield* plus(dropdown);
         yield* promise(() =>
           dropdown.page.getByRole("menuitem", { name: "New session", exact: true }).click(),
         );
@@ -370,12 +375,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* started(yield* homeWith('() => "me/demo/box"'));
         yield* loadedDemo(window);
         yield* settled(listeners(window), (n) => n === 1);
-        yield* plus(window, 0);
+        yield* plus(window);
         yield* settled(asked(window), (all) => all.length === 1);
         yield* open(window, "other", "reveal", (yield* asked(window))[0]?.panel);
         yield* open(window, "demo", "beside");
         yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* plus(window, 0);
+        yield* plus(window, panelWith(window, "me/other/panel"));
         yield* settled(asked(window), (all) => all.length === 2);
         yield* demo(window, "await demo.run('New session', demo.asked[1].panel);");
         yield* settled(panels(window), (shown) => shown[0]?.length === 2);
@@ -402,7 +407,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const rows: Array<ReadonlyArray<string>> = [];
             for (const entrance of ["open", "plus", "key"] as const) {
               if (entrance === "open") yield* openButton(window);
-              else if (entrance === "plus") yield* plus(window, 0);
+              else if (entrance === "plus") yield* plus(window);
               else yield* press(window, mod("t"));
               yield* settled(dropdownShown(window), (n) => n === 1);
               rows.push(yield* dropdownRows(window));
@@ -528,7 +533,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* loadedDemo(window);
         yield* settled(listeners(window), (n) => n === 1);
-        yield* plus(window, 0);
+        yield* plus(window);
         yield* settled(asked(window), (all) => all.length === 1);
         expect(yield* dropdownShown(window)).toBe(0);
 
@@ -537,7 +542,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* writeFile(file, `${yield* readFile(file)}[plugins."@me/demo"]\nenabled = false\n`);
         yield* startDaemon(home);
         yield* settled(listeners(window), (n) => n === 0);
-        yield* plus(window, 0);
+        yield* plus(window);
         yield* settled(dropdownShown(window), (n) => n === 1);
       }).pipe(Effect.scoped),
     240_000,

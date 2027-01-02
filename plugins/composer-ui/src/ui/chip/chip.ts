@@ -76,47 +76,68 @@ interface Copied {
 }
 interface Fragment {
   readonly textContent: string | null;
+  readonly querySelector: (selector: string) => unknown;
   readonly querySelectorAll: (selector: string) => Iterable<{
     readonly getAttribute: (name: string) => string | null;
     readonly replaceWith: (text: string) => void;
   }>;
 }
+interface Span {
+  readonly startContainer: unknown;
+  readonly startOffset: number;
+  readonly endContainer: unknown;
+  readonly endOffset: number;
+  readonly cloneRange: () => Span;
+  readonly cloneContents: () => Fragment;
+  readonly setStart: (node: never, offset: number) => void;
+  readonly setEnd: (node: never, offset: number) => void;
+  readonly selectNodeContents: (node: never) => void;
+  readonly intersectsNode: (node: never) => boolean;
+  readonly toString: () => string;
+  readonly comparePoint: (node: never, offset: number) => number;
+}
 interface Copyable {
   readonly ownerDocument: {
+    readonly createRange: () => Span;
     readonly getSelection: () => {
       readonly rangeCount: number;
       readonly isCollapsed: boolean;
-      readonly getRangeAt: (index: number) => {
-        readonly commonAncestorContainer: unknown;
-        readonly cloneContents: () => Fragment;
-      };
+      readonly getRangeAt: (index: number) => Span;
     } | null;
+    readonly addEventListener: (type: "copy", listener: (event: Copied) => void) => void;
+    readonly removeEventListener: (type: "copy", listener: (event: Copied) => void) => void;
   };
-  readonly contains: (node: never) => boolean;
-  readonly addEventListener: (type: "copy", listener: (event: Copied) => void) => void;
-  readonly removeEventListener: (type: "copy", listener: (event: Copied) => void) => void;
 }
 
-// A copy of text drawn by withChips gives the markers of the chips it covers, so that pasting it in a message
-// field gives the chips back. A selection that leaves the element or covers no chip is copied as the browser does.
-export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node: Copyable) =>
-  Effect.acquireRelease(
+// A triple-click selection ends at the start of the next block, outside the node.
+export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node: Copyable) => {
+  const doc = node.ownerDocument;
+  return Effect.acquireRelease(
     Effect.sync(() => {
       const listener = (event: Copied) => {
-        const selection = node.ownerDocument.getSelection();
+        const selection = doc.getSelection();
         if (selection === null || selection.rangeCount === 0 || selection.isCollapsed) return;
         const range = selection.getRangeAt(0);
-        if (!node.contains(range.commonAncestorContainer as never)) return;
-        const copy = range.cloneContents();
+        if (!range.intersectsNode(node as never)) return;
+        const whole = doc.createRange();
+        whole.selectNodeContents(node as never);
+        const inside = range.cloneRange();
+        if (range.comparePoint(whole.startContainer as never, whole.startOffset) >= 0)
+          inside.setStart(whole.startContainer as never, whole.startOffset);
+        if (range.comparePoint(whole.endContainer as never, whole.endOffset) <= 0)
+          inside.setEnd(whole.endContainer as never, whole.endOffset);
+        if (range.toString().trim() !== inside.toString().trim()) return;
+        if (range.cloneContents().querySelector("img") !== null) return;
+        const copy = inside.cloneContents();
         const chips = [...copy.querySelectorAll("[data-marker]")];
         if (chips.length === 0) return;
         for (const chip of chips) chip.replaceWith(chip.getAttribute("data-marker") ?? "");
         event.clipboardData?.setData("text/plain", copy.textContent ?? "");
         event.preventDefault();
       };
-      node.addEventListener("copy", listener);
+      doc.addEventListener("copy", listener);
       return listener;
     }),
-    (listener) => Effect.sync(() => node.removeEventListener("copy", listener)),
-  ).pipe(Effect.andThen(Effect.never)),
-);
+    (listener) => Effect.sync(() => doc.removeEventListener("copy", listener)),
+  ).pipe(Effect.andThen(Effect.never));
+});

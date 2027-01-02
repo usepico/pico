@@ -7,11 +7,13 @@ import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Layout, type OpenFile, WatchShown } from "@usepico/ui/client";
-import { FilePage, FileView, type Line, type Viewer } from "../api.ts";
+import { FilePage, FileView, Line, type Viewer } from "../api.ts";
 import { icon, type IconName } from "@usepico/ui/client";
 import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
 import { Offline } from "./queries.ts";
+import { arrived } from "./page/arrived.ts";
 import { Message, OpenLabel, openCommand, openLine } from "./page/message.ts";
+import { dropsView } from "./page/drops.ts";
 import { Nearest, Opened, pageQueries, Seen } from "./page-queries.ts";
 import { placeFor } from "./place.ts";
 import { More, pathBar } from "./page/trail.ts";
@@ -44,6 +46,9 @@ export const pageViewOver = (openFile: OpenFile | null) => {
         Schema.Struct({ path: Schema.String, seen: Schema.Union([Seen, Offline]) }),
       ),
       press: Schema.Int,
+      arrivals: Schema.Int,
+      spent: Schema.Int,
+      reached: Schema.NullOr(Schema.Struct({ path: Schema.String, line: Line })),
       opening: Schema.NullOr(Schema.Struct({ reason: Schema.NullOr(Schema.String) })),
     }),
     message: Message,
@@ -78,11 +83,20 @@ export const pageViewOver = (openFile: OpenFile | null) => {
         chosen: null,
         last: null,
         press: 0,
+        arrivals: 0,
+        spent: 0,
+        reached: null,
         opening: null,
       }),
       onPropsChange: (props, previous) =>
         props.path === previous.path ? undefined : Message.Moved(),
+      subscriptions: () => [arrived],
       update: {
+        Arrived: ($, { line }) =>
+          $.evolve({
+            arrivals: (arrivals) => arrivals + 1,
+            reached: () => ({ path: $.props.path, line }),
+          }),
         Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
         Roomed: ($, { room }) => $.evolve({ room: () => room }),
         Menu: ($, { open }) =>
@@ -91,10 +105,16 @@ export const pageViewOver = (openFile: OpenFile | null) => {
             : $.evolve({ menu: () => false }).run(HtmlCommand.focus(More, () => Component.noop)),
         Left: ($) => $.evolve({ menu: () => false }),
         Picked: ($, { page, type, focus }) => {
-          const next = $.evolve({ chosen: () => ({ page, type }) });
+          const next = $.evolve({ chosen: () => ({ page, type }), spent: () => $.model.arrivals });
           return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
         },
-        Saw: ($, { seen }) => $.evolve({ last: () => ({ path: $.props.path, seen }) }),
+        Saw: ($, { seen }) => {
+          const dropped = dropsView($.model.last, $.props.path, seen);
+          return $.evolve({
+            last: () => ({ path: $.props.path, seen }),
+            spent: (spent) => (dropped ? $.model.arrivals : spent),
+          });
+        },
         Moved: ($) => $.evolve({ press: (press) => press + 1, opening: () => null }),
         PressedOpen: ($, { target }) => {
           const press = $.model.press + 1;
@@ -111,7 +131,8 @@ export const pageViewOver = (openFile: OpenFile | null) => {
           $.evolve({ menu: () => false }).run(Layout.open(FilePage, { path }, { where })),
       },
       view: (h, model) => {
-        const { path, line } = h.props;
+        const { path } = h.props;
+        const line = model.reached?.path === path ? model.reached.line : h.props.line;
         const seen =
           Option.getOrUndefined(AsyncResult.value(h.queries.page)) ??
           (model.last?.path === path ? model.last.seen : undefined);
@@ -199,7 +220,12 @@ export const pageViewOver = (openFile: OpenFile | null) => {
             );
           return FileView(current.type).render(h, {
             key: current.type,
-            props: { file: found, ...(line === undefined ? {} : { line }) },
+            props: {
+              file: found,
+              ...(line === undefined ? {} : { line }),
+              viewer: current.type,
+              arrivals: model.arrivals - model.spent,
+            },
             fallback: () =>
               none(
                 "search-x",
@@ -233,7 +259,11 @@ export const pageViewOver = (openFile: OpenFile | null) => {
                             "aria-checked": type === current?.type ? "true" : "false",
                             tabindex: type === current?.type ? "0" : "-1",
                           })
-                          .on("click", Message.Picked({ page, type, focus: false }))
+                          .on("click", () =>
+                            type === current?.type
+                              ? undefined
+                              : Message.Picked({ page, type, focus: false }),
+                          )
                           .on("keydown", (press) => {
                             const to = {
                               ArrowRight: viewers[(at + 1) % viewers.length],

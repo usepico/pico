@@ -243,7 +243,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* startDaemon(home);
         const window = yield* open(home, yield* tempDir);
         yield* backgroundIsOneOf(window, ["#ffffff", "#131316"]);
-        yield* openFromMenu(window, 0, "me/mine/panel");
+        yield* openFromMenu(window, "me/mine/panel");
         const tab = window.page.locator('section[aria-label="mine"]');
         yield* click(tab, "Ask");
         yield* promise(() => tab.getByText("asked 1").waitFor({ timeout: 5_000 }));

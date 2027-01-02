@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { entries, exists, fileText, finished, writeFile } from "../../test/runtime-process.ts";
@@ -316,7 +317,13 @@ describe("usepico update, the swap", () => {
           const w = yield* world(newFiles(oldFiles));
           const run = yield* installedLauncher(w);
           if (running) expect((yield* run(["start"])).code).toBe(0);
-          republished(w, newFiles({ "bin/pico-launcher": script(w) }));
+          republished(
+            w,
+            newFiles({
+              "bin/pico-launcher": script(w),
+              ...(running ? { "release/pico-runtime": brokenDaemon } : {}),
+            }),
+          );
 
           const failed = yield* run(["update"]);
           expect(failed.code).toBe(1);
@@ -324,6 +331,23 @@ describe("usepico update, the swap", () => {
           expect(failed.stderr).toContain(`the old files are in ${w.cached}/old`);
           expect(failed.stderr).toContain("the next `usepico update` puts them back");
           expect(yield* exists(`${w.cached}/old/bin/usepico`)).toBe(true);
+          if (running) {
+            yield* untilReady(w);
+            expect(w.status()).toMatchObject({ running: "dev" });
+          }
+
+          yield* Effect.promise(() =>
+            rm(`${w.home}/bin/usepico`, { recursive: true, force: true }),
+          );
+          const working = `#!/bin/sh\nexec "${w.binaries.launcher}" "$@"\n`;
+          republished(w, newFiles({ "bin/pico-launcher": working }));
+          const again = yield* run(["update"]);
+          expect(again.code, again.stderr).toBe(0);
+          expect(yield* fileText(`${w.home}/bin/usepico`)).toBe("new usepico\n");
+          expect(yield* fileText(`${w.home}/bin/pico-launcher`)).toBe(working);
+          if (running) expect(w.status().running).toBe(version);
+          expect(yield* exists(`${w.cached}/old`)).toBe(false);
+          expect(yield* exists(`${w.cached}/${version}.partial`)).toBe(false);
         }).pipe(Effect.scoped),
       240_000,
     );
@@ -487,7 +511,14 @@ describe("usepico update, the swap", () => {
         expect((yield* w.update()).code).toBe(0);
         const asked = w.served.requests.length;
         const again = yield* w.update();
-        expect(again.code, again.stderr).toBe(0);
+        expect(
+          again.code,
+          again.stderr +
+            again.stdout +
+            (yield* fileText(`${w.home}/logs/launcher.log`).pipe(
+              Effect.orElseSucceed(() => "nolog"),
+            )),
+        ).toBe(0);
         expect(lines(again.stdout)).toEqual([
           `pico is not running for ${w.home}; the next \`usepico start\` runs ${version}`,
         ]);

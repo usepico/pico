@@ -329,13 +329,14 @@ export const apply = (target: Target, version: string) =>
     ),
   );
 
-// The new version does not run: the old programs go back, and pico starts again with the old launcher when the
-// launcher was replaced. The old launcher stops what the new one started, since the new one may be what is broken.
-// False when the old programs could not be put back, and then they stay in old/.
+// The new version does not run: the old programs go back, and pico starts again whether or not they did, with the
+// launcher that is there: the old one while it still lies in old/, else bin/'s. The old launcher stops what the new one
+// started, since the new one may be what is broken. False when the old programs could not be put back, and then they
+// stay in old/.
 const wayBack = (target: Target, old: Target, launcherReplaced: boolean) =>
   Effect.gen(function* () {
     if (launcherReplaced) yield* Effect.ignore(stop(old));
     const done = yield* putBack(target.home, restored(target.home));
-    if (done && launcherReplaced) yield* Effect.ignore(start(target));
+    yield* Effect.ignore(start(yield* previous(target)));
     return done;
   });

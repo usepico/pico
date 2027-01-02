@@ -644,3 +644,10 @@ file = 'packages/runtime/src/update/source.ts'
 find = '          limit: length,'
 replace = ''
 catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > refuses a changed byte, a server that ignores ranges, a reply longer than the range, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone" }
+
+[[mutant]]
+id = "update: a failed way back does not start pico again"
+file = 'packages/runtime/src/update/swap.ts'
+find = '    yield* Effect.ignore(start(yield* previous(target)));'
+replace = '    if (done) yield* Effect.ignore(start(yield* previous(target)));'
+catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > a restart that fails and whose way back fails says what is left and where, and keeps the old files" }

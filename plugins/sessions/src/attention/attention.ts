@@ -13,9 +13,9 @@ type States = typeof LoopApi.actions.states.output.Type;
 const attentionOf = (states: States, isChild: (session: SessionId) => boolean) => {
   let running = 0;
   const waiting: Array<Attention["waiting"][number]> = [];
-  for (const { session, archived, running: runs, wait } of states) {
+  for (const { session, archived, running: runs, paused, wait } of states) {
     if (archived || isChild(session)) continue;
-    if (runs) running += 1;
+    if (runs && !paused) running += 1;
     if (wait !== undefined) waiting.push({ session, ...wait });
   }
   waiting.sort((a, b) => a.since - b.since || (a.session < b.session ? -1 : 1));

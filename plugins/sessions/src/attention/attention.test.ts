@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Attention, SessionsApi } from "@usepico/sessions/api";
@@ -361,5 +361,50 @@ describe("pico/sessions/attention", () => {
       expect(after).toStrictEqual(before);
       expect(after.waiting).toHaveLength(1);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "counts an open run as running in a normal start, leaves a held one out until a message goes on with it, and counts it then",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const { until: item } = yield* watching;
+            yield* create(R1, dir);
+            yield* put(R1, run);
+            yield* item(({ running }) => running === 1);
+          }),
+        );
+        const holder = Plugin.define(Plugin.api("acme/holder", {}), {
+          requires: [LoopApi],
+          setup: () =>
+            Effect.as(
+              Hooks.on(LoopApi.hooks["resume-runs"], () => Effect.succeed({ resume: false }), {
+                stage: "extend",
+              }),
+              {},
+            ),
+        });
+        const models = yield* scriptedModels;
+        const held = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const { until: item, latest } = yield* watching;
+            yield* item(() => true);
+            yield* quiet;
+            const before = latest();
+            yield* Actions.call(LoopApi.actions.send, { session: R1, id: I2, text: "go on" });
+            yield* item(({ running }) => running === 1);
+            return { before, after: latest() };
+          }),
+          { more: [holder] },
+        );
+        expect(held.before).toStrictEqual({ running: 0, waiting: [] });
+        expect(held.after).toStrictEqual({ running: 1, waiting: [] });
+      }).pipe(Effect.scoped),
   );
 });

@@ -61,6 +61,7 @@ const rejected: ReplyOutput = {
 
 const none = {
   running: false,
+  paused: false,
   needsUser: false,
   archived: false,
   end: null,

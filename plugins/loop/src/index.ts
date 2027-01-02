@@ -37,7 +37,8 @@ export const loop = Plugin.define(LoopApi, {
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      const gate = resumeGate();
+      const gateChanges = yield* PubSub.unbounded<void>();
+      const gate = resumeGate(gateChanges);
       const fibers = yield* runFibers(
         driveRun,
         (session) =>
@@ -56,7 +57,7 @@ export const loop = Plugin.define(LoopApi, {
           ),
         gate,
       );
-      const states = yield* Deferred.make<Effect.Success<typeof sharedStates>>();
+      const states = yield* Deferred.make<Effect.Success<ReturnType<typeof sharedStates>>>();
       const changed = yield* PubSub.unbounded<SessionId>();
       const deleted = deletion(changed);
       type Deletion = Effect.Effect<
@@ -89,7 +90,7 @@ export const loop = Plugin.define(LoopApi, {
               ),
               scope,
             );
-            const shared = yield* Scope.provide(sharedStates, scope);
+            const shared = yield* Scope.provide(sharedStates(gate, gateChanges), scope);
             yield* Deferred.succeed(states, shared);
             yield* Effect.forkIn(Stream.runDrain(shared), scope);
             yield* Effect.forkIn(recover, scope);

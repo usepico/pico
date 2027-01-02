@@ -14,8 +14,5 @@ you send a message  model  input  run-start  input  resume  model-result  run-en
 
 - It answers `false` to the `resume-runs` hook of [pico/loop](../loop/README.md). The hook's description says what that holds back: open runs, and notices such as a finished background command.
 - Nothing is written for a held run, so a start without this plugin resumes it.
+- A held session is `paused` in `pico/loop/states`, which [workspaces-ui](../workspaces-ui/README.md) shows as Paused.
 - Turn it on in `pico.toml` with `enabled = true` to get this at every start.
-
-## Watch out
-
-- The window still lists a held session as running.

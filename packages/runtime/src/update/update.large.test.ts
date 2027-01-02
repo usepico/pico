@@ -379,6 +379,12 @@ describe("usepico update --checkout", () => {
           `usepico: v1 did not start, so pico-launcher runs dev instead; each start and its problems are in ${home}/state/rolled-back.json, and the launcher's output is in ${home}/logs/launcher.log\n`,
         );
         expect(status()).toMatchObject({ running: "dev", staged: null });
+        const record = `${home}/state/rolled-back.json`;
+        expect((yield* Effect.promise(() => Bun.file(record).stat())).mode & 0o777).toBe(0o600);
+        const again = yield* run(["restart"]);
+        expect(again.code, again.stderr).toBe(0);
+        expect(again.stderr).not.toContain("rolled back");
+        expect((yield* Effect.promise(() => Bun.file(record).stat())).mode & 0o777).toBe(0o600);
       }).pipe(Effect.scoped),
     120_000,
   );

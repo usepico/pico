@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { _electron } from "playwright";
+import { hostPageOf } from "./host-page.ts";
 
 const { values } = parseArgs({
   options: {
@@ -51,7 +52,7 @@ const app = await _electron.launch({ executablePath: exe, args, env }).catch((er
 try {
   const running = await app.evaluate(({ app }) => app.getVersion());
   if (running !== version) fail(`the app reports version ${running}, not ${version}`);
-  const page = await app.firstWindow();
+  const page = await hostPageOf(app);
   await page.locator(".pico-bar").waitFor({ timeout: 60_000 });
   // While connected, the strip says nothing; otherwise it says so after a second.
   await page.waitForTimeout(3000);

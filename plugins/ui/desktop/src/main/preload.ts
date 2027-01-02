@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import {
   bridge,
@@ -102,7 +103,7 @@ const sendColors = () => {
 const scheduleColors = () => {
   if (scheduled) return;
   scheduled = true;
-  requestAnimationFrame(sendColors);
+  setTimeout(sendColors, 0);
 };
 document.addEventListener("DOMContentLoaded", () => {
   sendColors();

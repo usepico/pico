@@ -9,6 +9,7 @@
     "./install-electron": "./scripts/install-electron.ts",
     "./layout": "./src/page/layout/spaces.ts",
     "./home-view": "./src/main/home-view.ts",
+    "./host-page": "./scripts/host-page.ts",
     "./host-list": "./src/main/hosts/host-list.ts",
     "./host-store": "./src/main/hosts/host-store.ts",
     "./launch": "./src/launch.ts",

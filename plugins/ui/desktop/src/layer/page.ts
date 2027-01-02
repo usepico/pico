@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off
 import { markElement, markStyles } from "@usepico/host-mark";
 import { moveByKeys } from "@usepico/ui-page/menu-keys";
 import { nameMax } from "./name-width.ts";
@@ -161,14 +162,14 @@ let reported = "";
 // What the page says of how far its name reaches: where the button ends and the gap after it, and the same less
 // where the button starts, which is the room the shown page leaves.
 const report = () =>
-  requestAnimationFrame(() => {
+  setTimeout(() => {
     const box = button.getBoundingClientRect();
     const size = { right: Math.ceil(box.right + gap), room: Math.ceil(box.width + gap) };
     const said = `${size.right}:${size.room}`;
     if (said === reported) return;
     reported = said;
     void bridge.size(size);
-  });
+  }, 0);
 
 const open = async (focusRow: boolean) => {
   if (state === undefined || isOpen()) return;

@@ -173,15 +173,14 @@ export const handlesOverText = (node: HTMLElement, signal: AbortSignal) => {
     },
     { signal },
   );
-  // Safari selects the word under a finger that stays. It finds the start of a word that begins a span only with an
-  // element before it that is no text.
+  // Safari selects the word under a finger that stays. It finds the start of a word that begins a span only after an
+  // element that is no text.
+  const edge = document.createElement("div");
   node.addEventListener(
     "pointerdown",
     ({ target }) => {
-      before = null;
-      const text = target instanceof Node ? textOf(target) : null;
-      if (text === null) gap.remove();
-      else text.before(gap);
+      gap.remove();
+      if (target instanceof Node) textOf(target)?.before(edge);
     },
     { signal },
   );

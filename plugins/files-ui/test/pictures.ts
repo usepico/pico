@@ -143,6 +143,8 @@ export const browser = Effect.gen(function* () {
     }
   };
   globalThis.createImageBitmap = async (source: ImageBitmapSource) => {
+    if ((source as Blob).type === "image/svg+xml")
+      throw new DOMException("cannot decode", "InvalidStateError");
     const bytes = new Uint8Array(await (source as Blob).arrayBuffer());
     if (bytes.at(-1) === 0xff) throw new DOMException("cannot decode", "InvalidStateError");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

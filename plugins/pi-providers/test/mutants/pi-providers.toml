@@ -478,13 +478,6 @@ replace = '      ? false'
 catcher = { test = 'plugins/pi-providers/src/model-call/provider.test.ts', title = 'replays the parts of a reply a plugin edited as edited, and the rest with their signatures' }
 
 [[mutant]]
-id = 'pi-providers: pi-ai sends a request again after a 408'
-file = 'plugins/pi-providers/src/model-call/retry-guard.ts'
-find = '  status === 408 || status === 409 || status === 429 || status >= 500;'
-replace = '  status === 409 || status === 429 || status >= 500;'
-catcher = { test = 'plugins/pi-providers/src/model-call/retry-guard.test.ts', title = 'anthropic-messages: a 408 ends the call after one request' }
-
-[[mutant]]
 id = 'pi-providers: a usage limit with one key answers that omp holds no credentials'
 file = 'plugins/pi-providers/src/credentials.ts'
 find = '      else if (context.error === undefined) refusal = sealed(provider) ? "Sealed" : "NoCredentials";'

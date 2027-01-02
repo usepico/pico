@@ -214,4 +214,4 @@ replace = '''
           acceptEmptyResponse: true,
           textToolCalls: true,
 '''
-catcher = { test = 'plugins/pi-providers/src/model-call/text-call.test.ts', title = 'a tool call a DeepSeek model writes as text is not run as the tool it spells, and the next request tells the model that nothing ran' }
+catcher = { test = 'plugins/pi-providers/src/model-call/text-call.test.ts', title = 'is not run as the tool it spells, and the next request tells the model that nothing ran' }

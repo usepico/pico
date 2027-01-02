@@ -1,5 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fresh, packStage, rebuilt } from "../test/helpers.ts";
@@ -137,14 +137,21 @@ describe("an installed folder that holds what a release never has", () => {
     symlinkSync("self", join(release, "self"));
     symlinkSync(join(release, "lib", "b.js", "x"), join(release, "through-a-file"));
     writeFile(join(release, "lib", "plain.txt"), "plain\n");
+    const locked = join(release, "locked");
+    mkdirSync(locked);
+    chmodSync(locked, 0o000);
     const out = fresh();
-    const { result } = await rebuilt(packed, [
-      { prefix: "release", into: join(out, "release"), installed: release },
-    ]);
-    expect(result.fetched).toBe(0);
-    expect(describeTree(join(out, "release"), "release")).toEqual(
-      describeTree(join(stage, "release"), "release"),
-    );
+    try {
+      const { result } = await rebuilt(packed, [
+        { prefix: "release", into: join(out, "release"), installed: release },
+      ]);
+      expect(result.fetched).toBe(0);
+      expect(describeTree(join(out, "release"), "release")).toEqual(
+        describeTree(join(stage, "release"), "release"),
+      );
+    } finally {
+      chmodSync(locked, 0o755);
+    }
   });
 
   it("holds nothing to reuse when it does not exist", async () => {

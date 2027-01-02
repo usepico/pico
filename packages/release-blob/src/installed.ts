@@ -25,13 +25,9 @@ const regularFiles = (
     }
     for (const name of names) {
       const absolute = join(folder, name);
-      try {
-        const stat = lstatSync(absolute);
-        if (stat.isDirectory()) walk(absolute);
-        else if (stat.isFile() && sizes.has(stat.size)) found.push({ absolute });
-      } catch {
-        continue;
-      }
+      const stat = lstatSync(absolute, { throwIfNoEntry: false });
+      if (stat?.isDirectory()) walk(absolute);
+      else if (stat?.isFile() && sizes.has(stat.size)) found.push({ absolute });
     }
   };
   walk(dir);

@@ -275,12 +275,3 @@ replace = '''    } catch (error) {
       if (folder === dir) throw error;
       return;'''
 catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "holds nothing to reuse when it does not exist" }
-
-[[mutant]]
-id = "release-blob: an installed entry that is not a readable file fails the scan"
-file = 'packages/release-blob/src/installed.ts'
-find = '''      } catch {
-        continue;'''
-replace = '''      } catch (error) {
-        throw error;'''
-catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "is scanned without failing, and reuses the files it can read" }

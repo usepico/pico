@@ -207,18 +207,20 @@ export class DraftStore extends Context.Service<
           });
 
         const forget = (sessions: ReadonlyArray<SessionId>) =>
-          Effect.gen(function* () {
-            const gone = sessions.filter(
-              (session) => held.get(idOf(session))?.draft.session === session,
-            );
-            for (const session of gone) {
-              for (const { id } of imagesOf(draftOf(session))) files.delete(id);
-              held.delete(idOf(session));
-              unwritten.delete(idOf(session));
-            }
-            yield* show;
-            yield* queued(table.forget(sessions));
-          });
+          queued(
+            Effect.gen(function* () {
+              const gone = sessions.filter(
+                (session) => held.get(idOf(session))?.draft.session === session,
+              );
+              for (const session of gone) {
+                for (const { id } of imagesOf(draftOf(session))) files.delete(id);
+                held.delete(idOf(session));
+                unwritten.delete(idOf(session));
+              }
+              yield* show;
+              yield* table.forget(sessions);
+            }),
+          );
 
         const core: Omit<Context.Service.Shape<typeof Drafts>, "move" | "moves"> = {
           all: Stream.fromPubSub(shown),

@@ -87,7 +87,7 @@ it.effect(
 );
 
 it.effect(
-  "a forget while the move of the draft is being written leaves nothing on the device",
+  "a forget of the session a draft is moving away from keeps the draft at the new one",
   () =>
     Effect.gen(function* () {
       const file = yield* deviceFile;
@@ -102,10 +102,10 @@ it.effect(
       const forgetting = yield* Effect.forkChild(store.forget([s1]));
       yield* Effect.yieldNow;
       yield* Deferred.succeed(busy, undefined);
-      yield* Fiber.join(moving);
+      expect(yield* Fiber.join(moving)).toBe(s2);
       yield* Fiber.join(forgetting);
+      expect((yield* drafts.of(s2)).text).toBe("first");
       yield* store.written;
-      expect(yield* sql`SELECT 1 FROM device_drafts`).toHaveLength(0);
-      expect((yield* (yield* open(file)).drafts.of(s2)).text).toBe("");
+      expect((yield* (yield* open(file)).drafts.of(s2)).text).toBe("first");
     }).pipe(Effect.scoped),
 );

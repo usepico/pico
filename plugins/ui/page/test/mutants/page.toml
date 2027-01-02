@@ -1438,10 +1438,10 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 id = "page drafts: the window goes on showing a deleted session's draft"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-              held.delete(idOf(session));
-              unwritten.delete(idOf(session));'''
+                held.delete(idOf(session));
+                unwritten.delete(idOf(session));'''
 replace = '''
-              unwritten.delete(idOf(session));'''
+                unwritten.delete(idOf(session));'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = 'leaves the device with its image, when the session goes in an open window, when it went while the window was closed, and when this device never got its content; one with a start stays, as pico never had its session' }
 
 [[mutant]]
@@ -3573,8 +3573,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', ti
 id = 'page drafts: forgetting the session a draft left drops the draft'
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''const gone = sessions.filter(
-              (session) => held.get(idOf(session))?.draft.session === session,
-            );'''
+                (session) => held.get(idOf(session))?.draft.session === session,
+              );'''
 replace = 'const gone = sessions;'
 catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 'forgetting the session a draft moved away from keeps the draft, sent=false' }
 
@@ -3582,8 +3582,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 
 id = 'page drafts: forgetting the session a draft is at keeps it'
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''const gone = sessions.filter(
-              (session) => held.get(idOf(session))?.draft.session === session,
-            );'''
+                (session) => held.get(idOf(session))?.draft.session === session,
+              );'''
 replace = 'const gone: typeof sessions = [];'
 catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 'forgetting the session a draft is at removes it, here and on the device' }
 
@@ -3628,10 +3628,3 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'return wasDiscarded || each.discarded ? Effect.andThen(show, showTaken) : show;'
 replace = 'return show;'
 catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', title = "is shown as discarded at the new session, and a restore brings it back there" }
-
-[[mutant]]
-id = "page drafts: a move of a draft that was forgotten meanwhile leaves its row on the device"
-file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
-find = 'yield* table.forget([to]);'
-replace = 'yield* Effect.void;'
-catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = "a forget while the move of the draft is being written leaves nothing on the device" }

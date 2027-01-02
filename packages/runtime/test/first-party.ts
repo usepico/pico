@@ -9,13 +9,12 @@ export const row = (pkg: string, name: string, status: string) =>
 
 const repo = `${import.meta.dirname}/../../..`;
 
-// The daemon reports pico's own plugins by package name. They are the packages under plugins/ and the daemon's own.
 const packageDirs = [
   ...readdirSync(`${repo}/plugins`).map((dir) => `${repo}/plugins/${dir}`),
   `${repo}/packages/daemon`,
 ];
 
-// git leaves the ignored node_modules of a deleted plugin behind, a directory with no package.json.
+// A deleted plugin leaves its ignored node_modules behind, a directory with no package.json.
 const manifests = packageDirs
   .filter((dir) => existsSync(`${dir}/package.json`))
   .map((dir): { readonly name: string; readonly exports?: Record<string, unknown> } =>
@@ -23,7 +22,6 @@ const manifests = packageDirs
   )
   .toSorted((a, b) => (a.name < b.name ? -1 : 1));
 
-// The packages that export a front end for the desktop and the phone app.
 export const uiPackages = manifests
   .filter(({ exports }) => exports?.["./ui"])
   .map(({ name }) => name);

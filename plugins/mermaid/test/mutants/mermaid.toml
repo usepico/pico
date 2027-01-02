@@ -357,3 +357,10 @@ file = 'plugins/mermaid/src/text.ts'
 find = 'export const diagramsPromptPriority = 350;'
 replace = 'export const diagramsPromptPriority = 450;'
 catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the text after the deferred tools and before the user's instructions, which sit at priorities 300 and 400" }
+
+[[mutant]]
+id = 'mermaid: the diagrams text comes before a part of the same priority that is added before it'
+file = 'plugins/mermaid/src/text.ts'
+find = 'export const diagramsPromptPriority = 350;'
+replace = 'export const diagramsPromptPriority = 349;'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the text after the deferred tools and before the user's instructions, which sit at priorities 300 and 400" }

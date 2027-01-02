@@ -110,14 +110,16 @@ describe("pico/mermaid", () => {
                 system: [
                   ...request.system,
                   { priority: 300, text: "deferred tools" },
+                  { priority: 350, text: "tie" },
                   { priority: 400, text: "instructions" },
                 ],
               }),
-            { stage: "extend" },
+            { stage: "init" },
           ),
         );
         expect(root[0].map((part) => part.slice(0, 10))).toStrictEqual([
           "deferred t",
+          "tie",
           "# Diagrams",
           "instructio",
         ]);

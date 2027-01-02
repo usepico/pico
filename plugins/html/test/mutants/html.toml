@@ -189,3 +189,10 @@ file = 'plugins/html/src/text.ts'
 find = 'export const pagePromptPriority = 350;'
 replace = 'export const pagePromptPriority = 450;'
 catcher = { test = 'plugins/html/src/prompt.test.ts', title = "puts the page text after the deferred tools and before the user's instructions" }
+
+[[mutant]]
+id = 'html: the page text comes after a part of the same priority that is added after it'
+file = 'plugins/html/src/text.ts'
+find = 'export const pagePromptPriority = 350;'
+replace = 'export const pagePromptPriority = 351;'
+catcher = { test = 'plugins/html/src/prompt.test.ts', title = "puts the page text after the deferred tools and before the user's instructions" }

@@ -38,6 +38,7 @@ const neighbors = Hooks.on(
       system: [
         ...request.system,
         { priority: 300, text: "deferred tools" },
+        { priority: 350, text: "tie" },
         { priority: 400, text: "instructions" },
       ],
     }),
@@ -57,6 +58,7 @@ it.effect("puts the page text after the deferred tools and before the user's ins
     expect(system?.map((part) => part.slice(0, 20))).toStrictEqual([
       "deferred tools",
       "To show the user an ",
+      "tie",
       "instructions",
     ]);
   }).pipe(Effect.scoped),

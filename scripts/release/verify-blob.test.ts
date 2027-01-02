@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { packBlob } from "../release-blob.ts";
@@ -22,7 +22,7 @@ const stage = (text: string): string => {
 };
 
 // The blob holds `blobText` and the archive holds `archiveText` in release/lib/a.js.
-const verified = (blobText: string, archiveText: string, tmp = tempDir()) => {
+const verified = (blobText: string, archiveText: string, tmp = tempDir(), withoutBlob = false) => {
   const dist = join(tempDir(), "dist");
   packBlob({ target, stage: stage(blobText), version, out: dist });
   const archive = join(dist, assetNames(version, target).archive);
@@ -37,6 +37,7 @@ const verified = (blobText: string, archiveText: string, tmp = tempDir()) => {
     "app",
   ]);
   expect(packed.exitCode).toBe(0);
+  if (withoutBlob) rmSync(join(dist, assetNames(version, target).blob));
   const run = Bun.spawnSync(
     [
       "bun",
@@ -70,6 +71,12 @@ describe("verify-blob.ts", () => {
   it("removes its temporary folder after a mismatch", () => {
     const tmp = tempDir();
     expect(verified("one\n", "two\n", tmp).code).toBe(1);
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+
+  it("removes its temporary folder when the blob is missing", () => {
+    const tmp = tempDir();
+    expect(verified("same\n", "same\n", tmp, true).code).toBe(1);
     expect(readdirSync(tmp)).toEqual([]);
   });
 });

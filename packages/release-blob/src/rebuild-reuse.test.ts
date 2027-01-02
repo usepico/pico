@@ -140,6 +140,10 @@ describe("an installed folder that holds what a release never has", () => {
     const locked = join(release, "locked");
     mkdirSync(locked);
     chmodSync(locked, 0o000);
+    const listed = join(release, "listed");
+    mkdirSync(listed);
+    writeFile(join(listed, "inside.txt"), "plain\n");
+    chmodSync(listed, 0o444);
     const out = fresh();
     try {
       const { result } = await rebuilt(packed, [
@@ -151,6 +155,7 @@ describe("an installed folder that holds what a release never has", () => {
       );
     } finally {
       chmodSync(locked, 0o755);
+      chmodSync(listed, 0o755);
     }
   });
 

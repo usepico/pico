@@ -275,3 +275,10 @@ replace = '''    } catch (error) {
       if (folder === dir) throw error;
       return;'''
 catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "holds nothing to reuse when it does not exist" }
+
+[[mutant]]
+id = "release-blob: a child of a folder that cannot be entered fails the scan"
+file = 'packages/release-blob/src/installed.ts'
+find = 'continue;'
+replace = 'throw new Error("cannot be entered");'
+catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "is scanned without failing, and reuses the files it can read" }

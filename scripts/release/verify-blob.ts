@@ -43,11 +43,7 @@ const fail = (message: string): never => {
 };
 
 const work = mkdtempSync(join(tmpdir(), "verify-blob-"));
-const blobFd = openSync(join(dist, names.blob), "r");
-const readBlob: ReadBlob = async (offset, length) => {
-  const bytes = Buffer.alloc(length);
-  return bytes.subarray(0, readSync(blobFd, bytes, 0, length, offset));
-};
+let blobFd: number | undefined;
 
 const differences = (
   expected: ReadonlyArray<string>,
@@ -108,6 +104,12 @@ const compare = (archive: string, rebuilt: string, what: string) => {
 };
 
 try {
+  const fd = openSync(join(dist, names.blob), "r");
+  blobFd = fd;
+  const readBlob: ReadBlob = async (offset, length) => {
+    const bytes = Buffer.alloc(length);
+    return bytes.subarray(0, readSync(fd, bytes, 0, length, offset));
+  };
   const archive = join(work, "archive");
   mkdirSync(archive);
   // -p keeps the modes that the archive holds, whatever the umask of this shell.
@@ -135,6 +137,6 @@ try {
   console.error(`verify-blob: ${error instanceof Mismatch ? error.message : String(error)}`);
   process.exitCode = 1;
 } finally {
-  closeSync(blobFd);
+  if (blobFd !== undefined) closeSync(blobFd);
   rmSync(work, { recursive: true, force: true });
 }

@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { createHash } from "node:crypto";
-import { createReadStream, lstatSync, readdirSync } from "node:fs";
+import { createReadStream, lstatSync, readdirSync, type Stats } from "node:fs";
 import { join } from "node:path";
 
 export const hashFile = async (path: string): Promise<string> => {
@@ -25,9 +25,14 @@ const regularFiles = (
     }
     for (const name of names) {
       const absolute = join(folder, name);
-      const stat = lstatSync(absolute, { throwIfNoEntry: false });
-      if (stat?.isDirectory()) walk(absolute);
-      else if (stat?.isFile() && sizes.has(stat.size)) found.push({ absolute });
+      let stat: Stats;
+      try {
+        stat = lstatSync(absolute);
+      } catch {
+        continue;
+      }
+      if (stat.isDirectory()) walk(absolute);
+      else if (stat.isFile() && sizes.has(stat.size)) found.push({ absolute });
     }
   };
   walk(dir);

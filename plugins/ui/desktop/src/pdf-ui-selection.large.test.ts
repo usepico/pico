@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BuiltApp } from "../test/electron.ts";
-import { line, pdfWith } from "../test/pdf-ui-samples.ts";
+import { line, link, pdfWith } from "../test/pdf-ui-samples.ts";
 import { pdfWindow } from "../test/pdf-ui-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { promise } from "../test/window-tabs.ts";
@@ -10,7 +10,7 @@ import { promise } from "../test/window-tabs.ts";
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "8 minutes",
-})("a selection that leaves the text of a PDF", (it) => {
+})("the text of a PDF under the mouse and the finger", (it) => {
   it.effect(
     "selects a line to its end when the mouse goes on past it, to the side, below it and out of the window, a short last line that the mouse never was on, and a line that it comes to from the space before it",
     () =>
@@ -137,6 +137,69 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             [20, 0],
           ]),
         ).toBe("A Report");
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "follows the link under the text that a finger taps, once, and leaves the text to a finger that stays or that finds a selection",
+    () =>
+      Effect.gen(function* () {
+        const words = "The project page";
+        // Two parts of text, whose second one has the link.
+        const many = Array.from({ length: 600 }, (_, at) => line(`w${at}`, 20, 480, 2)).join("");
+        const { page, open, drawn, sheet, window } = yield* pdfWindow({
+          "log.pdf": pdfWith([
+            {
+              draws: many + line(words, 40, 300),
+              notes: [link("40 295 200 320", "/A << /S /URI /URI (https://example.com/log) >>")],
+            },
+          ]),
+        });
+        const session = yield* promise(() => page.context().newCDPSession(page));
+        yield* promise(() => session.send("Emulation.setTouchEmulationEnabled", { enabled: true }));
+        yield* open("log.pdf");
+        yield* drawn("log.pdf", 1);
+        const text = sheet("log.pdf", 1).getByText(words, { exact: true });
+        yield* promise(() => text.waitFor());
+        const box = yield* promise(() => text.boundingBox());
+        if (box === null) throw new Error("the words have no box");
+        const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        const tap = (held: number) =>
+          Effect.gen(function* () {
+            yield* promise(() =>
+              session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }),
+            );
+            yield* Effect.sleep(held);
+            yield* promise(() =>
+              session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
+            );
+            yield* Effect.sleep("1 second");
+            return yield* window.opened;
+          });
+        expect(yield* tap(60)).toStrictEqual(["https://example.com/log"]);
+        expect(yield* tap(900)).toStrictEqual([]);
+        // Safari on a phone gives no click for some taps.
+        yield* promise(() =>
+          page.evaluate(() =>
+            addEventListener(
+              "click",
+              (event) => {
+                if (event.isTrusted) event.stopImmediatePropagation();
+              },
+              true,
+            ),
+          ),
+        );
+        expect(yield* tap(60)).toStrictEqual(["https://example.com/log"]);
+        yield* promise(() => text.evaluate((each) => getSelection()?.selectAllChildren(each)));
+        expect(yield* tap(60)).toStrictEqual([]);
+        // A browser selects what it finds under the finger.
+        expect(
+          yield* promise(() =>
+            page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.textContent, at),
+          ),
+        ).toBe(words);
       }).pipe(Effect.scoped),
     300_000,
   );

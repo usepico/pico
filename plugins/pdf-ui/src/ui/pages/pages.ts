@@ -26,8 +26,8 @@ interface Work {
 // The sizes that are asked for at once. The worker answers them between the steps of a drawing.
 const asked = 40;
 
-// The canvases a document has at a time, unless more pages are in view, and one more while a page is drawn again. A
-// page is at least 96 pixels high, so the height of the window bounds them.
+// The canvases a document has at a time beside the one that is being drawn, unless more pages are in view. A page is at
+// least 96 pixels high, so the height of the window bounds them.
 const most = 12;
 
 // The pixels that the pages around the view may take.

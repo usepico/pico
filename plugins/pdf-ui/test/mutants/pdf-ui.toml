@@ -593,3 +593,47 @@ file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
 find = 'const backward = meets(Range.END_TO_END) || meets(Range.START_TO_END);'
 replace = 'const backward = false;'
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "has the handle of a selection that a finger drags past a line stand at the end of that line, and before it at its start" }
+
+[[mutant]]
+id = "pdf-ui: a tap that the phone gives no click for does nothing"
+file = 'plugins/pdf-ui/src/ui/pages/links.ts'
+find = '!matchMedia("(pointer: coarse)").matches'
+replace = 'node.isConnected'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "follows the link under the text that a finger taps, once, and leaves the text to a finger that stays or that finds a selection" }
+
+[[mutant]]
+id = "pdf-ui: a finger that stays on a link follows it"
+file = 'plugins/pdf-ui/src/ui/pages/links.ts'
+find = 'const longestTap = 500;'
+replace = 'const longestTap = 5000;'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "follows the link under the text that a finger taps, once, and leaves the text to a finger that stays or that finds a selection" }
+
+[[mutant]]
+id = "pdf-ui: a tap that ends a selection follows the link under it"
+file = 'plugins/pdf-ui/src/ui/pages/links.ts'
+find = 'if (event.target instanceof HTMLAnchorElement || selects()) return;'
+replace = 'if (event.target instanceof HTMLAnchorElement) return;'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "follows the link under the text that a finger taps, once, and leaves the text to a finger that stays or that finds a selection" }
+
+[[mutant]]
+id = "pdf-ui: the links lie over the text"
+file = 'plugins/pdf-ui/src/ui/view.module.css'
+find = '''
+.links {
+  position: absolute;
+'''
+replace = '''
+.links {
+  z-index: 2;
+  position: absolute;
+'''
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "follows the link under the text that a finger taps, once, and leaves the text to a finger that stays or that finds a selection" }
+
+[[mutant]]
+id = "pdf-ui: the canvas that text is measured on stays when a worker does not answer"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = '''
+    TextLayer.cleanup();
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "ends the worker and lets the canvases go when the tab closes while a page is drawn or the file is parsed, and has one worker for each open PDF" }

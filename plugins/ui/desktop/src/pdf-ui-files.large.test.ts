@@ -105,10 +105,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "ends the worker and lets the canvases go when the tab closes while a page is drawn or the file is parsed, and has one worker for each open PDF",
     () =>
       Effect.gen(function* () {
-        const { page, open, close, drawn } = yield* pdfWindow({
+        const { page, open, close, drawn, sheet } = yield* pdfWindow({
           "slow.pdf": slowPdf(600_000),
           "log.pdf": numbered(3),
           "stuck.pdf": numbered(4),
+          "silent.pdf": numbered(1),
         });
         const workers = Effect.sync(
           () => page.workers().filter((each) => each.url().includes("pdf-worker")).length,
@@ -133,7 +134,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }) as typeof document.createElement;
           }),
         );
+        const attached = promise(() =>
+          page.evaluate(() => document.querySelectorAll("canvas").length),
+        );
         expect(yield* workers).toBe(0);
+        expect(yield* attached).toBe(0);
         yield* open("log.pdf");
         yield* drawn("log.pdf", 1);
         expect(yield* workers).toBe(1);
@@ -144,16 +149,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* close("slow.pdf");
         yield* settled(workers, (count) => count === 1, "3 seconds");
 
-        // The worker never hears of the next file, so the window waits for it for good, as for one that takes long.
+        // The worker never hears of what is lost, so the window waits for it for good, as for one that takes long.
         yield* promise(() =>
           page.evaluate(() => {
-            const stuck = { sent: false, clicked: 0, ended: 0 };
+            const stuck = { lost: "GetDocRequest", sent: false, clicked: 0, ended: 0 };
             Object.assign(window, { stuck });
             addEventListener("click", () => (stuck.clicked = performance.now()), true);
             window.Worker = class extends Worker {
               override postMessage(...sent: ReadonlyArray<unknown>) {
                 const { action } = sent[0] as { readonly action?: string };
-                if (action === "GetDocRequest") stuck.sent = true;
+                if (action === stuck.lost) stuck.sent = true;
                 else super.postMessage(...(sent as [unknown, Array<Transferable>]));
               }
               override terminate() {
@@ -185,6 +190,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* close("log.pdf");
         yield* settled(workers, (count) => count === 0, "3 seconds");
         expect(yield* canvases).toBe(0);
+        expect(yield* attached).toBe(0);
+
+        // pdf.js measures text on a canvas in the document, and this worker does not answer that the document ends.
+        yield* promise(() =>
+          page.evaluate(() => {
+            const { stuck } = window as unknown as { readonly stuck: { lost: string } };
+            stuck.lost = "Terminate";
+          }),
+        );
+        yield* open("silent.pdf");
+        yield* drawn("silent.pdf", 1);
+        yield* promise(() => sheet("silent.pdf", 1).getByText("Sheet 1").waitFor());
+        expect(yield* attached).toBeGreaterThan(1);
+        yield* close("silent.pdf");
+        yield* settled(workers, (count) => count === 0, "5 seconds");
+        expect(yield* attached).toBe(0);
       }).pipe(Effect.scoped),
     300_000,
   );

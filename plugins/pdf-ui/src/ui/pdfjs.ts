@@ -245,7 +245,9 @@ export const openPdf = (
   const end = () => {
     worker.destroy();
     port.terminate();
-    // A worker that was busy has not answered, and pdf.js then leaves the document's fonts in the window.
+    // A worker that was busy has not answered, and pdf.js then leaves the document's fonts in the window, and the canvas
+    // that it measured the text on.
+    TextLayer.cleanup();
     for (const font of document.fonts)
       if (font.family.includes(`_${task.docId}_`)) document.fonts.delete(font);
   };

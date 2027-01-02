@@ -128,18 +128,6 @@
   pointer-events: auto;
 }
 
-/* Safari on a phone gives no click for about half of the taps on a span in a part that takes no pointer itself. The
-   only part of a page takes it, and the links of a page with more parts lie over its text. */
-@media (pointer: coarse) {
-  .text:not(.text + .text, :has(+ .text)) {
-    pointer-events: auto;
-  }
-
-  .links:has(~ .text + .text) {
-    z-index: 2;
-  }
-}
-
 .text[data-main-rotation="90"] {
   transform: rotate(90deg) translateY(-100%);
 }

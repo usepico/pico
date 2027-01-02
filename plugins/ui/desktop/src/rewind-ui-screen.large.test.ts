@@ -106,6 +106,18 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
             expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
             expect(box?.width ?? 0).toBeGreaterThanOrEqual(40);
           });
+        yield* promise(() =>
+          edit.waitFor({ timeout: 10_000 }).catch(async (error: unknown) => {
+            const state = await page.evaluate(() => ({
+              edits: document.querySelectorAll('[data-testid="rewind-ui/edit"]').length,
+              rows: [...document.querySelectorAll('[data-testid="conversation-ui/row"]')].map(
+                (row) => row.outerHTML.slice(0, 260),
+              ),
+              footers: document.querySelectorAll("[data-footer]").length,
+            }));
+            throw new Error(`ZZDIAG2 ${JSON.stringify(state)} ${String(error)}`);
+          }),
+        );
         yield* large(edit);
         yield* tap(window, edit);
         yield* promise(() =>
@@ -351,7 +363,7 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
               .join(),
           })),
         );
-        expect(moving).toStrictEqual({ copies: 0, animations: "" });
+        expect(moving).toStrictEqual({ copies: 0, animations: 0 });
       }).pipe(Effect.scoped),
     300_000,
   );

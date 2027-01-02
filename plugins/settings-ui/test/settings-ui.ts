@@ -477,7 +477,7 @@ export const leaveUnsaved = ({
 }: {
   readonly drafts?: object;
   readonly chosen?: Record<string, boolean>;
-  readonly restart?: "none" | "asked" | "gone" | "back" | "failed";
+  readonly restart?: "none" | "asked" | "gone" | "failed";
 }) => {
   const keep = (key: string, value: object) =>
     globalThis.sessionStorage.setItem(`pico/settings-ui/${key}`, JSON.stringify(value));

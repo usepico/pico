@@ -83,9 +83,7 @@ const viewOver = (link: Daemon["Service"]) => {
   }).make({
     init: initial,
     update: {
-      Polled: ($, heard) => {
-        return put($, polled($.model, heard));
-      },
+      Polled: ($, heard) => put($, polled($.model, heard)),
       Kept: ($) => {
         const next = restartKept($.model);
         const { drafts, count } = settingsRecord.load();

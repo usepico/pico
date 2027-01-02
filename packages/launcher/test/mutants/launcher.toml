@@ -520,9 +520,16 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_restricted_
 [[mutant]]
 id = 'a rollback writes no record'
 file = 'packages/launcher/src/launcher.rs'
-find = '&& let Err(why) = failure::write_rollback('
-replace = '&& false && let Err(why) = failure::write_rollback('
+find = 'if let (Some(rolled_back), Some(current)) = (&rolled_back, &current) {'
+replace = 'if false && let (Some(rolled_back), Some(current)) = (&rolled_back, &current) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads' }
+
+[[mutant]]
+id = 'the rollback note points at a record that was not written'
+file = 'packages/launcher/src/launcher.rs'
+find = 'let record = if record_written {'
+replace = 'let record = if true {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_whose_record_cannot_be_written_still_happens_and_does_not_point_at_the_record' }
 
 [[mutant]]
 id = 'a start that printed no ready line is recorded without saying so'

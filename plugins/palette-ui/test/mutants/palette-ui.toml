@@ -697,3 +697,30 @@ replace = '''                                .children(),
                             ),
                           );'''
 catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }
+
+[[mutant]]
+id = 'palette-ui: a row draws no detail'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '''            .attr("data-testid", "palette-ui/option-detail")
+            .children(row.detail),'''
+replace = '''            .attr("data-testid", "palette-ui/option-detail")
+            .children(),'''
+catcher = { test = 'plugins/ui/desktop/src/new-tab-box.large.test.ts', title = 'says Go to open tab for a session open in another tab or another Space, and shows that tab and adds none', harness = 'vitest-large' }
+
+[[mutant]]
+id = 'palette-ui: a row draws no label'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '''          .attr("data-testid", "palette-ui/option-label")
+          .children(...pieces(h, row)),'''
+replace = '''          .attr("data-testid", "palette-ui/option-label")
+          .children(),'''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }
+
+[[mutant]]
+id = 'palette-ui: the heading of a group of the list draws no title'
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '''                              .attr("data-testid", "palette-ui/group-heading")
+                              .children(source.title),'''
+replace = '''                              .attr("data-testid", "palette-ui/group-heading")
+                              .children(),'''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }

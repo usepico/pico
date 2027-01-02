@@ -49,16 +49,26 @@ export const fieldOf = (box: Locator) => box.getByRole("combobox");
 // The groups of an open box, each as its heading and its rows, with the selected rows marked.
 export const groupsIn = (box: Locator) =>
   promise(() =>
-    box.getByRole("listbox").evaluate((list) =>
-      [...list.children].map((group) => ({
-        group: group.firstElementChild?.textContent ?? "",
+    box.getByRole("listbox").evaluate((list) => {
+      const within = (parent: Element, id: string) =>
+        parent.querySelector(`[data-testid="palette-ui/${id}"]`);
+      return [...list.children].map((group) => ({
+        group:
+          within(group, "group-heading")?.textContent ??
+          (() => {
+            throw new Error("a group of the box has no heading");
+          })(),
         rows: [...group.querySelectorAll("[role=option]")].map((row) => ({
-          text: row.querySelector("span")?.textContent ?? "",
-          detail: row.querySelectorAll("span")[1]?.textContent ?? "",
+          text:
+            within(row, "option-label")?.textContent ??
+            (() => {
+              throw new Error("a row of the box has no label");
+            })(),
+          detail: within(row, "option-detail")?.textContent ?? "",
           selected: row.hasAttribute("data-highlighted"),
         })),
-      })),
-    ),
+      }));
+    }),
   );
 
 export const headings = (groups: Effect.Success<ReturnType<typeof groupsIn>>) =>

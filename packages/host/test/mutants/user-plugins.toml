@@ -349,3 +349,10 @@ replace = '''  problem: true,
   restricted: false,
 '''
 catcher = { test = 'packages/host/src/restricted.test.ts', title = "turns off each own plugin outside the preset without importing it, and each user plugin, whatever its folder holds, all for the reason and as problems" }
+
+[[mutant]]
+id = 'host: every package is told to be one of pico'
+file = 'packages/host/src/report.ts'
+find = 'own: own.has(one.package),'
+replace = 'own: true,'
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "lists each plugin as pico.toml would choose it when empty, so that one pico.toml turns off waits for a restart and one outside the preset shows the reason" }

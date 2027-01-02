@@ -63,3 +63,17 @@ file = 'plugins/restricted-ui/src/ui/bar.ts'
 find = 'note: "Not sent: no model is chosen yet.'
 replace = 'note: "Sent: no model is chosen yet.'
 catcher = { test = 'plugins/restricted-ui/src/bar.test.ts', title = "keeps the text in the new session's field and says why when no model is chosen, and sends nothing" }
+
+[[mutant]]
+id = 'restricted-ui: the button is not in the top bar'
+file = 'plugins/restricted-ui/src/ui.ts'
+find = 'bar: [RestrictedBar],'
+replace = 'bar: [],'
+catcher = { test = 'plugins/restricted-ui/src/plugin.test.ts', title = "adds its button to the end of the window's top bar" }
+
+[[mutant]]
+id = 'restricted-ui: the plugin lists no feature'
+file = 'plugins/restricted-ui/src/api.ts'
+find = 'features: [RestrictedBar]'
+replace = 'features: []'
+catcher = { test = 'plugins/restricted-ui/src/plugin.test.ts', title = "adds its button to the end of the window's top bar" }

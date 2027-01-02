@@ -1300,3 +1300,40 @@ find = '''    restricted !== null &&
 replace = '''    false &&
       h.section'''
 catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "says why pico runs restricted once at the top, and gives a plugin that the start turned off one short line, also when pico.toml turns it off" }
+
+[[mutant]]
+id = "settings-ui: the poll drops why pico runs restricted"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = 'restricted: started.success.restricted,'
+replace = 'restricted: null,'
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "says why pico runs restricted once at the top, and gives a plugin that the start turned off one short line, also when pico.toml turns it off" }
+
+[[mutant]]
+id = "settings-ui: a row is not told whether the plugin is pico's own"
+file = 'plugins/settings-ui/src/ui/model/plugins.ts'
+find = '  own: Schema.Boolean,'
+replace = '  own: Schema.Literal(false),'
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "lists a user plugin under a pico scope under Yours" }
+
+[[mutant]]
+id = "settings-ui: the page state does not hold why pico runs restricted"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = 'restricted: heard.restricted,'
+replace = 'restricted: null,'
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "says why pico runs restricted once at the top, and gives a plugin that the start turned off one short line, also when pico.toml turns it off" }
+
+[[mutant]]
+id = "settings-ui: a save forgets why pico runs restricted"
+file = 'plugins/settings-ui/src/ui/transition/plugins.ts'
+find = '''          restricted: listed.restricted,
+        })'''
+replace = '''          restricted: null,
+        })'''
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "keeps saying why pico runs restricted after a save" }
+
+[[mutant]]
+id = "settings-ui: the list of plugins holds no restricted field"
+file = 'plugins/settings-ui/src/ui/state.ts'
+find = 'Listed: { switches: Schema.Array(Switch), statuses: Statuses, restricted: RestrictedStart },'
+replace = 'Listed: { switches: Schema.Array(Switch), statuses: Statuses, restricted: Schema.Null },'
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "says why pico runs restricted once at the top, and gives a plugin that the start turned off one short line, also when pico.toml turns it off" }

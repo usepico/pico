@@ -82,13 +82,15 @@ describe("Host.layer restricted", () => {
         const home = yield* tempHome;
         const preset = yield* presetPlugin(home, true);
         yield* plugin(home, "clock", { "package.json": manifest("@me/clock") });
+        yield* plugin(home, "custom", { "package.json": manifest("@usepico/custom-user") });
         yield* writeToml(home, '[plugins."@acme/plugin-quiet"]\nenabled = false\n');
         const { switches } = yield* reportOf(home, [], { preset }, "exit 1", {
           preset: ["@acme/plugin-quiet"],
         });
-        expect(switches.map((row) => [row.package, row.enabledAtStart])).toStrictEqual([
-          ["@acme/plugin-quiet", true],
-          ["@me/clock", true],
+        expect(switches.map((row) => [row.package, row.enabledAtStart, row.own])).toStrictEqual([
+          ["@acme/plugin-quiet", true, true],
+          ["@me/clock", true, false],
+          ["@usepico/custom-user", true, false],
         ]);
       }).pipe(Effect.scoped),
   );

@@ -5,7 +5,9 @@ import * as Layer from "effect/Layer";
 import { type Enabled, layer, PluginStatuses } from "@usepico/kernel";
 import { tempDir } from "@usepico/kernel/testing";
 import ui from "@usepico/ui";
+import { RestrictedBar } from "./api.ts";
 import restrictedUi from "./index.ts";
+import restrictedUiWindow from "./ui.ts";
 
 const statusBeside = (others: ReadonlyArray<Enabled["definition"]>) =>
   Effect.gen(function* () {
@@ -28,3 +30,7 @@ it.effect("is off unless it is turned on, and needs pico/ui", () =>
     });
   }),
 );
+
+it("adds its button to the end of the window's top bar", () => {
+  expect(restrictedUiWindow.bar).toStrictEqual([RestrictedBar]);
+});

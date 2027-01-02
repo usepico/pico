@@ -109,4 +109,20 @@ describe("the Plugins page of a restricted start", () => {
       expect(page.text()).toContain("Off while pico/ui is off.");
     }).pipe(Effect.scoped),
   );
+
+  it.effect("keeps saying why pico runs restricted after a save", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble([], all);
+      pico.state.restricted = restricted;
+      const page = yield* mount(pico);
+      const switchOfFold = page
+        .all("input[role=switch]")
+        .find((each) => each.getAttribute("aria-label") === "pico/fold");
+      yield* page.toggle(switchOfFold);
+      yield* page.click(page.field("bar:main"));
+      yield* wait("2 seconds");
+      expect(pico.state.switchCalls).toStrictEqual([{ [fold.package]: true }]);
+      expect(page.texts('[data-testid="settings-ui/restricted"]')).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
 });

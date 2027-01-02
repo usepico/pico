@@ -1995,3 +1995,17 @@ file = 'plugins/composer-ui/src/ui/session-starter/start-with.ts'
 find = 'drafts.begin(session, noWorkspace)'
 replace = 'drafts.begin(session, null)'
 catcher = { test = 'plugins/restricted-ui/src/bar.test.ts', title = "starts one session with the failures as its first message when Ask pico to fix it is pressed twice at once, and shows that session" }
+
+[[mutant]]
+id = "composer-ui: the session starter starts a session with no text"
+file = 'plugins/composer-ui/src/ui/session-starter/starter.ts'
+find = 'StartWith.make({ text: $.props.text })'
+replace = 'StartWith.make({ text: "" })'
+catcher = { test = 'plugins/restricted-ui/src/bar.test.ts', title = "starts one session with the failures as its first message when Ask pico to fix it is pressed twice at once, and shows that session" }
+
+[[mutant]]
+id = "composer-ui: the session starter is not listed as a feature"
+file = 'plugins/composer-ui/src/api.ts'
+find = 'features: [Composer, MessageText, SendButton, AttachButton, SessionStarter],'
+replace = 'features: [Composer, MessageText, SendButton, AttachButton],'
+catcher = { test = 'plugins/restricted-ui/src/bar.test.ts', title = "starts one session with the failures as its first message when Ask pico to fix it is pressed twice at once, and shows that session" }

@@ -61,7 +61,7 @@ const statusOf = (home: string, pkg: string) =>
   });
 
 const todo = "@acme/plugin-todo";
-const chosen = { _tag: "Off", reason: "disabled in pico.toml", problem: false };
+const chosen = { _tag: "Off", reason: "disabled in pico.toml", problem: false, restricted: false };
 
 describe("pico/daemon/switch", () => {
   it.live(

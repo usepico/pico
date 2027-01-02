@@ -800,3 +800,10 @@ file = 'packages/daemon/src/plugins-off.ts'
 find = 'status.restricted && current.value.restricted !== null'
 replace = 'false'
 catcher = { test = 'packages/daemon/src/plugins-off.test.ts', title = "name every user plugin, and count pico's own, whatever scope the user's package has" }
+
+[[mutant]]
+id = 'daemon: the switches answer gives own as text'
+file = 'packages/daemon/src/api.ts'
+find = '  own: Schema.Boolean,'
+replace = '  own: Schema.String,'
+catcher = { test = 'packages/runtime/src/switch.large.test.ts', harness = 'vitest-large', title = "turns three plugins off in pico.toml with the comments kept, shows each as waiting for a restart until switched back, and the next start has them off as a choice" }

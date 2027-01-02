@@ -28,7 +28,8 @@ const scanInto = (absolute: string, path: string, into: Scanned[]): void => {
   const stat = lstatSync(absolute);
   const mode = stat.mode & 0o777;
   if (stat.isSymbolicLink()) {
-    const target = readlinkSync(absolute).replaceAll("\\", "/");
+    const read = readlinkSync(absolute);
+    const target = process.platform === "win32" ? read.replaceAll("\\", "/") : read;
     into.push({
       path,
       type: "link",

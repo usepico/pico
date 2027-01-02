@@ -12,7 +12,7 @@ import {
   symlinkSync,
 } from "node:fs";
 import { copyFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { decompressor } from "./compression.ts";
@@ -175,7 +175,8 @@ export const rebuild = async (options: {
   readonly readBlob: ReadBlob;
   readonly parts: ReadonlyArray<Part>;
 }): Promise<Rebuilt> => {
-  const { index, readBlob, parts } = options;
+  const { index, readBlob } = options;
+  const parts = options.parts.map((part) => ({ ...part, into: resolve(part.into) }));
   const plans = parts.map((part) => {
     if (lstatSync(part.into, { throwIfNoEntry: false }) !== undefined)
       throw new ReleaseBlobError(

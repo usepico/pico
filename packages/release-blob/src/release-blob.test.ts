@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { createHash } from "node:crypto";
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
@@ -269,6 +269,27 @@ describe("two runs that fail", () => {
   });
 });
 
+describe("a destination that ends in a separator", () => {
+  it("is rebuilt beside itself like one that does not", async () => {
+    const stage = stageOf(fresh());
+    const out = fresh();
+    await rebuilt(packStage(stage), [{ prefix: "app", into: `${join(out, "app")}/` }]);
+    expect(describeTree(join(out, "app"), "app")).toEqual(describeTree(join(stage, "app"), "app"));
+    expect(leftovers(join(out, "app"))).toEqual([join(out, "app")]);
+    expect(existsSync(join(out, "app", ".partial"))).toBe(false);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("a link target with a backslash on POSIX", () => {
+  it("is refused when packing, because the backslash is part of the name there", async () => {
+    const stage = stageOf(fresh());
+    symlinkSync("foo\\bar", join(stage, "release", "odd"), "file");
+    const error = await refusal(() => packStage(stage));
+    expect(error.file).toBe("release/odd");
+    expect(describeTree(join(stage, "release"), "release").join("\n")).toContain("foo\\bar");
+  });
+});
+
 describe("a prefix below a top folder", () => {
   it("is refused, because the rule that keeps links inside a top folder no longer holds below it", async () => {
     const packed = packStage(stageOf(fresh()));
@@ -383,6 +404,12 @@ describe("refusing an index whose paths are not safe", () => {
       [dir("release"), dir("release/d"), link("release/d/l", "./..")],
       "release/d/l",
     ],
+    [
+      "a control character in a name",
+      [dir("release"), file("release/a\u0001b")],
+      "release/a\u0001b",
+    ],
+    ["a DEL character in a name", [dir("release"), file("release/a\u007fb")], "release/a\u007fb"],
     ["a file at the top", [file("x")], "x"],
     ["the same path twice", [dir("release"), file("release/x"), file("release/x")], "release/x"],
     [
@@ -392,6 +419,17 @@ describe("refusing an index whose paths are not safe", () => {
     ],
   ])("refuses %s and names the file", (_name, entries, named) => {
     expect(refused(entries).file).toBe(named);
+  });
+
+  it.each([
+    ["empty", "", 'the target ""'],
+    ["a NUL", "a\u0000b", "the target"],
+    ["a backslash", "..\\..\\x", "the target"],
+  ])("refuses a link with a target that is %s and says it is the target", (_name, target, said) => {
+    const error = refused([dir("release"), link("release/l", target)]);
+    expect(error.file).toBe("release/l");
+    expect(error.message).toContain(said);
+    expect(error.message).toContain("is a link with the target");
   });
 
   it("accepts a link that stays inside its folder, also through a parent", () => {

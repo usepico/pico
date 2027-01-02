@@ -48,6 +48,8 @@ https://github.com/usepico/pico/releases/download/update/version.json
 
 While nightly builds run, `scripts/release/pointer.ts` points it at the newest complete version. A request for the file answers 404 while a run replaces it (`gh release upload --clobber` deletes the old file first), and the next run puts it back. A reader treats 404 as "unknown for now" and a body as a version.
 
+To withdraw a release, delete its tag as well as the release: a tag without a release is also what a broken publish leaves, so nightly and the pointer fail until it is gone.
+
 ### Moving the pointer by hand
 
 Delete the `pointer.ts` step of the `nightly` job in `.github/workflows/release.yml`. Nightly keeps moving the installers. Then set the version:

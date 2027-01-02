@@ -704,7 +704,7 @@ id = "daemon: a file is read from the desktop when no shell is named"
 file = 'packages/daemon/src/restart.ts'
 find = 'run: ({ id, path, shell = "phone" }) =>'
 replace = 'run: ({ id, path, shell = "desktop" }) =>'
-catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "refuses the window's code as no such file in either shell, and a phone file asked for as a desktop file" }
+catcher = { test = 'plugins/ui/mobile/src/page/service/daemon-pages.test.ts', title = "gives the desktop the page's own files and none of the window's code, and the phone its files when no shell is named" }
 
 [[mutant]]
 id = "daemon: a shell that does not exist is taken for one"

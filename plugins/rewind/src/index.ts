@@ -122,29 +122,30 @@ const filesLineInputs = (
   return carrying;
 };
 
+// The entries a model request holds: those the conversation shows, each with the lines that tell the model
+// where the conversation went back. The rewind entries stay.
+export const requestEntries = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<LoopEntry> => {
+  const ranges = rangesOf(entries);
+  const carrying = filesLineInputs(entries, ranges);
+  return entries.flatMap((entry) => {
+    const visibility = visibilityOf(ranges, entry);
+    if (visibility === "hidden") return [];
+    return [
+      withLines(entry, [
+        ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),
+        ...(visibility === "start-taken-back" ? [startTakenBack] : []),
+      ]),
+    ];
+  });
+};
+
 export const rewind = Plugin.define(RewindApi, {
   requires: [TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       yield* Hooks.on(
         LoopApi.hooks.request,
-        (request) => {
-          const ranges = rangesOf(request.entries);
-          const carrying = filesLineInputs(request.entries, ranges);
-          return Effect.succeed({
-            ...request,
-            entries: request.entries.flatMap((entry) => {
-              const visibility = visibilityOf(ranges, entry);
-              if (visibility === "hidden") return [];
-              return [
-                withLines(entry, [
-                  ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),
-                  ...(visibility === "start-taken-back" ? [startTakenBack] : []),
-                ]),
-              ];
-            }),
-          });
-        },
+        (request) => Effect.succeed({ ...request, entries: requestEntries(request.entries) }),
         { stage: "init" },
       );
       return { to: { run: ({ session, id, after }) => rewindTo(session, id, after) } };

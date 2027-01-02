@@ -2,7 +2,9 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import { property, withRerunHint } from "@usepico/kernel/testing";
 import { Seq } from "@usepico/transcript/api";
-import { lineOf, rangesOf, treeOf as outlineOf, visibilityOf } from "./api.ts";
+import type { LoopEntry } from "@usepico/loop/api";
+import { lineOf, markerKind, rangesOf, treeOf as outlineOf, visibilityOf } from "./api.ts";
+import { requestEntries } from "./index.ts";
 
 const Step = Schema.Struct({
   kind: Schema.Literals(["message", "message", "note", "notice", "rewind", "rewind"]),
@@ -106,10 +108,19 @@ describe("the rule of a log of entries and rewinds", () => {
       };
       check(undefined, standing.get(entries.at(-1)?.seq ?? 0) ?? null);
       for (const { seq } of entries) check(seq, standing.get(seq) ?? null);
-      // The line a window shows is the line a request reads, without the rewind entries.
       const lineAt = (end?: Seq) => lineOf(entries, end).map(({ seq }) => seq);
       expect(lineAt()).toStrictEqual(shown());
       for (const { seq } of entries) expect(lineAt(seq)).toStrictEqual(shown(seq));
+      // The line a window shows is what the request hook of pico/rewind leaves in a request, the rewind entries
+      // apart, for the log as it was at every entry.
+      const requested = (log: typeof entries) =>
+        requestEntries(log as unknown as ReadonlyArray<LoopEntry>)
+          .filter(({ kind }) => kind !== markerKind)
+          .map(({ seq }) => seq);
+      for (const at of entries.keys()) {
+        const log = entries.slice(0, at + 1);
+        expect(lineOf(log).map(({ seq }) => seq)).toStrictEqual(requested(log));
+      }
 
       const messages = content.filter(isMessage);
       const messageParent = (seq: number) => {

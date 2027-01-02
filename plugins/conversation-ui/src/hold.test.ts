@@ -351,6 +351,25 @@ describe("a conversation scrolled up where the browser does not anchor the scrol
   );
 });
 
+describe("a reader with no row held, while content below grows", () => {
+  it.effect(
+    "counts a scroll that ends exactly where an earlier write started, once the person has scrolled elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* mounted(tall);
+        const reader = w.p(1, 1);
+        w.scrollTo(-1_000);
+        for (let i = 0; i < 3; i++) w.grow(w.p(3, 0), 50);
+        expect(w.writes).toStrictEqual([-50, -50, -50]);
+        w.scrollTo(-1_300);
+        w.scrollTo(-1_050);
+        const stood = w.topOf(reader);
+        w.grow(w.p(3, 0), 50);
+        expect(w.topOf(reader)).toBeCloseTo(stood, 0);
+      }).pipe(Effect.scoped),
+  );
+});
+
 describe("a conversation in a browser that anchors the scroll itself", () => {
   it.effect(
     "scrolls nothing, as a second correction would move the text by the change the other way",
@@ -404,6 +423,39 @@ describe("a conversation scrolled up where the browser does not anchor, and the 
       w.hold.step(w.p(2, 2));
       w.hold.place(w.row(3).item);
       expect(w.writes.length).toBeGreaterThan(0);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "puts a row with its top 40 px above the view's top and keeps it there while rows above and below grow, and writes nothing while the view has no size",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* mounted(tall, true);
+        const row = w.row(2).item;
+        w.resize(0);
+        w.hold.place(row, { offset: 40 });
+        expect(w.writes).toStrictEqual([]);
+        w.resize(600);
+        expect(w.topOf(row)).toBeCloseTo(viewTop - 40, 0);
+        w.grow(w.p(3, 0), 400);
+        w.grow(w.p(0, 0), 250);
+        expect(w.topOf(row)).toBeCloseTo(viewTop - 40, 0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("puts a row at the top of the view when its offset is more than the row is tall", () =>
+    Effect.gen(function* () {
+      const w = yield* mounted(
+        [
+          [100, 100],
+          [100, 100],
+          [100, 100],
+        ],
+        true,
+      );
+      const row = w.row(1).item;
+      w.hold.place(row, { offset: 2_000 });
+      expect(w.topOf(row)).toBeCloseTo(viewTop, 0);
     }).pipe(Effect.scoped),
   );
 
@@ -497,5 +549,31 @@ describe("a conversation scrolled up where the browser does not anchor, and the 
       w.observe();
       expect(w.topOf(paragraph)).toBeCloseTo(stood, 0);
     }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* mounted(tall);
+        const row = w.row(3).item;
+        w.scrollTo(-1_000);
+        w.hold.place(row, { offset: 40 });
+        const first = w.scrollTopNow();
+        expect(first).not.toBe(-1_000);
+        w.grow(w.p(3, 0), 100);
+        const second = w.scrollTopNow();
+        expect(second).not.toBe(first);
+        w.scrollSync(-1_000);
+        expect(w.hold.away()).toBe(false);
+        w.grow(w.p(3, 0), 100);
+        expect(w.column.style.marginBottom).toBe("");
+        w.scrollSync(first);
+        expect(w.hold.away()).toBe(false);
+        const written = w.scrollTopNow();
+        w.scrollSync(written);
+        expect(w.hold.away()).toBe(false);
+        w.scrollSync(written + 300);
+        expect(w.hold.away()).toBe(true);
+      }).pipe(Effect.scoped),
   );
 });

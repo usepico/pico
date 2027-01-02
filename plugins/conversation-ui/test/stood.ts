@@ -24,5 +24,5 @@ export const rowOf = (element: DomElement, seq: number) =>
 
 export const standAt = (row: HTMLElement, top: number) => {
   stood.set(row, top);
-  row.getBoundingClientRect = () => ({ top, height: 40 }) as DOMRect;
+  row.getBoundingClientRect = () => ({ top, bottom: top + 40, height: 40 }) as DOMRect;
 };

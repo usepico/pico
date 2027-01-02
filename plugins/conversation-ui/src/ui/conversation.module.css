@@ -25,6 +25,15 @@
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
+  animation: attached 1ms;
+}
+
+/* The animation starts again each time the element is attached, which nothing else tells the scroller. */
+@keyframes attached {
+  from,
+  to {
+    opacity: 1;
+  }
 }
 
 /* The turns: at most 720 px of text between the 24 px gutters, the first at the top. */

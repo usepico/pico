@@ -106,9 +106,10 @@ export const RowView = <const T extends string>(type: T): ReturnType<typeof rowV
 };
 
 // The attributes a list puts on the element of each row so that a place can find the row of a seq.
-export const rowAttributes = ({ type, seqs }: Row) => ({
+export const rowAttributes = ({ type, key, seqs }: Row) => ({
   "data-testid": "conversation-ui/row",
   "data-type": type,
+  "data-key": key,
   "data-seqs": seqs.join(" "),
 });
 

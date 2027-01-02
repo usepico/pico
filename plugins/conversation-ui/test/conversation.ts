@@ -33,6 +33,7 @@ import {
   EntriesLoading,
   FolderDialog,
   Layout,
+  TabPlace,
   UiPlugin,
 } from "@usepico/ui/client";
 import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
@@ -396,6 +397,7 @@ export const show = (
   drafts: Layer.Layer<Drafts> = memoryDrafts(),
   dialog: FolderDialog | null = null,
   saved: Layer.Layer<never> = Layer.empty,
+  tabPlace: Context.Service.Shape<typeof TabPlace> | null = null,
 ) =>
   Effect.gen(function* () {
     const all = [...others, conversationUi, composerUi];
@@ -414,6 +416,7 @@ export const show = (
         openers: Stream.never,
       }),
       Layer.succeed(FolderDialog, dialog),
+      tabPlace === null ? Layer.empty : Layer.succeed(TabPlace, tabPlace),
     );
     const shared = Layer.succeedContext(yield* Layer.build(services));
     const contexts = yield* Effect.forEach(all, (plugin) =>

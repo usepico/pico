@@ -4,7 +4,7 @@
 
 `RowList` draws every list of rows: the conversation's, and the one inside an opened steps row. A plugin that replaces it changes both.
 
-It puts `rowAttributes(row)` from `pico/conversation-ui/api` on the element of each row. A place finds the row of a seq by it, and the sides find the row at the reading position. The conversation shades the row it marks wherever the list draws it. A list that leaves the attributes out still opens the session at its usual place, but no message is scrolled to or marked.
+It puts `rowAttributes(row)` from `pico/conversation-ui/api` on the element of each row. `data-type` and `data-key` name the row, which tells apart the rows that list one seq, such as the texts before and after a tool call of one reply, and a row that lists none. A place finds the row of a seq by `data-seqs`, the tab's kept place is the type and key of the row at the top of the view, with the seq of the nearest row at or before it, and the row is found again by type and key, else as the last row whose first seq is at or below that seq, and the sides find the row at the reading position. The conversation shades the row it marks wherever the list draws it. A list that leaves the attributes out still opens the session at its usual place, but no message is scrolled to or marked, and the tab keeps no place.
 
 It draws `RowFooter` right after every row's `RowView`, in the same list item. `RowFooter` shows nothing for a row that is not an assistant text with a time or a message of the user, and under a message only the items that say `under: "message"`; the list dims the rows from its `dimFrom` seq with `data-dimmed`.
 
@@ -23,6 +23,6 @@ Only the owner's steps and notice `RowView`s ask for that content. A plugin that
 
 ## The whole conversation
 
-A plugin that replaces `Conversation` has the session and calls `Entries.load` itself.
+A plugin that replaces `Conversation` has the session and calls `Entries.load` itself. It keeps and restores the tab's place itself through `TabPlace`, or the tab opens at the end.
 
 It reports to `pico/unread/read` only the newest entry it holds, and only while the window is in front, nothing hides the conversation and its end is scrolled into view. Nothing is reported with `pico/unread` off.

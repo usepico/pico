@@ -223,7 +223,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layerWith(historyPlugins)), {
   );
 
   it.effect(
-    "lands on a message early in a conversation of 2000 entries while the person types at once, keeps it there while content above and below it grows and while a run writes at the end, leaves child sessions out, and shows the conversation at its end after a restart",
+    "lands on a message early in a conversation of 2000 entries while the person types at once, keeps it there while content above and below it grows and while a run writes at the end, leaves child sessions out, and shows it where it was left after a restart",
     () =>
       Effect.gen(function* () {
         const made = yield* Harbor.home;
@@ -316,15 +316,14 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layerWith(historyPlugins)), {
         yield* quit(window);
         const again = yield* launched(made.home.home, userData);
         const restored = yield* settled(
-          standing(again, longSession, "Streaming note 24"),
-          (now) => now !== null,
+          standing(again, longSession, beam),
+          (now) => now !== null && now.visible,
           "30 seconds",
         );
-        expect(restored?.visible).toBe(true);
-        expect(restored?.atEnd).toBe(true);
+        expect(restored?.atEnd).toBe(false);
         expect(restored?.marks).toBe(0);
-        const target = yield* standing(again, longSession, beam);
-        expect(target?.visible).toBe(false);
+        const end = yield* standing(again, longSession, "Streaming note 24");
+        expect(end?.visible).toBe(false);
       }).pipe(Effect.scoped),
     300_000,
   );

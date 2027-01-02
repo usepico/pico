@@ -1,17 +1,15 @@
-// @effect-diagnostics nodeBuiltinImport:off
 // Takes the pictures of plugins' READMEs from the real desktop app: one window on one home for the plugins that
 // share a home, and one more of each plugin that asks for a home of its own.
-import { writeFileSync } from "node:fs";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import type { Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
-import { partitionOf } from "@usepico/ui-desktop/socket-rule";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { decode, encode, over } from "./png.ts";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../electron.ts";
+import { writeHostsFile } from "../hosts.ts";
 import { phoneWindow } from "../phone-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "../pico.ts";
 import { written } from "../user-plugins.ts";
@@ -35,8 +33,6 @@ const deviceScale = 2;
 const margin = 12;
 
 const harborId = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
-const harborKey = (home: string) =>
-  partitionOf({ _tag: "Home", serverDir: `${home}/data/@usepico/server` });
 const patience = 20_000;
 const settleFor = 250;
 
@@ -369,19 +365,10 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
             // The window shows "Harbor" with a fixed icon whatever computer takes the picture: the list is written before
             // the start, and the app's own page is not let ask the pico for its id.
             const userData = yield* tempDir;
-            writeFileSync(
-              `${userData}/hosts.json`,
-              JSON.stringify({
-                current: harborKey(home.home),
-                hosts: [
-                  {
-                    key: harborKey(home.home),
-                    hostId: harborId,
-                    name: "Harbor",
-                    routes: [{ _tag: "Local", home: home.home }],
-                  },
-                ],
-              }),
+            writeHostsFile(
+              userData,
+              [{ home: home.home, name: "Harbor", hostId: harborId }],
+              home.home,
             );
             const window = yield* openApp(yield* BuiltApp, {
               userData,

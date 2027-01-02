@@ -424,8 +424,8 @@ catcher = { test = 'scripts/release/version.test.ts', title = 'hashes a symlink 
 [[mutant]]
 id = 'runtime: update --help fails on the missing --checkout'
 file = 'packages/runtime/src/main.ts'
-find = '{ checkout: Flag.optional(checkoutFlag), download, handedOver },'
-replace = '{ checkout: checkoutFlag, download, handedOver },'
+find = '{ checkout: Flag.optional(checkoutFlag), download, handedOver: updateHandedOver },'
+replace = '{ checkout: checkoutFlag, download, handedOver: updateHandedOver },'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = "pico-runtime > prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home" }
 
 [[mutant]]

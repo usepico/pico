@@ -15,7 +15,7 @@ export const writeStage = (stage: string, files: Readonly<Record<string, string>
   return stage;
 };
 
-const platform = "darwin-arm64";
+export const platform = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
 
 // Publishes `stage` as `version` into `dir` the way the release does: the blob, the index and the pointer.
 export const publish = (dir: string, version: string, stage: string, pointed = true) => {
@@ -34,13 +34,13 @@ export const publish = (dir: string, version: string, stage: string, pointed = t
 interface Served {
   readonly url: string;
   readonly requests: Array<{ readonly path: string; readonly range: string | null }>;
-  // How to answer a path other than the file: "404", "ignore-range" (200 with everything), "stall" (headers, then
+  // How to answer a path other than the file: "404", "ignore-range" (200 with everything), "garbage" (200 with a page that is not the file), "stall" (headers, then
   // nothing), "cut" (half of the body, then the connection closes), "flip" (one changed byte), "wrong-range".
   // It applies from request number `skip` + 1 on that path, and `once` ends it after that request.
   readonly faults: Map<
     string,
     {
-      readonly kind: "404" | "ignore-range" | "stall" | "cut" | "flip" | "wrong-range";
+      readonly kind: "404" | "ignore-range" | "stall" | "cut" | "flip" | "wrong-range" | "garbage";
       readonly skip?: number;
       readonly once?: true;
     }
@@ -80,6 +80,7 @@ export const serving = (dir: string) =>
           const file = Bun.file(join(dir, pathname));
           if (fault === "404" || !(await file.exists()))
             return new Response("not found", { status: 404 });
+          if (fault === "garbage") return new Response("<html>a proxy's page</html>");
           const all = new Uint8Array(await file.arrayBuffer());
           const wanted = rangeOf(range, all.length);
           if (fault === "stall")

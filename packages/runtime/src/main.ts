@@ -69,10 +69,13 @@ const relay = Flag.optional(
 
 const handedOver = Param.withHidden(Flag.Boolean(handedOverFlag).pipe(Flag.withDefault(false)));
 
+// The helper of `update` is handed the version that the command checked.
+const updateHandedOver = Param.withHidden(Flag.optional(Flag.String(handedOverFlag)));
+
 interface UpdateOptions {
   readonly checkout: Option.Option<string>;
   readonly download: boolean;
-  readonly handedOver: boolean;
+  readonly handedOver: Option.Option<string>;
 }
 
 const commands = <A, E, R>(
@@ -109,7 +112,7 @@ const commands = <A, E, R>(
       ),
       Command.make(
         "update",
-        { checkout: Flag.optional(checkoutFlag), download, handedOver },
+        { checkout: Flag.optional(checkoutFlag), download, handedOver: updateHandedOver },
         (options) => Home.use((home) => run.update(home, options)),
       ).pipe(
         Command.withDescription(

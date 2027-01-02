@@ -33,14 +33,9 @@ export const compareVersions = (a: string, b: string): number => {
 // A connection that sends nothing for this long is an error.
 const idleTimeout = Duration.seconds(60);
 
-export type Platform = "darwin-arm64" | "windows-x64";
-
-const platformOf = (platform: string, arch: string): Platform | undefined =>
-  platform === "darwin" && arch === "arm64"
-    ? "darwin-arm64"
-    : platform === "win32" && arch === "x64"
-      ? "windows-x64"
-      : undefined;
+// The target of a release asset: `<darwin|windows|linux|...>-<arch>`. A version without an asset for it answers 404.
+const platformOf = (platform: string, arch: string) =>
+  `${platform === "win32" ? "windows" : platform}-${arch}`;
 
 export class FetchFailed extends Data.TaggedError("FetchFailed")<{
   readonly kind: "network" | "idle" | "status";
@@ -172,20 +167,19 @@ export const readRange = (url: string, onBytes: (count: number) => void, idle?: 
 
 export interface Source {
   readonly base: string;
-  readonly platform: Platform;
+  readonly platform: string;
+  readonly custom: boolean;
 }
 
 export const sourceOf = Effect.gen(function* () {
   const base = yield* Effect.orDie(
     Config.withDefault(Config.String(updateUrlVariable), defaultUpdateUrl),
   );
-  const platform = platformOf(process.platform, process.arch);
-  if (platform === undefined)
-    return yield* failWith(
-      ExitCode.failure,
-      `pico has no update for ${process.platform} ${process.arch}`,
-    );
-  return { base: base.replace(/\/+$/u, ""), platform } satisfies Source;
+  return {
+    base: base.replace(/\/+$/u, ""),
+    platform: platformOf(process.platform, process.arch),
+    custom: base !== defaultUpdateUrl,
+  } satisfies Source;
 });
 
 const pointerUrl = (source: Source) => `${source.base}/update/version.json`;
@@ -193,15 +187,15 @@ const pointerUrl = (source: Source) => `${source.base}/update/version.json`;
 export const assetUrl = (source: Source, version: string, kind: "index.json.gz" | "blob") =>
   `${source.base}/${version}/pico-${version}-${source.platform}.${kind}`;
 
-const fetched = (url: string, what: string) =>
+const fetched = (
+  url: string,
+  what: string,
+  missing: { readonly message: string; readonly todo: string },
+) =>
   fetchBytes({ url }).pipe(
     Effect.catchTag("FetchFailed", (error) =>
       error.kind === "status" && error.status === 404
-        ? failWith(
-            ExitCode.failure,
-            `${what} is not published: ${error.message}`,
-            "check PICO_UPDATE_URL, or run `usepico update` again later",
-          )
+        ? failWith(ExitCode.failure, missing.message, missing.todo)
         : failWith(
             ExitCode.failure,
             `could not fetch ${what}: ${error.message}`,
@@ -212,10 +206,17 @@ const fetched = (url: string, what: string) =>
 
 const Pointer = Schema.Struct({ version: Schema.String });
 
-// The version the pointer names. It is asked for in every run.
+// The version the pointer names. It is asked for in every run. A 404 means "unknown for now".
 export const readPointer = (source: Source) =>
   Effect.gen(function* () {
-    const { bytes } = yield* fetched(pointerUrl(source), "the update pointer");
+    const { bytes } = yield* fetched(pointerUrl(source), "the update pointer", {
+      message: `the version to update to is not known right now${
+        source.custom ? ` (${pointerUrl(source)} answered 404)` : ""
+      }`,
+      todo: source.custom
+        ? `try again in a few minutes, or check ${updateUrlVariable}, which is set`
+        : "try again in a few minutes",
+    });
     const pointer = yield* Schema.decodeEffect(Schema.fromJsonString(Pointer))(
       new TextDecoder().decode(bytes),
     ).pipe(Effect.option);
@@ -223,13 +224,16 @@ export const readPointer = (source: Source) =>
       return yield* failWith(
         ExitCode.failure,
         `${pointerUrl(source)} does not name a version like 2027.102.0`,
-        "run `usepico update` again later",
+        "try again in a few minutes",
       );
     return pointer.value.version;
   });
 
 export const readIndexBytes = (source: Source, version: string) =>
   Effect.map(
-    fetched(assetUrl(source, version, "index.json.gz"), `the index of ${version}`),
+    fetched(assetUrl(source, version, "index.json.gz"), `the index of ${version}`, {
+      message: `pico ${version} has no release for ${source.platform}`,
+      todo: "try again in a few minutes, or update to a version that has one",
+    }),
     ({ bytes }) => bytes,
   );

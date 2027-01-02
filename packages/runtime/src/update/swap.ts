@@ -1,6 +1,8 @@
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import { decodeIndex, differences } from "@usepico/release-blob";
 import { type LauncherStatus, launcherStatus } from "../lifecycle/launcher.ts";
 import { stopThenStart } from "../lifecycle/restart.ts";
@@ -8,22 +10,23 @@ import { stop } from "../lifecycle/stop.ts";
 import { start } from "../lifecycle/start.ts";
 import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import {
-  completeDownload,
   folderOf,
   folders,
   indexFile,
   installedDir,
   oldDir,
   type Part,
+  updateDir,
   versionDir,
 } from "./download.ts";
 import { removal } from "./broken.ts";
 import { confirmRunning } from "./ran.ts";
-import { staged } from "./stage.ts";
+import { refuseBadConfig } from "../lifecycle/config.ts";
+import { alreadyAt, staged } from "./stage.ts";
 import { onlyWindowCode, windowOpen } from "./window.ts";
 
 // Whether `version` runs, is staged, or is the current one: the launcher starts it, or falls back to it.
-const startable = (status: LauncherStatus, version: string) =>
+export const startable = (status: LauncherStatus, version: string) =>
   [status.running, status.staged?.version, status.current].includes(version);
 
 const removed = (path: string) => Effect.ignore(removal(path));
@@ -57,21 +60,38 @@ const put = (from: string, to: string, aside: string) =>
     yield* fs.rename(from, to);
   });
 
-// Puts back what an update moved aside, and removes the download, whose bin/ and app/ may be in the home now. Each
-// step is one rename, and what the old files need is read from what is on disk, so an interruption at any point
-// leaves the next call to finish it.
-const restored = (home: string) =>
+// Puts back what an update moved aside. With `into`, the new bin/ and app/ that this replaces go into that download
+// folder first, so that it stays complete. Each step is one rename, and what the old files need is read from what is on
+// disk, so an interruption at any point leaves the next call to finish it. A window that is open keeps the app/ it
+// runs: a complete new app/ stays where it is, since the next update compares app/ by content anyway.
+const restored = (home: string, into?: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const old = yield* oldDir(home);
     const bin = yield* installedDir(home, "bin");
     for (const name of yield* entries(`${old}/bin`)) {
       if (name.endsWith(".replaced")) continue;
+      if (
+        into !== undefined &&
+        (yield* exists(`${bin}/${name}`)) &&
+        !(yield* exists(`${into}/bin/${name}`))
+      )
+        yield* Effect.ignore(
+          Effect.gen(function* () {
+            yield* fs.makeDirectory(`${into}/bin`, { recursive: true });
+            yield* fs.copyFile(`${bin}/${name}`, `${into}/bin/${name}.copy`);
+            yield* fs.rename(`${into}/bin/${name}.copy`, `${into}/bin/${name}`);
+          }),
+        );
       yield* put(`${old}/bin/${name}`, `${bin}/${name}`, `${old}/bin/${name}.replaced`);
     }
     const app = yield* installedDir(home, "app");
     if (yield* exists(`${old}/app`)) {
-      yield* fs.remove(app, { recursive: true, force: true });
+      if (yield* exists(app)) {
+        if (yield* windowOpen(home)) return;
+        if (into === undefined) yield* fs.remove(app, { recursive: true, force: true });
+        else yield* fs.rename(app, `${into}/app`);
+      }
       yield* fs.rename(`${old}/app`, app);
     }
   });
@@ -82,6 +102,15 @@ const dropped = (home: string) =>
       yield* discarded(yield* folderOf(home, version));
       yield* discarded(yield* folderOf(home, version, true));
     }
+  });
+
+// What nobody owns any more: a folder that a kill left half removed, and cache/update itself once it is empty.
+const tidied = (home: string) =>
+  Effect.gen(function* () {
+    const dir = yield* updateDir(home);
+    for (const name of yield* entries(dir))
+      if (name.endsWith(".removing")) yield* removed(`${dir}/${name}`);
+    if ((yield* entries(dir)).length === 0) yield* removed(dir);
   });
 
 // Called with the update lock held, before anything is downloaded. An earlier update that was cut short left `old`: when
@@ -109,6 +138,7 @@ export const settle = (target: Target) =>
         yield* discarded(yield* folderOf(home, version));
         yield* discarded(yield* folderOf(home, version, true));
       }
+      yield* tidied(home);
     }).pipe(
       Effect.catchTag("PlatformError", (error) =>
         failWith(
@@ -122,22 +152,12 @@ export const settle = (target: Target) =>
 
 // Whether bin/ or app/ changed, and what the finished download holds.
 interface Download {
-  readonly version: string;
   readonly folder: string;
   readonly parts: ReadonlyArray<Part>;
 }
 
 const isPart = (name: string): name is Part =>
   name === "bin" || name === "release" || name === "app";
-
-const downloadOf = (home: string) =>
-  Effect.gen(function* () {
-    const version = yield* completeDownload(home);
-    if (version === undefined) return undefined;
-    const folder = yield* folderOf(home, version);
-    const parts = (yield* entries(folder)).flatMap((name) => (isPart(name) ? [name] : []));
-    return { version, folder, parts } satisfies Download;
-  });
 
 const closeWindow = (message: string) =>
   failWith(ExitCode.failure, message, "close it, then run `usepico update` again");
@@ -156,63 +176,124 @@ const appRule = (home: string, download: Download) =>
     );
   });
 
-// Takes the finished download into the home and restarts pico onto it. The new programs come before the stage, so a
-// home whose current or staged version is the new one already has its bin/ and app/.
-export const apply = (target: Target) =>
+// The target whose launcher is the one this update replaced, which is the one to ask when the new launcher is what
+// fails. A launcher outside the home's bin/ was not replaced.
+const previous = (target: Target) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const real = (file: string) => fs.realPath(file).pipe(Effect.orElseSucceed(() => file));
+    const bin = yield* installedDir(target.home, "bin");
+    if ((yield* real(path.dirname(target.launcher))) !== (yield* real(bin))) return target;
+    const aside = path.join(yield* oldDir(target.home), "bin", path.basename(target.launcher));
+    return (yield* exists(aside)) ? { ...target, launcher: aside } : target;
+  });
+
+// Takes the finished download into the home and stages it: the new programs come before the stage, so a home whose
+// current or staged version is the new one already has its bin/ and app/. Any failure before the stage puts the programs
+// back and the download whole again, and pico has not been touched.
+const installed = (target: Target, version: string, download: Download) =>
   Effect.gen(function* () {
     const { home } = target;
     const fs = yield* FileSystem.FileSystem;
-    const download = yield* downloadOf(home);
-    if (download === undefined) return;
-    const { version } = download;
-    const before = yield* launcherStatus(target);
     const rule = yield* appRule(home, download);
     const partial = yield* folderOf(home, version, true);
     const old = yield* oldDir(home);
     const bin = yield* installedDir(home, "bin");
     const app = yield* installedDir(home, "app");
     yield* fs.rename(download.folder, partial);
-    if (rule === "leave") {
-      yield* removed(`${partial}/app`);
-      yield* Console.log(
-        "pico's window is open, so its app stays; the window gets the new code with the page",
-      );
-    }
     const names = yield* entries(`${partial}/bin`);
-    if (names.length > 0) {
-      yield* Console.log("replacing bin");
-      yield* fs.makeDirectory(bin, { recursive: true });
-      yield* fs.makeDirectory(`${old}/bin`, { recursive: true });
-      if (process.platform !== "win32")
-        for (const name of names)
-          if (yield* exists(`${bin}/${name}`)) {
-            yield* fs.copyFile(`${bin}/${name}`, `${old}/bin/${name}.copy`);
-            yield* fs.rename(`${old}/bin/${name}.copy`, `${old}/bin/${name}`);
-          }
-      for (const name of names)
-        yield* put(`${partial}/bin/${name}`, `${bin}/${name}`, `${old}/bin/${name}`);
-    }
-    if (rule === "replace") {
-      yield* Console.log("replacing app");
-      yield* fs.makeDirectory(old, { recursive: true });
-      if (yield* exists(app)) {
-        yield* fs.rename(app, `${old}/app`);
-        if (yield* windowOpen(home)) {
-          yield* fs.rename(`${old}/app`, app);
-          return yield* closeWindow("pico's window was opened while the update ran");
-        }
+    const wanted = [
+      ...names.map((name) => `${partial}/bin/${name}`),
+      ...(download.parts.includes("release") ? [`${partial}/release`] : []),
+      ...(rule === "replace" ? [`${partial}/app`] : []),
+    ];
+    const rollback = Effect.uninterruptible(
+      Effect.gen(function* () {
+        const status = yield* launcherStatus(yield* previous(target)).pipe(Effect.option);
+        if (Option.isSome(status) && startable(status.value, version)) return;
+        yield* restored(home, partial);
+        const whole = yield* Effect.forEach(wanted, exists);
+        if (whole.every(Boolean)) yield* fs.rename(partial, download.folder);
+        else yield* removed(partial);
+        yield* removed(old);
+        yield* tidied(home);
+      }).pipe(Effect.ignore),
+    );
+    yield* Effect.gen(function* () {
+      if (rule === "leave") {
+        yield* removed(`${partial}/app`);
+        yield* Console.log(
+          "pico's window is open, so its app stays; the window gets the new code with the page",
+        );
       }
-      yield* fs.rename(`${partial}/app`, app);
-    }
-    const status = yield* launcherStatus(target);
-    if (!startable(status, version))
-      yield* staged(
-        target,
-        (yield* exists(`${partial}/release`))
-          ? `${partial}/release`
-          : yield* versionDir(home, version),
+      if (names.length > 0) {
+        yield* Console.log("replacing bin");
+        yield* fs.makeDirectory(bin, { recursive: true });
+        yield* fs.makeDirectory(`${old}/bin`, { recursive: true });
+        if (process.platform !== "win32")
+          for (const name of names)
+            if (yield* exists(`${bin}/${name}`)) {
+              yield* fs.copyFile(`${bin}/${name}`, `${old}/bin/${name}.copy`);
+              yield* fs.rename(`${old}/bin/${name}.copy`, `${old}/bin/${name}`);
+            }
+        for (const name of names)
+          yield* put(`${partial}/bin/${name}`, `${bin}/${name}`, `${old}/bin/${name}`);
+      }
+      if (rule === "replace") {
+        yield* Console.log("replacing app");
+        yield* fs.makeDirectory(old, { recursive: true });
+        if (yield* exists(app)) {
+          yield* fs.rename(app, `${old}/app`);
+          if (yield* windowOpen(home))
+            return yield* closeWindow("pico's window was opened while the update ran");
+        }
+        yield* fs.rename(`${partial}/app`, app);
+      }
+      const status = yield* launcherStatus(target);
+      if (!startable(status, version))
+        yield* staged(
+          target,
+          (yield* exists(`${partial}/release`))
+            ? `${partial}/release`
+            : yield* versionDir(home, version),
+        );
+    }).pipe(Effect.onError(() => rollback));
+    return names.length > 0;
+  });
+
+// The part of `usepico update` that changes the home, for the version the command checked, under the update lock. It
+// finds what it needs on disk: a download of that version, or a home whose current or staged version it already is.
+export const apply = (target: Target, version: string) =>
+  Effect.gen(function* () {
+    const { home } = target;
+    const before = yield* launcherStatus(target);
+    const already = alreadyAt(version, before);
+    if (already !== undefined) return yield* Console.log(already);
+    const folder = yield* folderOf(home, version);
+    const downloaded = yield* exists(folder);
+    if (!downloaded && !startable(before, version))
+      return yield* failWith(
+        ExitCode.failure,
+        `the download of ${version} is gone: another update of ${home} took it`,
+        "run `usepico update` again",
       );
-    const finish = Effect.andThen(removed(old), removed(partial));
+    const parts = downloaded
+      ? (yield* entries(folder)).flatMap((name) => (isPart(name) ? [name] : []))
+      : [];
+    if (before.launcher !== null)
+      yield* refuseBadConfig(target, {
+        verb: "updated",
+        staged: (yield* exists(`${folder}/release`))
+          ? `${folder}/release`
+          : yield* versionDir(home, version),
+      });
+    const launcherReplaced = downloaded
+      ? yield* installed(target, version, { folder, parts })
+      : false;
+    const partial = yield* folderOf(home, version, true);
+    const old = yield* oldDir(home);
+    const finish = Effect.andThen(Effect.andThen(removed(old), removed(partial)), tidied(home));
     if (before.launcher === null) {
       yield* Console.log(
         `pico is not running for ${home}; the next \`usepico start\` runs ${version}`,
@@ -223,8 +304,16 @@ export const apply = (target: Target) =>
       Effect.andThen(confirmRunning(target, version)),
       Effect.catchTag("ExitWith", (failure) =>
         Effect.gen(function* () {
-          const after = yield* launcherStatus(target);
-          if (!startable(after, version)) yield* wayBack(target, names.length > 0);
+          const aside = yield* previous(target);
+          const after = yield* launcherStatus(aside);
+          // A launcher that supervises nothing, or that cannot report a status, cannot roll a version back, so a replaced
+          // launcher like that goes back too, even when the new version is staged.
+          const launcherFails =
+            launcherReplaced &&
+            (after.launcher === null ||
+              Option.isNone(yield* Effect.option(launcherStatus(target))));
+          if (!startable(after, version) || launcherFails)
+            yield* wayBack(target, aside, launcherReplaced);
           yield* finish;
           return yield* failure;
         }),
@@ -245,10 +334,10 @@ export const apply = (target: Target) =>
   );
 
 // The new version does not run: the old programs go back, and pico starts again with the old launcher when the
-// launcher was replaced.
-const wayBack = (target: Target, launcherReplaced: boolean) =>
+// launcher was replaced. The old launcher stops what the new one started, since the new one may be what is broken.
+const wayBack = (target: Target, old: Target, launcherReplaced: boolean) =>
   Effect.gen(function* () {
-    if (launcherReplaced) yield* Effect.ignore(stop(target));
+    if (launcherReplaced) yield* Effect.ignore(stop(old));
     yield* restored(target.home);
     if (launcherReplaced) yield* Effect.ignore(start(target));
   });

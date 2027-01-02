@@ -1,6 +1,7 @@
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import {
   type Index,
@@ -28,7 +29,8 @@ export const indexFile = "index.json.gz";
 //   <version>          the index and every part that differs from the installed one, when the download is complete
 //   <version>.partial  the same while it is built, or while an update takes its parts into the home
 //   old                what an update moved aside, in bin/ and app/
-const updateDir = (home: string) => Path.Path.useSync((path) => path.join(home, "cache", "update"));
+export const updateDir = (home: string) =>
+  Path.Path.useSync((path) => path.join(home, "cache", "update"));
 
 export const folderOf = (home: string, version: string, partial = false) =>
   Path.Path.useSync((path) =>
@@ -58,14 +60,20 @@ export const folders = (home: string) =>
     return found.filter(({ version }) => versionPattern.test(version));
   });
 
-// The version of the one complete download, for whoever restarts onto it.
-export const completeDownload = (home: string) =>
-  Effect.map(folders(home), (found) => found.find(({ partial }) => !partial)?.version);
+// Whether an error, or what it wraps, says the disk is full. An Effect PlatformError keeps the system's error as the
+// cause of its reason.
+const noSpace = (error: unknown, depth = 0): boolean => {
+  if (typeof error !== "object" || error === null || depth > 3) return false;
+  if ("code" in error && error.code === "ENOSPC") return true;
+  if ("message" in error && /ENOSPC|no space left/iu.test(String(error.message))) return true;
+  return ["reason", "cause"].some(
+    (key) => key in error && noSpace(Reflect.get(error, key), depth + 1),
+  );
+};
 
 const written = (error: unknown, home: string) => {
-  const code = error instanceof Error && "code" in error ? String(error.code) : "";
   const message = error instanceof Error ? error.message : String(error);
-  return code === "ENOSPC"
+  return noSpace(error)
     ? failWith(
         ExitCode.failure,
         `the disk is full: ${message}`,
@@ -89,7 +97,7 @@ const failed = (raised: unknown, version: string, home: string) => {
   if (error instanceof ReleaseBlobError)
     return failWith(
       ExitCode.failure,
-      `could not download ${version}: ${error.file} ${error.message}`,
+      `could not download ${version}: ${error.message}`,
       "run `usepico update` again; if it fails the same way, the published release is damaged",
     );
   return written(error, home);
@@ -155,16 +163,22 @@ export const download = (
     const counter: Counter = { bytes: 0, requests: 0 };
     yield* fs.makeDirectory(partial, { recursive: true });
     const indexPath = `${partial}/${indexFile}`;
-    if (!(yield* fs.exists(indexPath))) {
-      const bytes = yield* readIndexBytes(source, version);
-      counter.bytes += bytes.length;
-      counter.requests++;
-      yield* fs.writeFile(`${indexPath}.tmp`, bytes);
-      yield* fs.rename(`${indexPath}.tmp`, indexPath);
-    }
-    const index = yield* Effect.flatMap(fs.readFile(indexPath), (bytes) =>
-      attempt(() => decodeIndex(bytes)),
-    ).pipe(Effect.catch((error) => failed(error, version, home)));
+    // Only an index that decodes stays on disk, so that one damaged answer cannot make every later run fail.
+    const kept = yield* fs.readFile(indexPath).pipe(
+      Effect.flatMap((bytes) => attempt(() => decodeIndex(bytes))),
+      Effect.option,
+    );
+    const index = Option.isSome(kept)
+      ? kept.value
+      : yield* Effect.gen(function* () {
+          const bytes = yield* readIndexBytes(source, version);
+          counter.bytes += bytes.length;
+          counter.requests++;
+          const decoded = yield* attempt(() => decodeIndex(bytes));
+          yield* fs.writeFile(`${indexPath}.tmp`, bytes);
+          yield* fs.rename(`${indexPath}.tmp`, indexPath);
+          return decoded;
+        }).pipe(Effect.catchTag("Broken", (error) => failed(error, version, home)));
     const onBytes = (count: number) => {
       counter.bytes += count;
     };

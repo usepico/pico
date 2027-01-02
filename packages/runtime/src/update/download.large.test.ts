@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { built, homeWith } from "../../test/lifecycle-process.ts";
 import {
   entries,
   exists,
@@ -9,58 +8,19 @@ import {
   spawned,
   writeFile,
 } from "../../test/runtime-process.ts";
-import { publish, serving, writeStage } from "../../test/update-release.ts";
-
-const lines = (text: string) => text.split("\n").filter((line) => line !== "");
-
-// Bytes that gzip cannot shrink, so that the bytes a download fetched show which files it fetched.
-const noise = (length: number) =>
-  Array.from({ length }, (_, at) => ((at * 2654435761) % 4294967296).toString(36)).join("");
+import { platform, publish, writeStage } from "../../test/update-release.ts";
+import {
+  blob,
+  index,
+  lines,
+  newFiles,
+  pointer,
+  sameFile,
+  version,
+  world,
+} from "../../test/update-world.ts";
 
 describe("usepico update", () => {
-  const main = `${import.meta.dirname}/../main.ts`;
-  const version = "2027.102.1";
-  const sameFile = noise(40_000);
-  const runtime = (name: string) =>
-    `#!/bin/sh\nshift 4\nfor arg; do [ "$arg" = version ] && echo ${name} && exit 0; done\nexec "${process.execPath}" "${main}" "$@"\n`;
-  const newFiles = (extra: Readonly<Record<string, string>> = {}) => ({
-    "bin/usepico": "new usepico\n",
-    "bin/pico-launcher": "new launcher\n",
-    "release/pico-runtime": runtime(version),
-    "release/release.json": JSON.stringify({ version }),
-    "release/plugins/acme/package.json": JSON.stringify({
-      name: "@acme/acme",
-      exports: { ".": "./index.ts" },
-    }),
-    "release/lib/same.js": sameFile,
-    "release/lib/added.js": "added\n",
-    "app/pico.app/Contents/Info.plist": "<plist new/>\n",
-    ...extra,
-  });
-  const pointer = "/update/version.json";
-  const blob = `/${version}/pico-${version}-darwin-arm64.blob`;
-  const index = `/${version}/pico-${version}-darwin-arm64.index.json.gz`;
-
-  // A home that has the old bin/ and app/ as `installed` says, and a server that publishes `version`.
-  const world = (installed: Readonly<Record<string, string>> = newFiles()) =>
-    Effect.gen(function* () {
-      const home = yield* homeWith(built);
-      const { root } = home;
-      for (const [path, text] of Object.entries({ ...installed, "release/release.json": "{}" }))
-        yield* writeFile(
-          path.startsWith("release/")
-            ? `${home.home}/versions/dev/${path.slice(8)}`
-            : `${home.home}/${path}`,
-          text,
-        );
-      writeStage(`${root}/stage`, newFiles());
-      const published = publish(`${root}/dist`, version, `${root}/stage`);
-      const served = yield* serving(`${root}/dist`);
-      const env = { PICO_UPDATE_URL: served.url };
-      const update = (...args: ReadonlyArray<string>) => home.run(["update", ...args], env);
-      return { ...home, published, served, update, cached: `${home.home}/cache/update` };
-    });
-
   it.live(
     "downloads the index and the changed files only, names the folder after the version last, leaves pico as it was, and a second download asks for the pointer only",
     () =>
@@ -134,19 +94,25 @@ describe("usepico update", () => {
             expect(run.stderr).toContain(text);
             expect(yield* exists(`${w.cached}/${version}`)).toBe(false);
             expect(w.status()).toEqual(before);
+            return run;
           });
 
         w.served.faults.set(blob, { kind: "flip" });
-        yield* fails("run `usepico update` again");
+        const flipped = yield* fails("run `usepico update` again");
+        expect(flipped.stderr).toMatch(
+          new RegExp(`could not download ${version}: \\S+: cannot be unpacked`, "u"),
+        );
+        expect(flipped.stderr).not.toMatch(/(\S+): \1:/u);
         w.served.faults.set(blob, { kind: "ignore-range" });
         yield* fails("not 206, so the server does not serve ranges");
         w.served.faults.set(blob, { kind: "wrong-range" });
         yield* fails("answered with bytes");
         yield* removed(`${w.cached}/${version}.partial`, true);
         w.served.faults.set(index, { kind: "404" });
-        yield* fails(`the index of ${version} is not published`);
+        yield* fails(`pico ${version} has no release for ${platform}`);
         w.served.faults.set(pointer, { kind: "404" });
-        yield* fails("the update pointer is not published");
+        const unknown = yield* fails("the version to update to is not known right now");
+        expect(unknown.stderr).toContain("PICO_UPDATE_URL");
 
         w.served.faults.clear();
         expect((yield* w.update("--download")).code).toBe(0);
@@ -186,7 +152,7 @@ describe("usepico update", () => {
         expect(w.status().running).toBe(version);
         expect(w.served.requests.slice(asked).map(({ path }) => path)).toEqual([pointer]);
         expect(yield* fileText(`${w.home}/bin/usepico`)).toBe("new usepico\n");
-        expect(yield* entries(w.cached)).toEqual([]);
+        expect(yield* exists(w.cached)).toBe(false);
 
         const again = yield* w.update();
         expect(lines(again.stdout).at(-1)).toBe(`pico is already at ${version}`);
@@ -220,7 +186,7 @@ describe("usepico update", () => {
         expect([one.code, two.code], `${one.stderr}${two.stderr}`).toEqual([0, 0]);
         expect(w.status().staged?.version).toBe(version);
         expect(yield* entries(`${w.home}/versions`)).toEqual([version, "dev"]);
-        expect(yield* entries(w.cached)).toEqual([]);
+        expect(yield* exists(w.cached)).toBe(false);
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -259,7 +225,13 @@ describe("usepico update", () => {
             if (windowOpen) {
               const program = `${w.home}/app/pico.app/Contents/MacOS/pico`;
               yield* Effect.promise(() =>
-                Bun.$`rm -f ${program} && cp /bin/sleep ${program} && codesign --force -s - ${program}`.quiet(),
+                Bun.$`rm -f ${program} && cp /bin/sleep ${program}`
+                  .quiet()
+                  .then(() =>
+                    process.platform === "darwin"
+                      ? Bun.$`codesign --force -s - ${program}`.quiet()
+                      : undefined,
+                  ),
               );
               yield* spawned({ args: ["300"], root: w.root, runtime: [program] });
             }

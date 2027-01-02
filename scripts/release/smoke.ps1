@@ -21,11 +21,14 @@ $parts = $Version.Split('.')
 $next = ($parts[0..1] + ([int]$parts[2] + 1)) -join '.'
 $broken = ($parts[0..1] + ([int]$parts[2] + 2)) -join '.'
 $hung = ($parts[0..1] + ([int]$parts[2] + 3)) -join '.'
+$updated = ($parts[0..1] + ([int]$parts[2] + 4)) -join '.'
+$refusedUpdate = ($parts[0..1] + ([int]$parts[2] + 5)) -join '.'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('pico-smoke-' + [IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $work | Out-Null
 $Stage = (Resolve-Path -LiteralPath $Stage).Path
 $Binaries = (Resolve-Path -LiteralPath $Binaries).Path
 $Dist = (Resolve-Path -LiteralPath $Dist).Path
+$requestLog = Join-Path $work 'requests.log'
 $result = Join-Path $work 'result.txt'
 $installed = Join-Path $work 'install.txt'
 $homes = @()
@@ -58,6 +61,12 @@ function Running($home_) {
   if ($LASTEXITCODE -ne 0) { return $null }
   Write-Host $text
   if ($text -match '(?m)^running: (\S+)') { return $Matches[1] }
+  return $null
+}
+
+function Launcher-Pid($home_) {
+  $text = (& (Join-Path $home_ 'bin\usepico.exe') --home $home_ status 2>&1 | ForEach-Object { "$_" }) -join "`n"
+  if ($text -match '(?m)^launcher: pid (\d+)') { return $Matches[1] }
   return $null
 }
 
@@ -156,19 +165,43 @@ function Package($version, $out) {
   if ($LASTEXITCODE -ne 0) { Fail "could not package the app of $version" }
   & $bun (Join-Path $PSScriptRoot '..\release-package.ts') --target windows-x64 --stage $Stage --binaries $bin --version $version --repo $Repo --out $out | Out-Host
   if ($LASTEXITCODE -ne 0) { Fail "could not package $version" }
+  # What `usepico update` reads: the blob and the index, served with byte ranges.
+  $served = Join-Path $packages "served\$version"
+  & $bun (Join-Path $PSScriptRoot '..\release-blob.ts') --target windows-x64 --stage $Stage --version $version --out $served | Out-Host
+  if ($LASTEXITCODE -ne 0) { Fail "could not pack the blob of $version" }
   FileHashes $bin
 }
 
 $serverScript = Join-Path $work 'serve.ts'
 Set-Content -LiteralPath $serverScript -Encoding ascii -Value @'
-const [root, portFile] = Bun.argv.slice(2)
+const [root, portFile, log] = Bun.argv.slice(2)
+const { appendFileSync } = await import('node:fs')
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
-  fetch: (request) => new Response(Bun.file(root + decodeURIComponent(new URL(request.url).pathname)), { headers: { 'content-type': 'application/octet-stream' } }),
+  async fetch(request) {
+    const { pathname } = new URL(request.url)
+    const wanted = request.headers.get('range')
+    appendFileSync(log, pathname + ' ' + (wanted ?? '') + '\n')
+    const file = Bun.file(root + decodeURIComponent(pathname))
+    if (!(await file.exists())) return new Response('not found', { status: 404 })
+    const range = /^bytes=(\d+)-(\d+)$/u.exec(wanted ?? '')
+    if (range === null) return new Response(file, { headers: { 'content-type': 'application/octet-stream' } })
+    const start = Number(range[1])
+    const end = Math.min(Number(range[2]), file.size - 1)
+    return new Response(file.slice(start, end + 1), { status: 206, headers: { 'content-range': 'bytes ' + start + '-' + end + '/' + file.size } })
+  },
 })
 await Bun.write(portFile, String(server.port))
 '@
+
+# Makes the pointer name $version, which `Package` has put into served\<version>.
+function Point-At($version) {
+  $dir = Join-Path $packages 'served\update'
+  New-Item -ItemType Directory -Path $dir -Force | Out-Null
+  Set-Content -LiteralPath (Join-Path $dir 'version.json') -Value ('{"version":"' + $version + '"}') -Encoding ascii -NoNewline
+  Set-Content -LiteralPath $requestLog -Value '' -Encoding ascii
+}
 
 # The session is in strict mode and starts without LASTEXITCODE, as a fresh window does. With SMOKE_HTTP it runs the
 # command the user runs.
@@ -275,6 +308,7 @@ try {
 
   Write-Host "== package $next, $hung and $broken, which are only built here and never published"
   $hashesNext = Package $next (Join-Path $packages 'next')
+  $hashesUpdated = Package $updated (Join-Path $packages 'updated')
   # $hung answers the version check and hangs on every other command, `usepico stop` included, as a release can.
   $entry = Join-Path $Stage 'release\packages\runtime\src\main.ts'
   $realEntry = Get-Content -Raw -LiteralPath $entry
@@ -282,6 +316,7 @@ try {
   try { $null = Package $hung (Join-Path $packages 'hung') } finally { Set-Content -LiteralPath $entry -Encoding ascii -Value $realEntry }
   Remove-Item -LiteralPath (Join-Path $Stage 'release\pico-runtime.exe')
   $null = Package $broken (Join-Path $packages 'broken')
+  $null = Package $refusedUpdate (Join-Path $packages 'refused-update')
   $hashesFirst = FileHashes $Binaries
   if ($hashesFirst -eq $hashesNext) { Fail "$next has the binaries of $Version" }
   Changed-Copy (Join-Path $packages 'next') (Join-Path $packages 'changed')
@@ -291,7 +326,7 @@ try {
   $portFile = Join-Path $work 'port.txt'
   $info = New-Object Diagnostics.ProcessStartInfo
   $info.FileName = $bun
-  $info.Arguments = '"' + $serverScript + '" "' + $packages + '" "' + $portFile + '"'
+  $info.Arguments = '"' + $serverScript + '" "' + $packages + '" "' + $portFile + '" "' + $requestLog + '"'
   $info.UseShellExecute = $false
   $server = [Diagnostics.Process]::Start($info)
   for ($try = 0; -not (Test-Path -LiteralPath $portFile) -and $try -lt 100; $try++) { Start-Sleep -Milliseconds 100 }
@@ -379,6 +414,30 @@ try {
       Open-App $home_ $next
       if (Get-ChildItem -LiteralPath $home_ -Force -Filter '.install-*') { Fail 'an installer left its temporary directory in the home' }
     }
+
+    Write-Host "== $($case.name): usepico update reaches $updated from the local server, beside the running pico, with both programs changed"
+    $launcherOfBefore = Launcher-Pid $home_
+    Point-At $updated
+    $env:PICO_UPDATE_URL = "$serverUrl/served"
+    try {
+      if ((Pico $home_ @('update')) -ne 0) { Fail "usepico update to $updated failed" }
+      Expect-Running $home_ $updated
+      Expect-Hashes $home_ $hashesUpdated "updating to $updated"
+      Open-App $home_ $updated
+      if ((Launcher-Pid $home_) -eq $launcherOfBefore) { Fail "the launcher that runs is still the one from before the update" }
+      $asked = Get-Content -LiteralPath $requestLog
+      if (-not ($asked | Where-Object { $_ -like '*.blob bytes=*' })) { Fail "update did not ask the server for byte ranges of the blob: $asked" }
+      if ($asked | Where-Object { $_ -like '*.tar.gz*' }) { Fail "update asked for the whole archive: $asked" }
+
+      Write-Host "== $($case.name): an update to $refusedUpdate, which pico cannot stage, puts the programs of $updated back and leaves pico running"
+      Point-At $refusedUpdate
+      $launcherBefore = Launcher-Pid $home_
+      if ((Pico $home_ @('update')) -eq 0) { Fail "an update to $refusedUpdate, which cannot be staged, succeeded" }
+      Expect-Running $home_ $updated
+      Expect-Hashes $home_ $hashesUpdated "the refused update to $refusedUpdate"
+      if ((Launcher-Pid $home_) -ne $launcherBefore) { Fail 'the refused update restarted pico' }
+      Open-App $home_ $updated
+    } finally { Remove-Item Env:PICO_UPDATE_URL -ErrorAction SilentlyContinue }
 
     Write-Host "== $($case.name): stop"
     Pico-Ok $home_ 'stop'

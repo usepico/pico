@@ -12,7 +12,7 @@ import { download, folderOf, versionDir } from "./download.ts";
 import { updateLock } from "./lock.ts";
 import { confirmRunning } from "./ran.ts";
 import { alreadyAt, staged } from "./stage.ts";
-import { apply, settle } from "./swap.ts";
+import { apply, settle, startable } from "./swap.ts";
 import { compareVersions, readPointer, sourceOf, versionPattern } from "./source.ts";
 
 const installed = (target: Target, built: Built) =>
@@ -42,8 +42,8 @@ const fromCheckout = (target: Target, checkout: string) =>
     Effect.flatMap(builtFrom(checkout, target.home), (built) => installed(target, built)),
   );
 
-// Reads the pointer, downloads what this home lacks, and hands the rest to a helper in its own process group. The
-// update lock is held until the helper starts, and the helper takes it again.
+// Reads the pointer, downloads what this home lacks, and hands the rest to a helper in its own process group, with the
+// version it checked. The update lock is held until the helper starts, and the helper takes it again.
 const fromPointer = (target: Target, downloadOnly: boolean) =>
   Effect.gen(function* () {
     const source = yield* sourceOf;
@@ -66,10 +66,25 @@ const fromPointer = (target: Target, downloadOnly: boolean) =>
             Console.log(`pico is at ${old}, which is newer than ${version}; nothing changed`),
             false,
           );
-        yield* download(target, source, version, old ?? undefined);
-        if (downloadOnly) {
-          yield* Console.log(`run \`usepico update\` to restart pico onto ${version}`);
-          return false;
+        if (startable(status, version)) {
+          if (status.launcher === null)
+            return yield* Effect.as(
+              Console.log(
+                `pico is not running for ${target.home}; the next \`usepico start\` runs ${version}`,
+              ),
+              false,
+            );
+          if (downloadOnly) {
+            yield* Console.log(`pico ${version} is already staged`);
+            yield* Console.log(`run \`usepico update\` to restart pico onto ${version}`);
+            return false;
+          }
+        } else {
+          yield* download(target, source, version, old ?? undefined);
+          if (downloadOnly) {
+            yield* Console.log(`run \`usepico update\` to restart pico onto ${version}`);
+            return false;
+          }
         }
         if (status.launcher !== null) {
           const fs = yield* FileSystem.FileSystem;
@@ -82,22 +97,33 @@ const fromPointer = (target: Target, downloadOnly: boolean) =>
         return true;
       }),
     );
-    if (restart) yield* inOwnGroup(target, "update", "stdout");
+    if (restart) yield* inOwnGroup(target, "update", "stdout", version);
   });
 
-// The part of `usepico update` that changes the home. It runs in the helper, which holds the update lock.
-const applied = (target: Target) =>
-  Effect.scoped(Effect.andThen(updateLock(target.home), apply(target)));
+// The part of `usepico update` that changes the home. It runs in the helper, which holds the update lock. A helper whose
+// stdout or stderr has gone (its caller died or its terminal closed) goes on: a write that fails must not end it.
+const applied = (target: Target, version: string) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      yield* Effect.sync(() => {
+        process.stdout.on("error", () => undefined);
+        process.stderr.on("error", () => undefined);
+      });
+      yield* updateLock(target.home);
+      yield* settle(target);
+      yield* apply(target, version);
+    }),
+  );
 
 export const update = (
   target: Target,
   options: {
     readonly checkout: Option.Option<string>;
     readonly download: boolean;
-    readonly handedOver: boolean;
+    readonly handedOver: Option.Option<string>;
   },
 ) => {
-  if (options.handedOver) return applied(target);
+  if (Option.isSome(options.handedOver)) return applied(target, options.handedOver.value);
   if (options.download && Option.isSome(options.checkout))
     return failWith(
       ExitCode.usage,

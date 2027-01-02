@@ -15,6 +15,7 @@ const helperCommand = (
   target: Target,
   command: "restart" | "update",
   progress: "stdout" | "stderr",
+  handedOver: string | undefined,
 ) =>
   ChildProcess.make(
     process.execPath,
@@ -25,6 +26,7 @@ const helperCommand = (
       target.home,
       command,
       `--${handedOverFlag}`,
+      ...(handedOver === undefined ? [] : [handedOver]),
     ],
     {
       cwd: target.home,
@@ -43,11 +45,12 @@ export const inOwnGroup = (
   target: Target,
   command: "restart" | "update",
   progress: "stdout" | "stderr",
+  handedOver?: string,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-        spawner.spawn(helperCommand(target, command, progress)),
+        spawner.spawn(helperCommand(target, command, progress, handedOver)),
       );
       yield* Effect.asVoid(handle.unref);
       const code = Number(yield* handle.exitCode);

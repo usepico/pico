@@ -267,8 +267,8 @@ catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "kee
 [[mutant]]
 id = 'host: the off list applies in a restricted start'
 file = 'packages/host/src/layer.ts'
-find = ': unchecked(folders ?? [], restricted.reason);'
-replace = ': unchecked(folders ?? [], restricted.reason).map(({ package: pkg, plugin }) => ({ package: pkg, plugin: faults.off.has(pkg) ? Result.fail(problem(faults.off.get(pkg) ?? "")) : plugin }));'
+find = ': unchecked(folders ?? []);'
+replace = ': unchecked(folders ?? []).map(({ package: pkg, plugin }) => ({ package: pkg, plugin: faults.off.has(pkg) ? Result.fail(problem(faults.off.get(pkg) ?? "")) : plugin }));'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "gives every user plugin the refusal's reason, also one the record has off, runs none of their code, and a clean end removes the record while a failed one keeps the off plugins" }
 
 [[mutant]]

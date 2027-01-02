@@ -68,13 +68,24 @@ const writePage = (home: string, id: string) => {
 };
 
 const plugins = [
-  { package: "@me/clock", name: null, status: { _tag: "Off", reason: "x", problem: true } },
+  {
+    package: "@me/clock",
+    name: null,
+    status: { _tag: "Off", reason: "x", problem: true, restricted: false },
+  },
 ];
+
+const restricted = {
+  id: "start-1",
+  failures: [],
+  home: "/home/pico",
+  log: "/home/pico/logs/launcher.log",
+};
 
 const writeCurrent = (home: string, page: string) =>
   writeFileSync(
     join(home, "page/current.json"),
-    JSON.stringify({ page, plugins, previous: null, pid: 1 }),
+    JSON.stringify({ page, plugins, restricted, previous: null, pid: 1 }),
   );
 
 const [a, b] = ["aaaaaaaaaaaa", "bbbbbbbbbbbb"] as const;
@@ -185,7 +196,7 @@ describe("respond", () => {
     );
   }, 60_000);
 
-  it("answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run", async () => {
+  it("answers current.json with the page, the plugins and why the start was restricted of the last ready start, and while there is no page to open serves one that waits, and says why and what to run", async () => {
     const parent = tempHome();
     const dir = join(parent, "my home");
     const home = at(dir);
@@ -229,7 +240,7 @@ describe("respond", () => {
       expect((await answer(home, "/")).body).toBe(waiting.body);
     }
     writePage(dir, a);
-    expect(await current(home)).toStrictEqual([200, { page: a, plugins }]);
+    expect(await current(home)).toStrictEqual([200, { page: a, plugins, restricted }]);
     chmodSync(file, 0);
     expect(await current(home)).toStrictEqual([
       404,

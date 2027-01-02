@@ -1120,8 +1120,8 @@ catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says
 [[mutant]]
 id = 'settings-ui: a load failure is drawn as a crash that dims the row and idles the switch'
 file = 'plugins/settings-ui/src/ui/plugins-view.ts'
-find = '.class(styles.plug, (idle || crashed !== null) && styles.dark'
-replace = '.class(styles.plug, (idle || redLine) && styles.dark'
+find = '(idle || crashed !== null || (offForRestricted && chosen)) && styles.dark,'
+replace = '(idle || redLine || (offForRestricted && chosen)) && styles.dark,'
 catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says on the row of a plugin whose UI did not load why, leaves its switch on and its title as it is, and drops the line while the plugin is chosen off, once its UI loads, and for a plugin pico lists as off" }
 
 [[mutant]]
@@ -1270,3 +1270,31 @@ file = 'plugins/settings-ui/src/ui/transition/restart.ts'
 find = '(restart === "asked" || restart === "gone") && model.restart !== "restarting";'
 replace = '(restart === "asked" || restart === "gone") && model.restart === "none";'
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is taken up by a tab that still says that pico is back when another tab begins a restart, and its notice does not end that restart for the others" }
+
+[[mutant]]
+id = "settings-ui: a user plugin under the pico scope is listed as pico's"
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = 'locked.has(one.package) ? "needed" : one.own ? "pico" : "yours";'
+replace = 'locked.has(one.package) ? "needed" : one.package.startsWith("@usepico/") ? "pico" : "yours";'
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "lists a user plugin under a pico scope under Yours" }
+
+[[mutant]]
+id = "settings-ui: a plugin that a restricted start turned off and pico.toml turns off waits for a restart"
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = ': offForRestricted && !unsaved'
+replace = ': false'
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "says why pico runs restricted once at the top, and gives a plugin that the start turned off one short line, also when pico.toml turns it off" }
+
+[[mutant]]
+id = "settings-ui: a plugin that a restricted start runs is off while what pico.toml turns off is needed"
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = 'restricted !== null && status?._tag === "On" && !runningInPicoToml.has(one.package);'
+replace = 'false;'
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "never says that a plugin that runs is off while what it needs is off in pico.toml, though the start runs it" }
+
+[[mutant]]
+id = "settings-ui: the Plugins page does not say why pico runs restricted"
+file = 'plugins/settings-ui/src/ui/plugins-view.ts'
+find = '    restricted !== null &&'
+replace = '    false &&'
+catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "says why pico runs restricted once at the top, and gives a plugin that the start turned off one short line, also when pico.toml turns it off" }

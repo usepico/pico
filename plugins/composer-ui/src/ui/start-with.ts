@@ -1,13 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Command from "effect/ui/Command";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts, noWorkspace } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
 import { needsModel } from "./draft.ts";
-import { Change, changeDraft } from "./drafts.ts";
+import { Change, ChangeDraft, drafts as sending } from "./drafts.ts";
 
 // Gives a session pico does not have yet a draft that holds text, in no workspace, and sends it as the
 // composer does when its send button is pressed. It answers the session at once: the message leaves in
@@ -21,7 +20,7 @@ export class StartWith extends Command.Service<StartWith>()("pico/composer-ui/St
 export const startWith = StartWith.toLayer(
   Effect.gen(function* () {
     const drafts = yield* Drafts;
-    const change = yield* changeDraft;
+    const change = yield* ChangeDraft;
     return ({ text }) =>
       Effect.gen(function* () {
         const session = SessionId.make(yield* newUlid);
@@ -32,4 +31,4 @@ export const startWith = StartWith.toLayer(
         return { session, sent: !needsModel(draft) };
       });
   }),
-).pipe(Layer.provideMerge(AtomRegistry.layer));
+).pipe(Layer.provideMerge(sending));

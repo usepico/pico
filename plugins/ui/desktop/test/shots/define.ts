@@ -90,6 +90,8 @@ interface OwnHome {
   readonly home: "own";
   readonly plugins?: Readonly<Record<string, Files>>;
   readonly toml?: string;
+  // Starts the daemon restricted, after these failed normal starts.
+  readonly restricted?: ReadonlyArray<Record<string, unknown>>;
 }
 
 export type PluginShots =

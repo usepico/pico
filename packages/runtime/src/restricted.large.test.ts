@@ -38,6 +38,22 @@ const statuses = (home: string) =>
     return new Map(plugins.map((row) => [row.package, row.status]));
   }).pipe(Effect.scoped);
 
+const restrictedOf = (home: string) =>
+  Effect.gen(function* () {
+    const client = yield* clientOf(home);
+    const { output } = (yield* client.call("pico/daemon/plugins", {})) as {
+      output: {
+        restricted: {
+          id: string;
+          failures: ReadonlyArray<unknown>;
+          home: string;
+          log: string;
+        } | null;
+      };
+    };
+    return output.restricted;
+  }).pipe(Effect.scoped);
+
 // The plugins added to the restricted preset so that a session from a normal start keeps what they do to its requests.
 const agreed = ["instructions", "rewind", "rewind-ui", "compaction", "completion"];
 
@@ -144,6 +160,19 @@ describe("a restricted start", () => {
         });
         expect(restricted.get("@me/notes")).toMatchObject({ _tag: "Off", problem: true });
         expect(yield* fileText(`${home}/user/pico.toml`)).toBe(toml);
+        expect(yield* restrictedOf(home)).toMatchObject({
+          id: expect.stringMatching(/.+/u),
+          failures: [
+            {
+              restricted: false,
+              problems: [
+                expect.stringContaining('tool "read" is in both pico/files-tools and me/notes'),
+              ],
+            },
+          ],
+          home,
+          log: `${home}/logs/launcher.log`,
+        });
 
         yield* written(home, { notes: noting(["read_note"]) });
         expect((yield* run(["restart"])).code).toBe(0);
@@ -153,6 +182,7 @@ describe("a restricted start", () => {
           _tag: "Off",
           reason: "disabled in pico.toml",
         });
+        expect(yield* restrictedOf(home)).toBeNull();
         expect(normal.get("@me/notes")).toEqual({ _tag: "On" });
         expect(yield* fileText(`${home}/user/pico.toml`)).toBe(toml);
       }).pipe(Effect.scoped),
@@ -176,6 +206,8 @@ describe("a restricted start", () => {
         );
         expect(withoutPids(started.stdout, home)).toContain("pico runs restricted");
         expect(yield* fileText(file)).toBe(syntax);
+        const firstId = (yield* restrictedOf(home))?.id;
+        expect(firstId).toBeDefined();
 
         yield* run(["stop"]);
         yield* writeFile(file, typed);
@@ -186,6 +218,7 @@ describe("a restricted start", () => {
         );
         expect(yield* fileText(file)).toBe(typed);
         expect(yield* restrictedSpawns(home)).toHaveLength(2);
+        expect((yield* restrictedOf(home))?.id).not.toBe(firstId);
 
         const before = (yield* run(["status"])).stdout;
         const refused = yield* run(["restart"]);

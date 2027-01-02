@@ -1,9 +1,3 @@
-.anchor {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
 .item {
   display: inline-flex;
   align-items: center;

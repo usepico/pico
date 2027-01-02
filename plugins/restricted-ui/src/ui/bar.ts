@@ -204,15 +204,12 @@ export const RestrictedBarView = Html.component({
   view: (h, model) => {
     const { restricted } = model;
     if (restricted === null) return h.span;
-    const anchor = h.id("anchor");
     return Popover.Popover(h, {
       props: {
         open: model.open,
         side: "bottom",
         align: "end",
         sideOffset: 6,
-        anchor,
-        topLayer: false,
         initialFocus: false,
       },
       onEmit: {
@@ -222,7 +219,6 @@ export const RestrictedBarView = Html.component({
       },
       view: (popover) =>
         h.span.class(styles.item).children(
-          h.span.class(styles.anchor).attrs({ id: anchor, "aria-hidden": "true" }),
           popover
             .trigger({ element: h.button })
             .class(styles.pill)

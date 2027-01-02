@@ -11,6 +11,7 @@ Shows every plugin's settings, and the plugins themselves, in two tabs of the de
 - Each tab's Save sends all its changes together, Plugins switches included. Nothing goes before, except secrets. The tab gets a mark while it holds unsaved changes.
 - Unsaved changes survive a reload and a closed and reopened tab, and go when the window closes.
 - The Plugins tab lists every plugin with a switch. This plugin, the plugins it requires and `pico/server` have none, and their rows say that `pico.toml` can turn them off.
+- In a restricted start the Plugins tab opens with why pico runs restricted, and a plugin that start turned off says so on its row.
 - A plugin row says why its UI did not load here. Its switch stays on, since the plugin still runs in pico.
 - A tab offers Restart pico while a saved change waits for one and the tab has no unsaved change. One restart applies both.
 - A secret has its own row. Set and Replace only open the field. Save and Remove on the row send at once, so a secret is never an unsaved change. The typed text stays in the page's memory only.

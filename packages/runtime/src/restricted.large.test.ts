@@ -58,6 +58,7 @@ const entryPoints = [
   "files-tools",
   "shell",
   "guide",
+  "hold-runs",
   "profiles",
   ...agreed,
 ].map((name) => `@usepico/${name}`);
@@ -101,6 +102,9 @@ const call = (home: string, action: string, input: Schema.Json) =>
   Effect.flatMap(clientOf(home), (client) =>
     client.call(action, input, { timeout: Duration.seconds(60) }),
   ).pipe(Effect.scoped);
+
+const loopKinds = (entries: ReadonlyArray<{ kind: string }>) =>
+  entries.map(({ kind }) => kind).filter((kind) => kind !== "completion");
 
 const asText = (value: unknown) => JSON.stringify(value);
 
@@ -242,6 +246,100 @@ describe("a restricted start", () => {
         ]);
       }).pipe(Effect.scoped),
     300_000,
+  );
+
+  it.live(
+    "holds every run that was going at a restricted start until a message reaches its session, and the next normal start runs them",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const { home, run } = yield* homeWith(built, "plain", shared());
+        const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
+        yield* seedSettings(`${home}/data/@usepico/settings`, {
+          "pico/pi-providers/authFile": auth,
+        });
+        const [alpha, delta, job, gamma] = [1, 2, 3, 4].map(
+          (n) => `01KDVDNA006WS0A7AS7VS1T4R${n}`,
+        ) as [string, string, string, string];
+        let deltaWaits = true;
+        // A request the script has no reply for waits until it is aborted.
+        const hang = undefined as never;
+        const provider = fakeAnthropic((body) => {
+          const all = asText(messagesOf(body));
+          if (all.includes("[from pico/jobs]")) return [said("noted the job")];
+          if (all.includes("run the job"))
+            return all.includes("tool_result")
+              ? [said("job started")]
+              : [called("c1", "bash", { command: "sleep 45; echo finished", title: "Wait" })];
+          if (all.includes("alpha second")) return [said("alpha answered")];
+          if (all.includes("delta first")) return deltaWaits ? hang : [said("delta answered")];
+          if (all.includes("gamma first")) return [said("gamma answered")];
+          return hang;
+        });
+        const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
+        const send = (session: string, n: number, text: string) =>
+          Effect.flatMap(clientOf(home), (client) =>
+            client.call("pico/loop/send", { session, id: idOf(n), text }),
+          ).pipe(Effect.scoped);
+        const textsOf = (body: unknown) =>
+          messagesOf(body).map((message) => asText(message).match(/"text":"([^"]*)"/u)?.[1]);
+
+        expect((yield* run(["start"], env)).code).toBe(0);
+        for (const session of [alpha, delta, job])
+          expect(yield* created(home, session, root)).toMatchObject({ _tag: "Success" });
+        yield* send(alpha, 1, "alpha first");
+        yield* send(delta, 2, "delta first");
+        yield* send(job, 3, "run the job");
+        yield* untilRunEnds(home, job, 1);
+        expect(provider.requests).toHaveLength(4);
+        yield* run(["stop"]);
+
+        yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/shell"]\nenabled = false\n');
+        yield* written(home, { notes: noting(["read"]) });
+        expect((yield* run(["start"], env)).code).toBe(0);
+        expect(yield* restrictedSpawns(home)).toHaveLength(1);
+        const restricted = yield* statuses(home);
+        expect(restricted.get("@usepico/hold-runs")).toEqual({ _tag: "On" });
+        expect(restricted.get("@usepico/shell")).toEqual({ _tag: "On" });
+        const before = yield* Effect.forEach([alpha, delta, job], (id) => entriesOf(home, id));
+
+        yield* Effect.sleep("35 seconds");
+        const during = yield* Effect.forEach([alpha, delta, job], (id) => entriesOf(home, id));
+        expect(provider.requests).toHaveLength(4);
+        expect(during[0]).toEqual(before[0]);
+        expect(during[1]).toEqual(before[1]);
+        const [, , jobDuring] = during;
+        expect(jobDuring?.slice(-2).map(({ kind }) => kind)).toEqual(["input", "run-start"]);
+        expect(jobDuring?.at(-2)?.data).toMatchObject({ from: "pico/jobs", notice: true });
+
+        yield* send(alpha, 4, "alpha second");
+        yield* untilRunEnds(home, alpha, 1);
+        expect(textsOf(provider.requests.at(-1)?.body)).toEqual(["alpha first", "alpha second"]);
+        expect(provider.requests).toHaveLength(5);
+
+        expect(yield* created(home, gamma, root)).toMatchObject({ _tag: "Success" });
+        yield* send(gamma, 5, "gamma first");
+        yield* untilRunEnds(home, gamma, 1);
+        expect(provider.requests).toHaveLength(6);
+        expect(yield* entriesOf(home, job)).toEqual(jobDuring);
+        expect(yield* entriesOf(home, delta)).toEqual(before[1]);
+
+        deltaWaits = false;
+        yield* written(home, { notes: noting(["read_note"]) });
+        expect((yield* run(["restart"], env)).code).toBe(0);
+        expect(yield* restrictedSpawns(home)).toHaveLength(1);
+        expect((yield* statuses(home)).get("@usepico/hold-runs")).toMatchObject({
+          _tag: "Off",
+        });
+        const deltaEnds = yield* untilRunEnds(home, delta, 1);
+        const jobEnds = yield* untilRunEnds(home, job, 2);
+        expect(loopKinds(deltaEnds).slice(-3)).toEqual(["resume", "model-result", "run-end"]);
+        expect(loopKinds(jobEnds).slice(-3)).toEqual(["resume", "model-result", "run-end"]);
+        expect(provider.requests.slice(6).map(({ body }) => textsOf(body).at(-1))).toContainEqual(
+          expect.stringContaining("[from pico/jobs]"),
+        );
+      }).pipe(Effect.scoped),
+    600_000,
   );
 
   const earlierSession = (

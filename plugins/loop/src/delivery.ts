@@ -8,7 +8,7 @@ import type { SessionState } from "./run/run-marks.ts";
 export type Sender = "send" | "notice";
 
 export type Delivery =
-  | { readonly _tag: "Join" }
+  | { readonly _tag: "Join"; readonly start: Seq }
   | { readonly _tag: "Hold" }
   | { readonly _tag: "Start" }
   | { readonly _tag: "Unarchive" }
@@ -17,7 +17,7 @@ export type Delivery =
 export const deliveryOf = (state: SessionState, sender: Sender): Delivery => {
   switch (state._tag) {
     case "Open":
-      return { _tag: "Join" };
+      return { _tag: "Join", start: state.start };
     case "Idle":
       return { _tag: "Start" };
     case "Held":

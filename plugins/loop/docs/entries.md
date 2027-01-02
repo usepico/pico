@@ -29,7 +29,7 @@ Entries of other kinds belong to other plugins. A handler that picks entries by 
 
 ## Hooks
 
-The hooks are `plugins`, `request`, `reply`, `tool-call`, `resume-tool-call`, `archived` and `deleted`, all under `pico/loop/`. Each hook's description in `src/api.ts` says when it runs and what a handler may change.
+The hooks are `plugins`, `request`, `reply`, `tool-call`, `resume-tool-call`, `resume-runs`, `archived` and `deleted`, all under `pico/loop/`. Each hook's description in `src/api.ts` says when it runs and what a handler may change.
 
 ## Text helpers
 

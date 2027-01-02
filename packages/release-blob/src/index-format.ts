@@ -112,11 +112,6 @@ export const checkIndex = (
         `has the mode ${entry.mode}, which is not between 0 and 0o777`,
       );
     }
-    if (entry.type === "dir" && (entry.mode & 0o700) !== 0o700)
-      throw new ReleaseBlobError(
-        path,
-        `is a folder with the mode ${entry.mode.toString(8)}, and its owner must be able to read, write and enter it`,
-      );
     if (entry.type === "file" && blobs[entry.blob] === undefined)
       throw new ReleaseBlobError(path, `names blob ${entry.blob}, which the index does not list`);
     kinds.set(path, entry.type);

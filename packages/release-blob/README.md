@@ -29,5 +29,5 @@ console.log(result);
 - `<into>.partial` belongs to this module, and a rebuild removes what it finds there. Rebuild one destination at a time.
 - Parts are renamed one after the other. A crash between two renames leaves the earlier parts in place.
 - A changed gzip header byte passes when the unpacked file still equals its SHA-256.
-- `decodeIndex` refuses paths that clash on Windows or a case-insensitive file system, a folder its owner cannot enter, and a link that can leave its top folder.
+- `decodeIndex` refuses paths that clash on Windows or a case-insensitive file system, and a link that can leave its top folder.
 - The file formats and URLs are in `scripts/release/README.md`.

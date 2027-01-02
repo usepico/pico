@@ -517,11 +517,6 @@ describe("refusing an index whose paths are not safe", () => {
       [dir("release"), dir("release/d"), link("release/d/l", "./..")],
       "release/d/l",
     ],
-    [
-      "a folder that its owner cannot enter",
-      [dir("release"), { path: "release/locked", type: "dir", mode: 0o555 }],
-      "release/locked",
-    ],
     ["a file at the top", [file("x")], "x"],
     ["the same path twice", [dir("release"), file("release/x"), file("release/x")], "release/x"],
     [
@@ -553,9 +548,10 @@ describe("refusing an index whose paths are not safe", () => {
 });
 
 describe("modes", () => {
-  it("keeps a read-only file readable, and can rebuild again beside it", async () => {
+  it("keeps a read-only file and a read-only folder readable, and can rebuild again beside them", async () => {
     const stage = fresh();
     writeFile(join(stage, "release", "locked", "f.txt"), "f\n", 0o444);
+    chmodSync(join(stage, "release", "locked"), 0o555);
     const packed = packStage(stage, ["release"]);
     const out = fresh();
     await rebuilt(packed, [{ prefix: "release", into: join(out, "one") }]);
@@ -565,16 +561,20 @@ describe("modes", () => {
     expect(describeTree(join(out, "two"), "release")).toEqual(
       describeTree(join(stage, "release"), "release"),
     );
+    for (const root of [stage, join(out, "one"), join(out, "two")])
+      chmodSync(join(root, root === stage ? "release" : "", "locked"), 0o755);
   });
 
-  it("refuses to pack a folder that its owner cannot enter", () => {
+  it("removes a read-only folder that a crashed rebuild left, and rebuilds", async () => {
     const stage = fresh();
-    writeFile(join(stage, "release", "locked", "f.txt"), "f\n");
-    chmodSync(join(stage, "release", "locked"), 0o555);
-    try {
-      expect(() => packStage(stage, ["release"])).toThrow(/release\/locked/u);
-    } finally {
-      chmodSync(join(stage, "release", "locked"), 0o755);
-    }
+    writeFile(join(stage, "release", "f.txt"), "f\n");
+    const packed = packStage(stage, ["release"]);
+    const into = join(fresh(), "release");
+    const locked = join(`${into}.partial`, "locked");
+    writeFile(join(locked, "f.txt"), "left\n");
+    chmodSync(locked, 0o555);
+    await rebuilt(packed, [{ prefix: "release", into }]);
+    expect(readFileSync(join(into, "f.txt"), "utf8")).toBe("f\n");
+    expect(leftovers(into)).toEqual([into]);
   });
 });

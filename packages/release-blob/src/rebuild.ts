@@ -6,6 +6,7 @@ import {
   createReadStream,
   createWriteStream,
   lstatSync,
+  readdirSync,
   mkdirSync,
   renameSync,
   rmSync,
@@ -176,6 +177,15 @@ const runsOf = (
   return runs;
 };
 
+// A crash after the last chmods leaves folders that even their owner cannot write, and rmSync cannot empty those.
+const removePartial = (path: string): void => {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true) {
+    chmodSync(path, 0o700);
+    for (const name of readdirSync(path)) removePartial(join(path, name));
+  }
+  rmSync(path, { recursive: true, force: true });
+};
+
 // Rebuilds each part into a folder beside its destination, and renames the folders into place only once every file
 // is there and checked. Nothing exists under a destination unless its part is complete. The files are written and
 // checked first, and the links made last, so that no write goes through a link.
@@ -200,7 +210,7 @@ export const rebuild = async (options: {
   try {
     const jobs: Job[] = [];
     for (const { part, temp, members: inside } of plans) {
-      rmSync(temp, { recursive: true, force: true });
+      removePartial(temp);
       mkdirSync(dirname(part.into), { recursive: true });
       mkdirSync(temp);
       for (const { rel, entry } of inside) {
@@ -285,7 +295,7 @@ export const rebuild = async (options: {
     for (const { part, temp } of plans) renameSync(temp, part.into);
     return { requests, blobBytes, fetched: fetch.length, reused: source.size };
   } catch (error) {
-    for (const { temp } of roots) rmSync(temp, { recursive: true, force: true });
+    for (const { temp } of roots) removePartial(temp);
     throw error;
   }
 };

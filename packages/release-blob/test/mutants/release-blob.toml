@@ -136,7 +136,7 @@ catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "jo
 [[mutant]]
 id = "release-blob: a rebuild leaves its folder when it fails"
 file = 'packages/release-blob/src/rebuild.ts'
-find = '''    for (const { temp } of roots) rmSync(temp, { recursive: true, force: true });
+find = '''    for (const { temp } of roots) removePartial(temp);
     throw error;'''
 replace = '    throw error;'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "names the file whose bytes in the blob changed, and leaves no folder" }
@@ -144,7 +144,7 @@ catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "na
 [[mutant]]
 id = "release-blob: a folder left by an earlier rebuild stays"
 file = 'packages/release-blob/src/rebuild.ts'
-find = '''      rmSync(temp, { recursive: true, force: true });
+find = '''      removePartial(temp);
       mkdirSync(dirname(part.into)'''
 replace = '      mkdirSync(dirname(part.into)'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "removes what an earlier rebuild left beside the destination" }
@@ -224,13 +224,6 @@ replace = 'false))'
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses a chain of links that climbs out through a link and names the file" }
 
 [[mutant]]
-id = "release-blob: a folder that its owner cannot enter is accepted"
-file = 'packages/release-blob/src/index-format.ts'
-find = '(entry.mode & 0o700) !== 0o700'
-replace = 'false'
-catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses a folder that its owner cannot enter and names the file" }
-
-[[mutant]]
 id = "release-blob: a failed run lets the others go on after the rebuild is cleaned up"
 file = 'packages/release-blob/src/rebuild.ts'
 find = 'Promise.allSettled('
@@ -243,3 +236,10 @@ file = 'packages/release-blob/src/rebuild.ts'
 find = '.catch(() => undefined)'
 replace = ''
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "is not reused, and its bytes come from the blob" }
+
+[[mutant]]
+id = "release-blob: a read-only folder left by a crash is not made removable"
+file = 'packages/release-blob/src/rebuild.ts'
+find = 'chmodSync(path, 0o700);'
+replace = ''
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "removes a read-only folder that a crashed rebuild left, and rebuilds" }

@@ -34,8 +34,27 @@ export const opened = (
 
 export const back = (stack: Stack): Stack => lowest(stack, stack.length - 1);
 
-export const restored = (tabs: ReadonlyArray<Tab>, newId: () => string): Stack =>
-  tabs.reduce<Stack>(
-    (stack, tab) => opened(stack, { ...tab, where: "tab", caller: null }, newId()),
+export const restored = (pages: ReadonlyArray<Page>): Stack =>
+  pages.reduce<Stack>(
+    (stack, { id, tab }) => opened(stack, { ...tab, where: "tab", caller: null }, id),
     start,
   );
+
+const idPattern = /^page-(\d+)$/u;
+
+// Ids of the pages above home, never reused while a stack that holds one is saved, so a closed page's place
+// cannot come back under a new page. after(pages) goes on past the highest number that saved pages use.
+export const makeIds = () => {
+  let made = 0;
+  return {
+    next: () => {
+      made += 1;
+      return `page-${made}`;
+    },
+    after: (pages: ReadonlyArray<Page>) => {
+      made = Math.max(0, ...pages.map(({ id }) => Number(idPattern.exec(id)?.[1] ?? 0)));
+    },
+  };
+};
+
+export const isPageId = (id: string) => idPattern.test(id);

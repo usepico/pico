@@ -128,12 +128,12 @@ describe("the phone app and the pico of its home", () => {
         const b = yield* picoHome;
         const file = `${a.home}/pico-home.json`;
         const store = yield* deviceStore;
-        const tabs = [{ feature: "acme/todo/list", props: {} }];
+        const tabs = [{ id: "page-1", tab: { feature: "acme/todo/list", props: {} } }];
         const loaded = (serverDir: string) =>
           Effect.scoped(
             Effect.gen(function* () {
               yield* mirrored(serverDir, file);
-              return (yield* (yield* onFile(file, store)).stack.load).tabs;
+              return (yield* (yield* onFile(file, store)).stack.load).pages;
             }),
           );
         yield* Effect.scoped(
@@ -143,7 +143,7 @@ describe("the phone app and the pico of its home", () => {
             app.stack.save(tabs);
             yield* app.stack.load.pipe(
               Effect.tap(() => Effect.yieldNow),
-              Effect.repeat({ until: (held) => held.tabs.length > 0, times: 1_000 }),
+              Effect.repeat({ until: (held) => held.pages.length > 0, times: 1_000 }),
             );
             yield* startServer(b.home, b.serverDir, plugins);
             yield* mirrored(b.serverDir, file);
@@ -172,12 +172,12 @@ describe("the phone app and the pico of its home", () => {
         yield* startServer(home, serverDir, plugins);
         yield* mirrored(serverDir, file);
         const app = yield* onFile(file, yield* deviceStore);
-        const tabs = [{ feature: "acme/todo/list", props: {} }];
+        const tabs = [{ id: "page-1", tab: { feature: "acme/todo/list", props: {} } }];
         yield* app.stack.written;
         app.stack.save([]);
         app.stack.save(tabs);
         yield* app.stack.written;
-        expect((yield* app.stack.load).tabs).toStrictEqual(tabs);
+        expect((yield* app.stack.load).pages).toStrictEqual(tabs);
       }).pipe(Effect.scoped),
   );
 

@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { HostId } from "@usepico/device-channel";
+import { HostId } from "@usepico/devices/api";
 
 // A way to reach a host. Only this computer's homes exist so far.
 export const Route = Schema.TaggedStruct("Local", { home: Schema.String });
@@ -68,7 +68,7 @@ export const shown = (list: HostList, key: string): HostList =>
     ? list
     : { ...list, current: key };
 
-export const withHostId = (list: HostList, key: string, hostId: HostId): HostList => ({
+export const withHostId = (list: HostList, key: string, hostId: typeof HostId.Type): HostList => ({
   ...list,
   hosts: list.hosts.map((host) => (host.key === key ? { ...host, hostId } : host)),
 });

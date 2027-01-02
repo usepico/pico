@@ -20,11 +20,10 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "3 minutes" })(
           yield* promise(async () => {
             await expect.poll(() => shownHomes(window)).toEqual([a]);
           });
-          const seconds = [b, c].map((home) =>
+          const children = yield* Effect.forEach([b, c], (home) =>
             startUnattached(dir, { userData, args: ["--home", home], env }),
           );
-          const children = yield* Effect.all(seconds);
-          expect(yield* Effect.all(children.map(exited))).toStrictEqual([0, 0]);
+          expect(yield* Effect.forEach(children, exited)).toStrictEqual([0, 0]);
           yield* promise(async () => {
             await expect.poll(() => savedHosts(userData).homes.length).toBe(3);
           });

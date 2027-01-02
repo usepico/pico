@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "@effect/vitest";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";

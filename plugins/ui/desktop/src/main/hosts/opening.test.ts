@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { partitionOf } from "../socket-rule.ts";
-import { type HostList, emptyList, withHome } from "./host-list.ts";
-import type { Loaded } from "./host-store.ts";
-import { type OpeningInput, openingOf, picoInstalledIn } from "./opening.ts";
+import { partitionOf } from "@usepico/ui-desktop/socket-rule";
+import { type HostList, emptyList, withHome } from "@usepico/ui-desktop/host-list";
+import type { Loaded } from "@usepico/ui-desktop/host-store";
+import { type OpeningInput, openingOf, picoInstalledIn } from "@usepico/ui-desktop/opening";
 
 const key = (home: string) =>
   partitionOf({ _tag: "Home", serverDir: `${home}/data/@usepico/server` });

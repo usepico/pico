@@ -1,8 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import { HostId } from "@usepico/device-channel";
+import { HostId } from "@usepico/devices/api";
 import { property, withRerunHint } from "@usepico/kernel/testing";
-import { emptyList, HostList, hostOfHome, shown, withHome, withHostId } from "./host-list.ts";
+import { apply, commands } from "../../../test/host-commands.ts";
+import {
+  emptyList,
+  HostList,
+  hostOfHome,
+  shown,
+  withHome,
+  withHostId,
+} from "@usepico/ui-desktop/host-list";
 
 const id = (digit: string) => HostId.make(digit.repeat(64));
 const home = (name: string) => ({
@@ -65,40 +73,13 @@ describe("the list of hosts", () => {
   });
 });
 
-const Command = Schema.Union([
-  Schema.TaggedStruct("Join", {
-    folder: Schema.Literals(["a", "b", "c", "d"]),
-    name: Schema.Literals(["Harbor", "harbor", "Quay"]),
-  }),
-  Schema.TaggedStruct("Show", { folder: Schema.Literals(["a", "b", "c", "d", "e"]) }),
-  Schema.TaggedStruct("Identify", {
-    folder: Schema.Literals(["a", "b", "c", "d", "e"]),
-    digit: Schema.Literals(["1", "2"]),
-  }),
-]);
-export const commands = Schema.Array(Command).check(Schema.isMaxLength(24));
-export type Command = typeof Command.Type;
-
-export const apply = (list: HostList, command: Command): HostList => {
-  switch (command._tag) {
-    case "Join":
-      return withHome(list, { ...home(command.folder), name: command.name });
-    case "Show":
-      return shown(list, home(command.folder).key);
-    case "Identify":
-      return withHostId(list, home(command.folder).key, id(command.digit));
-  }
-};
-
 describe("the operations on the list", () => {
   it.prop(
     "leave a list that decodes, with each name once, whatever the order",
     [commands],
     withRerunHint(([played]) => {
       const list = played.reduce(apply, emptyList);
-      expect(Schema.decodeUnknownOption(HostList)(Schema.encodeSync(HostList)(list))._tag).toBe(
-        "Some",
-      );
+      expect(Schema.decodeOption(HostList)(Schema.encodeSync(HostList)(list))._tag).toBe("Some");
       const names = list.hosts.map(({ name }) => name.toLowerCase());
       expect(new Set(names).size).toBe(names.length);
     }),

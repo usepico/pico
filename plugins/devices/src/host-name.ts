@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import * as Effect from "effect/Effect";
@@ -14,19 +15,17 @@ const computerName = Effect.acquireUseRelease(
     }),
   ),
   (scutil) =>
-    Effect.callback<string, Error>((resume) => {
+    Effect.callback<string, string>((resume) => {
       let text = "";
       scutil.stdout.setEncoding("utf8");
       scutil.stdout.on("data", (chunk: string) => {
         text += chunk;
       });
-      scutil.once("error", (error) => resume(Effect.fail(error)));
+      scutil.once("error", () => resume(Effect.fail("scutil could not run")));
       scutil.once("close", (exitCode) => {
         const name = text.trim();
         resume(
-          exitCode !== 0 || name === ""
-            ? Effect.fail(new Error("scutil gave no name"))
-            : Effect.succeed(name),
+          exitCode !== 0 || name === "" ? Effect.fail("scutil gave no name") : Effect.succeed(name),
         );
       });
     }),

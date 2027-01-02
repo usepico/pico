@@ -13,9 +13,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { property, withRerunHint } from "@usepico/kernel/testing";
-import { apply, commands } from "./host-list.test.ts";
-import { emptyList, type HostList, withHome } from "./host-list.ts";
-import { readHosts, writeHosts } from "./host-store.ts";
+import { apply, commands } from "../../../test/host-commands.ts";
+import { emptyList, type HostList, withHome } from "@usepico/ui-desktop/host-list";
+import { readHosts, writeHosts } from "@usepico/ui-desktop/host-store";
 
 const dirs: Array<string> = [];
 const tempDir = async () => {

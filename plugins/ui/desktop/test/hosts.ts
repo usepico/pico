@@ -1,6 +1,7 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import { readFileSync } from "node:fs";
 import * as Effect from "effect/Effect";
-import { launchIn } from "../src/launch.ts";
+import { launchIn } from "@usepico/ui-desktop/launch";
 import type { Window } from "./electron.ts";
 
 // The homes whose pages are on screen in the app's window, as the home each one was opened for, in the order of the

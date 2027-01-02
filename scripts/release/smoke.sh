@@ -86,7 +86,7 @@ package() {
 
 
 # Its own bytes for each program, so that an update really replaces them: a new code signature identifier changes the
-# bytes and leaves a program that runs.
+# bytes and leaves a program that runs. An update reads the blob and the index, so no archive is packed.
 package_with_own_binaries() {
   mkdir "$work/binaries-$1"
   for name in usepico pico-launcher; do
@@ -95,8 +95,8 @@ package_with_own_binaries() {
   done
   printf '{"version":"%s"}\n' "$1" >"$work/stage/release/release.json"
   bun "$desktop/package-app.ts" --platform darwin --version "$1" --out "$work/stage/app"
-  bun "$(dirname "$0")/../release-package.ts" --target darwin-arm64 --stage "$work/stage" --binaries "$work/binaries-$1" \
-    --version "$1" --repo "$repo" --out "$work/$1"
+  mkdir -p "$work/stage/bin" "$work/$1"
+  cp "$work/binaries-$1/usepico" "$work/binaries-$1/pico-launcher" "$work/stage/bin/"
   bun "$(dirname "$0")/../release-blob.ts" --target darwin-arm64 --stage "$work/stage" --version "$1" --out "$work/$1"
 }
 

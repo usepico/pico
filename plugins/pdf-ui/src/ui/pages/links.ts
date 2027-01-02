@@ -44,45 +44,16 @@ const linkAt = ({ clientX, clientY }: MouseEvent) =>
 
 const selects = () => getSelection()?.isCollapsed === false;
 
-// A finger that stays longer selects the text.
-const longestTap = 500;
-
-// Calls tapped for each click on node. Safari on a phone gives no click for about half of the taps on the text of a
-// page, so there a tap is a finger that goes down and up on the same link.
-const onTap = (node: HTMLElement, tapped: (event: PointerEvent) => void, signal: AbortSignal) => {
-  if (!matchMedia("(pointer: coarse)").matches)
-    return node.addEventListener("click", tapped, { signal });
-  let link: HTMLAnchorElement | undefined;
-  let since = 0;
-  node.addEventListener(
-    "pointerdown",
-    (event) => {
-      // A tap ends the selection there is, and Safari has done that when the finger goes up.
-      link = selects() ? undefined : linkAt(event);
-      since = event.timeStamp;
-    },
-    { signal },
-  );
-  node.addEventListener(
-    "pointerup",
-    (event) => {
-      if (link !== undefined && link === linkAt(event) && event.timeStamp - since < longestTap)
-        tapped(event);
-    },
-    { signal },
-  );
-};
-
 // Makes the text of the pages in node behave as the links under it: a click that selected nothing follows the link,
 // and the pointer shows it.
 export const followed = (node: HTMLElement, signal: AbortSignal) => {
-  onTap(
-    node,
+  node.addEventListener(
+    "click",
     (event) => {
       if (event.target instanceof HTMLAnchorElement || selects()) return;
       linkAt(event)?.click();
     },
-    signal,
+    { signal },
   );
   node.addEventListener(
     "pointermove",

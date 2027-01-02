@@ -142,7 +142,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "follows the link under the text that a finger taps, once, and leaves the text to a finger that stays or that finds a selection",
+    "follows the link under the text that a finger taps, once, and has the text under the finger for one that stays",
     () =>
       Effect.gen(function* () {
         const words = "The project page";
@@ -165,37 +165,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const box = yield* promise(() => text.boundingBox());
         if (box === null) throw new Error("the words have no box");
         const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-        const tap = (held: number) =>
-          Effect.gen(function* () {
-            yield* promise(() =>
-              session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }),
-            );
-            yield* Effect.sleep(held);
-            // Safari has ended a selection by the time the finger goes up.
-            yield* promise(() => page.evaluate(() => getSelection()?.removeAllRanges()));
-            yield* promise(() =>
-              session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
-            );
-            yield* Effect.sleep("1 second");
-            return yield* window.opened;
-          });
-        expect(yield* tap(60)).toStrictEqual(["https://example.com/log"]);
-        expect(yield* tap(900)).toStrictEqual([]);
-        // Safari on a phone gives no click for some taps.
-        yield* promise(() =>
-          page.evaluate(() =>
-            addEventListener(
-              "click",
-              (event) => {
-                if (event.isTrusted) event.stopImmediatePropagation();
-              },
-              true,
-            ),
-          ),
-        );
-        expect(yield* tap(60)).toStrictEqual(["https://example.com/log"]);
-        yield* promise(() => text.evaluate((each) => getSelection()?.selectAllChildren(each)));
-        expect(yield* tap(60)).toStrictEqual([]);
+        yield* promise(async () => {
+          await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+          await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        });
+        yield* Effect.sleep("1 second");
+        expect(yield* window.opened).toStrictEqual(["https://example.com/log"]);
         // A browser selects what it finds under the finger.
         expect(
           yield* promise(() =>

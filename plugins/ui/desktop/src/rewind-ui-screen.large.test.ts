@@ -108,7 +108,25 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
           });
         yield* large(edit);
         yield* tap(window, edit);
-        yield* promise(() => editFieldOf(window).waitFor());
+        yield* promise(() =>
+          editFieldOf(window)
+            .waitFor({ timeout: 10_000 })
+            .catch(async (error: unknown) => {
+              const state = await page.evaluate(() => ({
+                active: document.activeElement?.outerHTML.slice(0, 160),
+                slots: document.querySelectorAll("[data-slot]").length,
+                edits: document.querySelectorAll('[data-testid="rewind-ui/edit"]').length,
+                field: document
+                  .querySelector('[data-testid="composer-ui/edit-field"]')
+                  ?.outerHTML.slice(0, 200),
+                width: innerWidth,
+                text: document
+                  .querySelector('[aria-label="Conversation"]')
+                  ?.textContent?.slice(0, 200),
+              }));
+              throw new Error(`ZZDIAG ${JSON.stringify(state)} ${String(error)}`);
+            }),
+        );
         yield* shot(window, "13-touch-editing");
         for (const id of [
           "rewind-ui/previous",
@@ -322,10 +340,18 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
         const moving = yield* promise(() =>
           page.evaluate(() => ({
             copies: document.querySelectorAll('[aria-hidden="true"][inert]').length,
-            animations: document.getAnimations().filter((a) => a.playState === "running").length,
+            animations: document
+              .getAnimations()
+              .filter((a) => a.playState === "running")
+              .map((a) =>
+                String(
+                  (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty,
+                ),
+              )
+              .join(),
           })),
         );
-        expect(moving).toStrictEqual({ copies: 0, animations: 0 });
+        expect(moving).toStrictEqual({ copies: 0, animations: "" });
       }).pipe(Effect.scoped),
     300_000,
   );

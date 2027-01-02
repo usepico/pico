@@ -2,6 +2,7 @@ select = [
   'scripts/release-package.ts',
   'scripts/release/published.ts',
   'scripts/release/nightly.ts',
+  'scripts/release/gh.ts',
   'scripts/release-version.ts',
   'scripts/release/install.sh',
   'scripts/release/install.ps1',
@@ -1032,14 +1033,14 @@ catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow
 
 [[mutant]]
 id = "release nightly: a draft version is installed"
-file = 'scripts/release/nightly.ts'
+file = 'scripts/release/gh.ts'
 find = 'source.isDraft ||'
 replace = ''
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when the newest version is a draft, lacks an asset, or has no release" }
 
 [[mutant]]
 id = "release nightly: a version missing an asset is installed"
-file = 'scripts/release/nightly.ts'
+file = 'scripts/release/gh.ts'
 find = ' || missing.length > 0'
 replace = ''
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when the newest version is a draft, lacks an asset, or has no release" }
@@ -1089,7 +1090,7 @@ catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > comp
 
 [[mutant]]
 id = "release nightly: a version asset that is not uploaded yet counts as published"
-file = 'scripts/release/nightly.ts'
+file = 'scripts/release/gh.ts'
 find = 'asset.name === name && asset.state === "uploaded"'
 replace = 'asset.name === name'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when a version asset is not uploaded yet" }

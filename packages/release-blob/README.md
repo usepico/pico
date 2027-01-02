@@ -1,0 +1,31 @@
+# @usepico/release-blob
+
+Packs a release's files into one blob and an index, and rebuilds a version's folders from them, so that a computer that has an older version fetches only the files that changed.
+
+```ts
+const index = decodeIndex(await readFile("pico-2027.101.0-darwin-arm64.index.json.gz"));
+const result = await rebuild({
+  index,
+  readBlob: (offset, length) => fetchRange(blobUrl, offset, length),
+  parts: [{ prefix: "release", into: "versions/2027.101.0", installed: "versions/2026.1231.1" }],
+});
+console.log(result);
+```
+
+```
+{ requests: 3, blobBytes: 3114653, fetched: 459, reused: 12417 }
+```
+
+## How it behaves
+
+- `pack` compresses each distinct file with gzip by itself and joins the results in path order. Packing one stage twice writes the same bytes.
+- `rebuild` takes a function that reads a byte range of the blob. It joins ranges that lie within 64 KiB of each other, and holds at most four ranges of at most 32 MiB in memory.
+- A file of an `installed` folder is reused only when its SHA-256 matches, and the copy is checked again.
+- It builds each part in `<into>.partial` and renames it into place last. An existing `into` is refused. Files are written before links, so no write goes through a link.
+- An error is a `ReleaseBlobError` whose `file` is the path that failed.
+
+## Watch out
+
+- Parts are renamed one after the other. A crash between two renames leaves the earlier parts in place.
+- `decodeIndex` refuses a path that Windows, a case-insensitive or a Unicode-normalizing file system would read as another, and a link whose target leaves its top folder.
+- The file formats and URLs are in `scripts/release/README.md`.

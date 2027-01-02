@@ -17,7 +17,7 @@ export const publishedVersion = (now: DateTime.DateTime, tags: ReadonlyArray<str
 
 const partsOf = (version: string): ReadonlyArray<number> => version.split(".").map(Number);
 
-const compareVersions = (a: string, b: string): number => {
+export const compareVersions = (a: string, b: string): number => {
   const [left, right] = [partsOf(a), partsOf(b)];
   for (const [index, part] of left.entries()) {
     const other = right[index] ?? 0;

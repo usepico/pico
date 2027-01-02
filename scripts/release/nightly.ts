@@ -1,38 +1,10 @@
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { installers } from "./assets.ts";
+import { requireComplete, run, uploaded, view } from "./gh.ts";
 import { newestVersion } from "./published.ts";
-
-const installers = ["install.sh", "install.ps1"] as const;
-
-const gh = (args: ReadonlyArray<string>) =>
-  spawnSync("gh", args, { encoding: "utf8", maxBuffer: 1024 ** 3 });
-
-const run = (args: ReadonlyArray<string>): string => {
-  const result = gh(args);
-  if (result.status !== 0) throw new Error(`gh ${args.join(" ")} failed: ${result.stderr.trim()}`);
-  return result.stdout;
-};
-
-interface ReleaseView {
-  readonly isDraft: boolean;
-  readonly name: string;
-  readonly body: string;
-  readonly assets: ReadonlyArray<{
-    readonly name: string;
-    readonly state: string;
-    readonly digest: string | null;
-  }>;
-}
-
-const view = (tag: string): ReleaseView | undefined => {
-  const result = gh(["release", "view", tag, "--json", "isDraft,name,body,assets"]);
-  if (result.status === 0) return JSON.parse(result.stdout) as ReleaseView;
-  if (/release not found/u.test(result.stderr)) return undefined;
-  throw new Error(`gh release view ${tag} failed: ${result.stderr.trim()}`);
-};
 
 const notes = (repo: string, version: string) => {
   const url = `https://github.com/${repo}/releases/download/nightly`;
@@ -48,21 +20,7 @@ const main = () => {
   if (repo === undefined) throw new Error("GH_REPO is not set");
   const version = newestVersion(readFileSync(0, "utf8").split("\n"));
   if (version === undefined) throw new Error("no version tag on standard input");
-  const source = view(version);
-  const needed = [
-    ...installers,
-    ...["darwin-arm64", "windows-x64"].flatMap((target) => [
-      `pico-${version}-${target}.tar.gz`,
-      `pico-${version}-${target}.tar.gz.sha256`,
-    ]),
-  ];
-  const uploaded = (release: ReleaseView | undefined, name: string) =>
-    release?.assets.find((asset) => asset.name === name && asset.state === "uploaded");
-  const missing = needed.filter((name) => uploaded(source, name) === undefined);
-  if (source === undefined || source.isDraft || missing.length > 0)
-    throw new Error(
-      `${version} is not fully published (${source === undefined ? "no release" : source.isDraft ? "a draft" : `missing or unfinished ${missing.join(", ")}`}), so nightly stays where it is`,
-    );
+  requireComplete(version, "nightly");
   const work = mkdtempSync(join(tmpdir(), "nightly-"));
   try {
     run([

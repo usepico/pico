@@ -103,6 +103,29 @@ describe("release workflow", () => {
       expect(release.on.pull_request.paths).toContain(path);
   });
 
+  it("packs the blob and the index of each platform after the archive and before the smoke test and the upload, and builds on a change to the module that packs them", () => {
+    const order = (release.jobs.build?.steps ?? []).map((step) => step.run ?? step.uses ?? "");
+    const archive = order.findIndex((run) => run.includes("scripts/release-package.ts"));
+    const blob = order.findIndex((run) => run.includes("scripts/release-blob.ts"));
+    const smoke = order.findIndex((run) => run.startsWith("scripts/release/smoke.sh"));
+    const upload = order.findIndex((run) => run.startsWith("actions/upload-artifact@"));
+    expect(blob).toBeGreaterThan(archive);
+    expect(smoke).toBeGreaterThan(blob);
+    expect(upload).toBeGreaterThan(blob);
+    expect(release.on.pull_request.paths).toContain("packages/release-blob/**");
+  });
+
+  it("moves the update pointer in a step of its own after nightly, so that deleting the step leaves nightly as it is", () => {
+    const run = (release.jobs.nightly?.steps ?? []).map((step) => step.run ?? "");
+    const nightly = run.findIndex((line) => line.includes("scripts/release/nightly.ts"));
+    const pointer = run.findIndex((line) => line.includes("scripts/release/pointer.ts"));
+    expect(nightly).toBeGreaterThan(-1);
+    expect(pointer).toBeGreaterThan(nightly);
+    expect(readFileSync(join(import.meta.dirname, "release", "nightly.ts"), "utf8")).not.toContain(
+      "pointer",
+    );
+  });
+
   it("publishes one release with both installers and both commands in its notes", () => {
     const publish = release.jobs.publish?.steps.map((step) => step.run ?? "").join("\n") ?? "";
     expect(publish).toContain("dist/*");

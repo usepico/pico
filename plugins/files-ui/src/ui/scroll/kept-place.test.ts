@@ -135,10 +135,8 @@ describe("Holding", () => {
         change({ path: "/w/b.txt" });
         yield* settled(() => element.querySelector("[aria-label='b.txt']") !== null);
         yield* TestClock.adjust("200 millis");
-        const paths = Object.values(
-          (kept as { views: Record<string, { path: string }> }).views,
-        ).map((view) => view.path);
-        expect(paths).not.toContain("/w/b.txt");
+        const views = (kept as unknown as { views: Record<string, { path: string }> }).views;
+        expect(Object.values(views).map((view) => view.path)).not.toContain("/w/b.txt");
       }),
   );
   it.effect(

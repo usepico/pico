@@ -5,8 +5,7 @@ import * as Schema from "effect/Schema";
 import { Endpoint } from "@usepico/server/protocol";
 import { homeKeys, type Launch } from "@usepico/ui-page/launch";
 
-// Names the session partition of a home by the string that keys its layout and drafts in the device database, so
-// two homes never share a partition and the app opened with no home has one no home can get.
+// Named by the string that keys the home in the device database, so "the same home" means what it did there.
 export const partitionOf = (launch: Launch) =>
   launch._tag === "NoHome"
     ? "persist:no-home"

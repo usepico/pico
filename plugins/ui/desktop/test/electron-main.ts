@@ -89,12 +89,18 @@ if (process.platform === "linux" && process.env["PICO_TEST_HIDDEN"] === undefine
     });
   });
 if (process.env["PICO_TEST_FRAMES"] !== undefined) {
-  void app.whenReady().then(() =>
-    session.defaultSession.registerPreloadScript({
+  // The page runs in a partition of its own, so every session gets the recorder as it is made.
+  const recorded = new WeakSet<Electron.Session>();
+  const recordFrames = (each: Electron.Session) => {
+    if (recorded.has(each)) return;
+    recorded.add(each);
+    each.registerPreloadScript({
       type: "frame",
       filePath: new URL("frame-recorder.cjs", import.meta.url).pathname,
-    }),
-  );
+    });
+  };
+  app.on("session-created", recordFrames);
+  void app.whenReady().then(() => recordFrames(session.defaultSession));
   let count = 0;
   ipcMain.on("pico-test-frame", (_event, frame: (typeof harness.pageFrames)[number]) => {
     const last = harness.pageFrames.at(-1);

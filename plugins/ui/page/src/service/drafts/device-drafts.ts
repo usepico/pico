@@ -25,7 +25,7 @@ const DraftJson = Schema.fromJsonString(
   }),
 );
 const encodeDraft = Schema.encodeSync(DraftJson);
-const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(DraftId)));
+const encodeSessions = Schema.encodeSync(Schema.fromJsonString(Schema.Array(SessionId)));
 const decodeRow = Schema.decodeUnknownEffect(
   Schema.Struct({
     id: DraftId,
@@ -99,9 +99,10 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
     INSERT INTO device_last_models (pico, model) VALUES (${pico}, ${encodeModel(model)})
     ON CONFLICT (pico) DO UPDATE SET model = excluded.model
   `,
-  forget: (drafts: ReadonlyArray<DraftId>) => sql`
+  forget: (sessions: ReadonlyArray<SessionId>) => sql`
     DELETE FROM device_drafts
-    WHERE pico = ${pico} AND id IN (SELECT value FROM json_each(${encodeIds(drafts)}))
+    WHERE pico = ${pico} AND CASE WHEN json_valid(draft) THEN draft ->> 'session' END
+      IN (SELECT value FROM json_each(${encodeSessions(sessions)}))
   `,
 });
 

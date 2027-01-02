@@ -2,10 +2,14 @@ import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import { Drafts } from "@usepico/ui/client";
 import { DraftsLive, DraftStore, Leaving } from "@usepico/ui-page/front-end";
 import { deviceDbAt } from "@usepico/ui-page/testing";
+import { SessionId } from "@usepico/transcript/api";
 import { deviceFile, s1, s2, typed } from "../../../test/drafts.ts";
+
+const s3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T3");
 
 const open = (file: string) =>
   Effect.gen(function* () {
@@ -13,7 +17,11 @@ const open = (file: string) =>
     const context = yield* Layer.build(
       DraftsLive.pipe(Layer.provideMerge(DraftStore.layer("a/"))),
     ).pipe(Effect.provideContext(Context.add(db, Leaving, Leaving.of({ run: () => Effect.void }))));
-    return { drafts: Context.get(context, Drafts), store: Context.get(context, DraftStore) };
+    return {
+      drafts: Context.get(context, Drafts),
+      store: Context.get(context, DraftStore),
+      sql: Context.get(db, SqlClient.SqlClient),
+    };
   });
 
 for (const sent of [false, true])
@@ -53,4 +61,25 @@ it.effect("forgetting the session a draft is at removes it, here and on the devi
     yield* store.written;
     expect((yield* (yield* open(file)).drafts.of(s2)).text).toBe("");
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "a forget that failed removes the row when it is asked again, and not a row that moved on",
+  () =>
+    Effect.gen(function* () {
+      const { drafts, store, sql } = yield* open(yield* deviceFile);
+      yield* drafts.update(s1, typed("stays"));
+      yield* drafts.update(s2, typed("unsent"));
+      yield* drafts.move(s1, s3);
+      yield* store.written;
+      yield* sql`CREATE TRIGGER stuck BEFORE DELETE ON device_drafts BEGIN SELECT RAISE(ABORT, 'full'); END`;
+      expect((yield* Effect.exit(store.forget([s2, s1])))._tag).toBe("Failure");
+      yield* sql`DROP TRIGGER stuck`;
+      yield* store.forget([s2, s1]);
+      yield* store.written;
+      expect(yield* sql`SELECT draft ->> 'text' AS text FROM device_drafts`).toStrictEqual([
+        { text: "stays" },
+      ]);
+      expect((yield* drafts.of(s3)).text).toBe("stays");
+    }).pipe(Effect.scoped),
 );

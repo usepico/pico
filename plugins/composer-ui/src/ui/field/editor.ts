@@ -292,6 +292,7 @@ export const MessageEditor = Mount.make(
             install(stateOf(shown.text));
             return;
           }
+          popup?.refresh();
         }
         if (!takesDraft(latest, shown.seen, current, shown.text)) return;
         const atEnd =

@@ -60,18 +60,26 @@ export class DraftStore extends Context.Service<
         // The row of each session a draft was given: it stays the row of the session's next draft, so that no
         // two rows are of one session.
         const ids = new Map<SessionId, DraftId>();
+        // The sessions each row had, kept while the row holds nothing, so that an id still leads to the
+        // draft's session after the draft was sent and emptied.
+        const lineage = new Map<DraftId, Pick<Draft, "session" | "earlier">>();
         const learn = ({ id, draft }: Held) => {
           for (const session of [...(draft.earlier ?? []), draft.session]) ids.set(session, id);
+          lineage.set(id, { session: draft.session, earlier: draft.earlier });
         };
         held.forEach(learn);
         const idOf = (session: SessionId) => ids.get(session) ?? DraftId.make(session);
-        const resolve = (session: SessionId) => held.get(idOf(session))?.draft.session ?? session;
+        const resolve = (session: SessionId) => lineage.get(idOf(session))?.session ?? session;
+        const blankOf = (session: SessionId): Draft => {
+          const { session: head, earlier } = lineage.get(idOf(session)) ?? { session };
+          return { ...emptyOf(head), ...(earlier !== undefined && { earlier }) };
+        };
         // The sessions whose blank draft was discarded: pico never had them, and a draft that begins again
         // makes them a draft with a start, not a session that left it.
         const blankDiscarded = new Set<SessionId>();
         const isDiscarded = (session: SessionId) => held.get(idOf(session))?.discarded === true;
         const draftOf = (session: SessionId) =>
-          (isDiscarded(session) ? undefined : held.get(idOf(session))?.draft) ?? emptyOf(session);
+          (isDiscarded(session) ? undefined : held.get(idOf(session))?.draft) ?? blankOf(session);
         const draftsThat = (discarded: boolean) =>
           [...held.values()].flatMap((each) => (each.discarded === discarded ? [each.draft] : []));
         // A slow reader gets the newest drafts, not each state before them.
@@ -169,12 +177,13 @@ export class DraftStore extends Context.Service<
         );
 
         const hold = (each: Held) => {
+          const wasDiscarded = held.get(each.id)?.discarded === true;
           learn(each);
           if (isEmpty(each.draft)) held.delete(each.id);
           else held.set(each.id, each);
           unwritten.set(each.id, each);
           Queue.offerUnsafe(writes, write);
-          return show;
+          return wasDiscarded || each.discarded ? Effect.andThen(show, showTaken) : show;
         };
 
         // A late change from the tab of a discarded draft does nothing, or it would replace the draft that a
@@ -202,7 +211,7 @@ export class DraftStore extends Context.Service<
               unwritten.delete(idOf(session));
             }
             yield* show;
-            yield* queued(table.forget(gone.map(idOf)));
+            yield* queued(table.forget(sessions));
           });
 
         const core: Omit<Context.Service.Shape<typeof Drafts>, "move" | "moves"> = {
@@ -256,8 +265,7 @@ export class DraftStore extends Context.Service<
               if (!discarded) blankDiscarded.add(session);
               const id = idOf(session);
               held.delete(id);
-              return hold({ id, draft: discarded ? draft : emptyOf(session), discarded }).pipe(
-                Effect.andThen(showTaken),
+              return hold({ id, draft: discarded ? draft : blankOf(session), discarded }).pipe(
                 Effect.as(discarded),
               );
             }),
@@ -265,8 +273,7 @@ export class DraftStore extends Context.Service<
             Effect.suspend(() => {
               const each = held.get(idOf(session));
               if (each?.discarded !== true) return Effect.void;
-              held.delete(each.id);
-              return Effect.andThen(hold({ ...each, discarded: false }), showTaken);
+              return hold({ ...each, discarded: false });
             }),
           discarded: Stream.fromPubSub(taken),
         };

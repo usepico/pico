@@ -8,7 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import { InputId } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
-import { DraftMessageState } from "@usepico/ui/client";
+import { DraftMessageState, headOf } from "@usepico/ui/client";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import {
@@ -307,4 +307,43 @@ describe("a draft that moves to another id", () => {
           expect((yield* next.rows).map((row) => row.slice(0, 26))).toStrictEqual([where]);
         }).pipe(Effect.scoped),
     );
+
+  it.effect(
+    "that was sent and is empty still leads the old id to the session it moved to, for a later message and a typed text",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts } = window;
+        yield* drafts.begin(s1, workspace);
+        yield* drafts.update(s1, typed("first"));
+        yield* drafts.move(s1, s2);
+        yield* drafts.update(s2, (d) => ({ ...d, start: null, text: "", messages: [] }));
+        yield* drafts.update(s2, (d) => ({
+          ...d,
+          messages: [
+            {
+              id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001"),
+              text: "later",
+              images: [],
+              state: DraftMessageState.Sending(),
+            },
+          ],
+        }));
+        expect(headOf((yield* allOf(window)) ?? [], s1)).toBe(s2);
+        yield* drafts.update(s2, (d) => ({ ...d, messages: [] }));
+        expect(yield* drafts.update(s1, typed("typed through the old id"))).toMatchObject({
+          session: s2,
+          text: "typed through the old id",
+        });
+        expect(
+          (yield* allOf(window))?.map(({ session, earlier }) => [session, earlier]),
+        ).toStrictEqual([[s2, [s1]]]);
+        yield* window.written;
+        yield* window.close;
+        const next = yield* openDrafts(file);
+        expect((yield* next.drafts.of(s2)).text).toBe("typed through the old id");
+        expect((yield* next.drafts.of(s1)).session).toBe(s2);
+      }).pipe(Effect.scoped),
+  );
 });

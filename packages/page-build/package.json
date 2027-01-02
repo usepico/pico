@@ -9,11 +9,15 @@
     "./graph": "./src/graph.ts",
     "./page": "./src/page.ts",
     "./shell": "./src/shell.ts",
-    "./shell-page": "./src/shell-page.ts"
+    "./shell-page": "./src/shell-page.ts",
+    "./written": "./src/written.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
     "effect": "catalog:",
     "lightningcss": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*"
   }
 }

@@ -219,6 +219,72 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
   );
 
   it.effect(
+    "stops a run that has written a step once from version 1, and version 2 keeps the step it wrote (acceptance 16)",
+    () =>
+      Effect.gen(function* () {
+        const { window, entries, runEnds, runStarts, turn, session } = yield* RewindHarbor.start();
+        const { page } = window;
+        const running = "tool: sleep 120";
+        yield* turn("A");
+        yield* turn("B");
+        yield* openSession(window, session);
+        const conversation = conversationOf(window);
+        yield* pressEdit(window, conversation, "B");
+        yield* promise(() => page.keyboard.press("ControlOrMeta+A"));
+        yield* promise(() => page.keyboard.type(running));
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* settled(runStarts, (all) => all.length === 3, "30 seconds");
+        // The run has written its thinking and the call of the command before version 1 is shown.
+        yield* settled(
+          entries,
+          (all) =>
+            all.some(
+              ({ kind, data }) => kind !== "input" && JSON.stringify(data).includes("sleep 120"),
+            ),
+          "60 seconds",
+        );
+        const written = (all: ReadonlyArray<{ readonly kind: string; readonly data: unknown }>) =>
+          all.filter(
+            ({ kind }) =>
+              kind !== "input" && kind !== "rewind" && kind !== "run-start" && kind !== "run-end",
+          ).length;
+        const steps = written(yield* entries);
+        yield* promise(() => page.getByTestId("rewind-ui/previous").click());
+        yield* untilShape(conversation, [user("A"), reply("A"), user("B", "1/2"), reply("B")]);
+        yield* promise(() => bottomFieldOf(window).click());
+        yield* promise(() => page.keyboard.type("D"));
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* settled(runEnds, (all) => all.length === 4, "60 seconds");
+        const all = yield* entries;
+        const kinds = all.map(({ kind, data }) =>
+          kind === "input" ? `input ${String(data.text)}` : kind,
+        );
+        const fromB2 = kinds.slice(kinds.indexOf(`input ${running}`));
+        expect(
+          fromB2.slice(0, fromB2.indexOf("rewind")).filter((kind) => kind === "run-end"),
+        ).toHaveLength(1);
+        expect(steps).toBeGreaterThan(0);
+        // What the run wrote before the stop is still in the session, between its input and the rewind.
+        const between = all.slice(
+          all.findIndex(({ kind, data }) => kind === "input" && data.text === running),
+          all.findIndex(
+            ({ kind }, at) =>
+              kind === "rewind" && at > all.findIndex(({ data }) => data.text === running),
+          ),
+        );
+        expect(written(between)).toBeGreaterThanOrEqual(steps);
+        yield* promise(() => page.getByTestId("rewind-ui/next").click());
+        yield* settled(
+          shape(conversation),
+          (rows) => rows.some((row) => row.includes("sleep 120") && !row.startsWith("user")),
+          "30 seconds",
+        );
+        console.log("ITEM 16 STEPS", (yield* shape(conversation)).join(" | "));
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
     "lets the run of version 2 end while version 1 shows, and › then shows its finished reply (acceptance 5)",
     () =>
       Effect.gen(function* () {

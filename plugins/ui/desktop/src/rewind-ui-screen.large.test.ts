@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import type { Locator } from "playwright";
 import { BuiltApp } from "../test/electron.ts";
 import { promise, resize, settled } from "../test/layout-window.ts";
+import { pictures } from "../test/files-ui-pictures.ts";
 import { touch } from "../test/reply-footer-entries.ts";
 import { conversationOf, openSession, RewindHarbor, tap, userRow } from "../test/rewind-home.ts";
 import {
@@ -163,6 +164,89 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
   );
 
   it.effect(
+    "gives the remove button of an image in an edit a 40 px target on touch, and keeps Discard, Send and the pager in one line in a narrow panel (acceptance 13)",
+    () =>
+      Effect.gen(function* () {
+        const { window, script, entries, turn, session } = yield* RewindHarbor.start();
+        const { page } = window;
+        const image = yield* script("pico/images/add", {
+          session,
+          data: Buffer.from(pictures.png).toString("base64"),
+        });
+        yield* turn("A");
+        yield* Effect.asVoid(
+          script("pico/loop/send", {
+            session,
+            id: "01KDVDNAZ9GMVY4WD7SY5WWX02",
+            text: "picture",
+            images: [image as never],
+          }),
+        );
+        yield* settled(
+          Effect.map(entries, (all) => all.filter(({ kind }) => kind === "run-end").length),
+          (count) => count === 2,
+          "30 seconds",
+        );
+        yield* openSession(window, session);
+        yield* touch(window);
+        yield* resize(window, 390, 800);
+        yield* settled(
+          promise(() =>
+            page.evaluate(() => (globalThis as unknown as { innerWidth: number }).innerWidth),
+          ),
+          (width) => width === 390,
+        );
+        const conversation = conversationOf(window);
+        yield* tap(window, userRow(conversation, "picture").getByTestId("rewind-ui/edit"));
+        const remove = page
+          .getByTestId("composer-ui/edit-form")
+          .locator('button[aria-label^="Remove"]');
+        yield* promise(() => remove.waitFor());
+        // The target is what answers a touch around the button: 20 px each way from its centre.
+        const hits = yield* promise(() =>
+          remove.evaluate((button) => {
+            const box = button.getBoundingClientRect();
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            return [-19, 19].flatMap((dx) =>
+              [-19, 19].map((dy) => {
+                // The window's edge ends the target where the button sits against it.
+                const found = document.elementFromPoint(Math.min(x + dx, innerWidth - 1), y + dy);
+                return found?.closest("button") === button
+                  ? "button"
+                  : `${found?.tagName}.${found?.className}@${Math.round(box.x)},${Math.round(box.y)},${Math.round(box.width)}x${Math.round(box.height)}`;
+              }),
+            );
+          }),
+        );
+        expect(hits, hits.join(" ")).toStrictEqual(["button", "button", "button", "button"]);
+        // A narrow panel: Discard shrinks to its icon and shares a line with Send, and the pager wraps under
+        // them only when the three do not fit.
+        const lines = (width: number) =>
+          Effect.gen(function* () {
+            yield* promise(() =>
+              page.getByTestId("composer-ui/slot").evaluate((slot, wide) => {
+                slot.style.width = `${wide}px`;
+              }, width),
+            );
+            const middles = yield* promise(async () => {
+              const boxes = await Promise.all(
+                ["composer-ui/edit-discard", "composer-ui/edit-send", "rewind-ui/pager"].map((id) =>
+                  page.getByTestId(id).boundingBox(),
+                ),
+              );
+              return boxes.map((box) => Math.round((box?.y ?? -1) + (box?.height ?? 0) / 2));
+            });
+            return new Set(middles.map((y) => Math.round(y / 20))).size;
+          });
+        yield* shot(window, "13-narrow-slot");
+        expect(yield* lines(170)).toBe(2);
+        expect(yield* lines(300)).toBe(1);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
     "names every control, announces the turn, puts the focus where the design says, and draws no slide with reduced motion (acceptance 14)",
     () =>
       Effect.gen(function* () {
@@ -197,7 +281,8 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
           ),
         );
         expect(nameless).toBe(0);
-        const said = () => promise(() => page.getByTestId("rewind-ui/announcement").innerText());
+        const said = () =>
+          promise(() => page.getByTestId("conversation-ui/announcement").innerText());
         expect(yield* said()).toBe("Version 2 of 2, not sent");
 
         // The arrow keeps the focus, and hands it to the other arrow when it turns to the end.

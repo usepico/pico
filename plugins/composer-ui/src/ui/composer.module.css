@@ -547,6 +547,10 @@
     height: 40px;
   }
 
+  .quiet {
+    min-width: 40px;
+  }
+
   .pill {
     padding: 0 16px 0 13px;
     border-radius: 20px;

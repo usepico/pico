@@ -248,7 +248,11 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
             ({ kind }) =>
               kind !== "input" && kind !== "rewind" && kind !== "run-start" && kind !== "run-end",
           ).length;
-        const steps = written(yield* entries);
+        const sinceB2 = (
+          all: ReadonlyArray<{ readonly kind: string; readonly data: Record<string, unknown> }>,
+        ) =>
+          all.slice(all.findIndex(({ kind, data }) => kind === "input" && data.text === running));
+        const steps = written(sinceB2(yield* entries));
         yield* promise(() => page.getByTestId("rewind-ui/previous").click());
         yield* untilShape(conversation, [user("A"), reply("A"), user("B", "1/2"), reply("B")]);
         yield* promise(() => bottomFieldOf(window).click());

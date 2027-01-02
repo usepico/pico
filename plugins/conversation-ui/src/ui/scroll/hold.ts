@@ -3,6 +3,7 @@ import { after } from "./after.ts";
 import { type Align, scrollToShow } from "./arrival.ts";
 
 const stepHeldFor = 1000;
+const stepHeldAtMost = 5000;
 const scrollIdle = 150;
 
 const boxOf = (element: Element) => {
@@ -77,6 +78,8 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     button: Element;
     readonly find: () => Element | null;
     readonly stood: number;
+    // The last time the page drew again while the control was held.
+    seen: number;
     // The row the control stood in, to hold while the control is not drawn yet.
     readonly row: () => Element | null;
     readonly rowStood: number;
@@ -152,20 +155,28 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
 
   // The pressed control, or the one that took its place when the page drew it again: a pager does when the
   // edit it stood in goes away, and a row when the list makes its rows again.
-  const pressed = () => {
-    if (step === null || performance.now() - step.at > stepHeldFor) return null;
-    if (step.button.isConnected) return step.button;
-    const again = step.find();
-    if (again !== null) step.button = again;
+  // A press holds until the page has been quiet for a second, and five seconds at most: the draw that follows a
+  // press may come in several tasks, and a slow one may start late.
+  const holding = (now: number) =>
+    step !== null && now - step.seen <= stepHeldFor && now - step.at <= stepHeldAtMost;
+
+  const pressed = (current: NonNullable<typeof step>) => {
+    if (current.button.isConnected) return current.button;
+    const again = current.find();
+    if (again !== null) current.button = again;
     return again;
   };
 
   const heldBase = () => {
-    const button = pressed();
-    if (button !== null) return { off: offset(button) - step!.stood, slack: 0.5, reading: false };
-    const inRow = step !== null && performance.now() - step.at <= stepHeldFor ? step.row() : null;
-    if (inRow !== null && step !== null)
-      return { off: offset(inRow) - step.rowStood, slack: 0.5, reading: false };
+    const current = step;
+    if (current !== null && holding(performance.now())) {
+      const button = pressed(current);
+      if (button !== null)
+        return { off: offset(button) - current.stood, slack: 0.5, reading: false };
+      const inRow = current.row();
+      if (inRow !== null)
+        return { off: offset(inRow) - current.rowStood, slack: 0.5, reading: false };
+    }
     if (row !== null && row.isConnected)
       return { off: scrollToShow(boxOf(row), boxOf(scroller), rowAlign), slack: 1, reading: false };
     if (!anchorless || atEnd()) return null;
@@ -204,11 +215,11 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   // The browser's own scroll anchoring is off meanwhile: it acts after the layout that the corrections here read.
   const watch = () => {
     if (looping !== 0) return;
-    const end = performance.now() + stepHeldFor;
     scroller.style.overflowAnchor = "none";
     const tick = () => {
       looping = 0;
-      if (performance.now() > end) {
+      const now = performance.now();
+      if (!holding(now) && now > caretUntil) {
         scroller.style.overflowAnchor = "";
         return;
       }
@@ -257,6 +268,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   const children = new MutationObserver(() => link());
   // Every change of the rows is put right before anything is painted.
   const drawn = new MutationObserver(() => {
+    if (step !== null && holding(performance.now())) step.seen = performance.now();
     if (looping !== 0) correct();
   });
   // A row that gets near the view is drawn at its own height by an attribute that an observer of the page sets after
@@ -290,6 +302,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
               button,
               find: finder(button),
               stood: offset(button),
+              seen: performance.now(),
               row: finder(button.closest("li") ?? button),
               rowStood: offset(button.closest("li") ?? button),
               at: performance.now(),

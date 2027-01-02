@@ -413,3 +413,12 @@ file = 'plugins/ui/desktop/test/shots/png.ts'
 find = 'const alpha = (top.pixels[from + 3] ?? 0) / 255;'
 replace = 'const alpha = 1;'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = "writes a picture that reads back the same, and lays the app's page over the page by its alpha" }
+
+[[mutant]]
+id = "desktop app layer: the font of its page is not text"
+file = 'plugins/ui/desktop/src/layer/built.d.ts'
+find = 'export const font: string;'
+replace = 'export const font: number;'
+catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
+  '      layer: layerPage({ script, font }),',
+] }

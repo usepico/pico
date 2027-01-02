@@ -50,6 +50,9 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       | { readonly _tag: "Pending" }
       | { readonly _tag: "Turned"; readonly through: string | null }
       | null = null;
+    // Whether the window was turned to the version that holds the seq. The rows that come first may still be
+    // those of the version it left, so none is judged to leave the seq out: the wait of ten seconds ends it.
+    let turnedTo = false;
     const throughNow = () =>
       scroller.querySelector(`[${throughAttribute}]`)?.getAttribute(throughAttribute) ?? null;
     const toEnd = glide(scroller);
@@ -83,6 +86,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       letGo();
     };
     const letGo = () => {
+      turnedTo = false;
       revealing.interruptUnsafe();
       turning = null;
       placeRow(null);
@@ -113,7 +117,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
           placeRow(row, align);
           arriving();
           mark(row);
-        } else if (outcome === "drop") release();
+        } else if (outcome === "drop" && !turnedTo) release();
       } else if (held !== null) {
         if (held.isConnected) hold.correct();
         else placeRow(null);
@@ -223,10 +227,8 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
             Effect.tap((turned) =>
               Effect.sync(() => {
                 if (turning === null) return;
-                turning =
-                  turned._tag === "Some" && turned.value
-                    ? { _tag: "Turned", through: throughNow() }
-                    : null;
+                turnedTo = turned._tag === "Some" && turned.value;
+                turning = turnedTo ? { _tag: "Turned", through: throughNow() } : null;
                 look();
               }),
             ),

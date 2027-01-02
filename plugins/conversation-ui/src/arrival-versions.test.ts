@@ -37,6 +37,32 @@ describe("a jump to a message of an older version", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "lands on the row and marks it also when the tab opens for the jump, and shows no rows before the turn",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const answer = (text: string) => [
+          entry(s1, "run-start", {}),
+          reply(0, [{ type: "text", text }]),
+          entry(s1, "run-end", { _tag: "Done" }),
+        ];
+        const first = [said("A"), ...answer("a")];
+        const target = said("B");
+        const taken = [target, ...answer("b")];
+        const rewind = entry(s1, "rewind", { after: first.at(-1)?.seq ?? 0 });
+        const { element, arrive } = yield* show(daemon, s1, [rewindUi]);
+        yield* arrive({ seq: target.seq });
+        yield* daemon.commit([...first, ...taken, rewind, said("B2"), ...answer("b2")]);
+        yield* reached(() => position(element) === "1/2");
+        yield* reached(
+          () =>
+            element.querySelector(`[data-seqs~="${target.seq}"]`)?.hasAttribute("data-arrived") ===
+            true,
+        );
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("stays cancelled once the person scrolls while it waits", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;

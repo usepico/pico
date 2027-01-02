@@ -18,9 +18,16 @@ export const announcing = (scroller: HTMLElement, session: SessionId) =>
     yield* Stream.runForEach(
       lines.of(session).pipe(
         Stream.map((line) => line.announcement ?? ""),
-        Stream.changes,
         Stream.catch(() => Stream.empty),
       ),
-      (text) => Effect.sync(() => void (region.textContent = text)),
+      // Every turn is said. A line comes once for each turn, and a live region says nothing when its text is set to
+      // what it holds, so the text goes into a node of its own each time.
+      (text) =>
+        Effect.sync(() => {
+          if (text === "") return region.replaceChildren();
+          const said = document.createElement("span");
+          said.textContent = text;
+          region.replaceChildren(said);
+        }),
     );
   });

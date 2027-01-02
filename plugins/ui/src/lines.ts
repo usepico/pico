@@ -84,10 +84,10 @@ export const tailSeq = Seq.make(0);
 export const pagerOf = (line: Line, input: Seq): Pager | undefined =>
   input === tailSeq ? (line.tail ?? undefined) : line.pagers.get(input);
 
-// The view that shows the entry seq when the conversation does not: the version of the nearest message
-// before it whose line holds it, or null when the conversation holds it or no version does.
+// The view that shows the entry seq: the conversation when its line holds it, else the version of the nearest
+// message before it whose line holds it, or null when no view does.
 export const viewHolding = (entries: ReadonlyArray<Entry>, seq: Seq): View | null => {
-  if (lineOf(entries).some((entry) => entry.seq === seq)) return null;
+  if (lineOf(entries).some((entry) => entry.seq === seq)) return View.Conversation();
   const tree = treeOf(entries);
   const messages = entries.filter(
     (entry) => tree.place(entry.seq) !== undefined && entry.seq <= seq,

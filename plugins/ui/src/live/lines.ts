@@ -218,7 +218,7 @@ export const LinesLive = Layer.effect(
       sent: (session, id) =>
         Effect.flatMap(windowOf(session), (window) =>
           Effect.andThen(
-            SubscriptionRef.updateAndGet(window, (now) => ({ ...now, sent: id })).pipe(
+            SubscriptionRef.updateAndGet(window, (now) => calm({ ...now, sent: id })).pipe(
               Effect.tap((now) => Effect.sync(() => void turned.set(session, now))),
             ),
             refresh(session),

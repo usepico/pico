@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as TestClock from "effect/testing/TestClock";
+import { InputId } from "@usepico/loop/api";
 import { type Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { Entries, lineAtom, Lines, View } from "@usepico/ui/client";
 import { LinesLive, memoryDrafts } from "@usepico/ui/testing";
@@ -166,6 +167,34 @@ describe("the lines of a window", () => {
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "turns back to the conversation for a seq that the version on screen leaves out and the conversation holds, and for an entry that no view shows, a rewind entry",
+    () => {
+      const { lines: layer } = counting();
+      return Effect.gen(function* () {
+        const lines = yield* Lines;
+        yield* lines.turn(session, View.Version({ input: Seq.make(7) }));
+        yield* Stream.runHead(lines.of(session));
+        // B2 (10) is on the conversation, and the version of B does not show it.
+        expect(yield* lines.reveal(session, Seq.make(10))).toBe(true);
+        expect((yield* lines.now(session)).live).toBe(true);
+        expect(yield* lines.reveal(session, Seq.make(9))).toBe(false);
+      }).pipe(Effect.provide(layer), Effect.scoped);
+    },
+  );
+
+  it.effect("ends the announcement of a turn when the window sends a message", () => {
+    const { lines: layer } = counting();
+    return Effect.gen(function* () {
+      const lines = yield* Lines;
+      yield* Stream.runHead(lines.of(session));
+      yield* lines.turn(session, View.Version({ input: Seq.make(7) }));
+      expect((yield* lines.now(session)).announcement).toBe("Version 1 of 2");
+      yield* lines.sent(session, InputId.make("01KDVDNAZ9GMVY4WD7SY5WW0X1"));
+      expect((yield* lines.now(session)).announcement).toBeNull();
+    }).pipe(Effect.provide(layer), Effect.scoped);
+  });
 
   it.effect("turns to a version once the entries that hold the seq arrive", () =>
     Effect.gen(function* () {

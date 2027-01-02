@@ -209,10 +209,10 @@ describe("the line a window shows", () => {
     ).toBe(true);
   });
 
-  it("finds the version that holds an entry the conversation left out, and none for one it holds", () => {
+  it("finds the view that holds an entry: a version for one the conversation left out, the conversation for one it holds", () => {
     expect(viewHolding(log, Seq.make(5))).toStrictEqual(View.Version({ input: Seq.make(4) }));
     expect(viewHolding(log, Seq.make(4))).toStrictEqual(View.Version({ input: Seq.make(4) }));
-    expect(viewHolding(log, Seq.make(8))).toBeNull();
+    expect(viewHolding(log, Seq.make(8))).toStrictEqual(View.Conversation());
     expect(viewHolding(log, Seq.make(99))).toBeNull();
   });
 });

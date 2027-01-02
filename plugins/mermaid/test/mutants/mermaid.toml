@@ -287,3 +287,10 @@ file = 'plugins/mermaid/src/reply.ts'
 find = '''asked = text ?? asked;'''
 replace = '''asked = failing.text;'''
 catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stops asking when a later answer repeats the one before it' }
+
+[[mutant]]
+id = 'mermaid: the prompt no longer lets the model answer unchanged'
+file = 'plugins/mermaid/src/repair-prompt.ts'
+find = '''When the diagram cannot draw without a different one, answer it unchanged.'''
+replace = '''Answer with a diagram that draws.'''
+catcher = { test = 'plugins/mermaid/src/repair-prompt.test.ts', title = 'tells the model to answer unchanged a diagram that cannot draw without an invented value' }

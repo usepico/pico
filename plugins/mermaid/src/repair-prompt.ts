@@ -15,7 +15,9 @@ Syntax that draws:
 - gitGraph: quote the value of a commit attribute, as in \`commit id: "fix" tag: "v1"\`.
 - gantt: write a date as \`dateFormat\` says, as in \`2027-01-20\` for \`YYYY-MM-DD\`.
 - radar-beta: a curve lists its numbers in braces, as in \`curve a["Team A"]{4, 3, 5}\`.
-- treemap-beta: a node with children has no value, as in \`"src"\`. A leaf is \`"core": 30\`. Indent children under their parent and close every quote.`;
+- treemap-beta: a node with children has no value, as in \`"src"\`. A leaf is \`"core": 30\`. Indent children under their parent and close every quote.
+
+Never invent a value, name or date. When the diagram cannot draw without a different one, answer it unchanged.`;
 
 export const firstAsk = (text: string, error: string) =>
   `This diagram failed to draw.\n\n${fenced(text)}\n\nRenderer error:\n${error}`;

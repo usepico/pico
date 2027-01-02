@@ -94,6 +94,18 @@ const rules = [
 ];
 
 describe("the repair prompt", () => {
+  it.effect(
+    "tells the model to answer unchanged a diagram that cannot draw without an invented value",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* repairSystem).toContain(
+          "Never invent a value, name or date. When the diagram cannot draw without a different one, answer it unchanged.",
+        );
+      }),
+  );
+});
+
+describe("the repair prompt", () => {
   for (const rule of rules)
     it.effect(
       `has its ${JSON.stringify(rule.snippet)} rule draw with pele and the text without it fail`,

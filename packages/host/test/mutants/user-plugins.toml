@@ -319,6 +319,13 @@ replace = 'packages.map((name) => [name, {}])'
 catcher = { test = 'packages/host/src/restricted.test.ts', title = "starts the builtin plugins and the preset whatever pico.toml says, even a pico.toml that does not parse, and leaves it as it was" }
 
 [[mutant]]
+id = 'host: a restricted start reports the preset as chosen on'
+file = 'packages/host/src/layer.ts'
+find = 'toml: restricted === undefined ? toml : { plugins: new Map(), unknownKeys: [] },'
+replace = 'toml,'
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "lists a preset plugin that is off by default as off at start, though a restricted start runs it" }
+
+[[mutant]]
 id = 'host: a restricted start imports the own plugins outside the preset'
 file = 'packages/host/src/own-plugins.ts'
 find = 'off: preset.has(plugin.package) ? undefined : problem(reason),'

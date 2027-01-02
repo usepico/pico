@@ -174,7 +174,7 @@ describe("a start that a plugin refuses", () => {
   );
 
   it.live(
-    "resumes a run that was open when a restart of the daemon, made by its action, came up without user plugins, and the model uses a tool of pico there",
+    "keeps a run that was open when a restart of the daemon, made by its action, came up without user plugins, paused until a message comes, then goes on and the model uses a tool of pico there",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -220,6 +220,18 @@ describe("a start that a plugin refuses", () => {
               where: { _tag: "In", field: "kind", values: ["run-end"] },
             }),
           ).pipe(Effect.scoped);
+        yield* Effect.sleep("5 seconds");
+        expect(json(yield* runEnds())).not.toContain("Done");
+        expect(provider.requests).toHaveLength(2);
+        yield* Effect.scoped(
+          Effect.flatMap(clientOf(home), (after) =>
+            after.call("pico/loop/send", {
+              session,
+              id: "01KDVDNAZ9GMVY4WD7SY5WWXHL",
+              text: "Go on.",
+            }),
+          ),
+        );
         let ends = "";
         const end = (yield* Clock.currentTimeMillis) + 90_000;
         while (!ends.includes("Done") && (yield* Clock.currentTimeMillis) < end) {

@@ -192,7 +192,14 @@ export const layer = (options: {
         { discard: true },
       );
       return Layer.provideMerge(
-        reportLayer({ page: checked.page, plan, started, own: ownPackages, toml, descriptions }),
+        reportLayer({
+          page: checked.page,
+          plan,
+          started,
+          own: ownPackages,
+          toml: restricted === undefined ? toml : { plugins: new Map(), unknownKeys: [] },
+          descriptions,
+        }),
         Kernel.layer({
           plugins: [...started.values()],
           onBootStep: (step) =>

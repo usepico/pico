@@ -2488,3 +2488,31 @@ file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = 'screen = { hash, data };'
 replace = 'screen = null;'
 catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "asks for what follows the bytes it drew when a picture grows, and draws the file's bytes" }
+
+[[mutant]]
+id = 'files-ui: a page joins the added bytes at the start instead of after the bytes it holds'
+file = 'plugins/files-ui/src/ui/kept/reading.ts'
+find = 'data.set(added, held.data.length);'
+replace = 'data.set(added, 0);'
+catcher = { test = 'plugins/files-ui/src/grow.test.ts', title = "asks for what follows the bytes it holds, and shows the whole file" }
+
+[[mutant]]
+id = 'files-ui: a join that does not hash to the answer is not read again without known'
+file = 'plugins/files-ui/src/ui/kept/reading.ts'
+find = 'else base = undefined;'
+replace = 'else return yield* Queue.offer(queue, ReadMessage.Checked());'
+catcher = { test = 'plugins/files-ui/src/grow.test.ts', title = "reads the file again in full when a view changed the bytes it was given" }
+
+[[mutant]]
+id = 'files-ui: a full read answer names the start of the file instead of its offset'
+file = 'plugins/files-ui/src/read.ts'
+find = 'if (!held) return { hash, from: offset, data: bytes };'
+replace = 'if (!held) return { hash, from: 0, data: bytes };'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA-256 of the bytes it reads, with those bytes from where they start" }
+
+[[mutant]]
+id = 'files-ui: a known with a negative length is accepted'
+file = 'plugins/files-ui/src/schemas.ts'
+find = '  length: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),'
+replace = '  length: Schema.Int,'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "rejects a known with a negative length as invalid input" }

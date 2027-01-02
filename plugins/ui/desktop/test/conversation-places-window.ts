@@ -317,3 +317,36 @@ export const secondSession = (ctx: Effect.Success<typeof setup>) =>
       session: s2,
     });
   });
+
+// Records the scrollTop of the conversation in each animation frame that shows rows with a size, in every page
+// this window loads from now on. A frame is sampled before its layout, so a value is what the frame before
+// it painted, and the first frame that shows the rows is left out: what it painted is the next one's value.
+export const recordFrames = ({ page }: Window) =>
+  promise(() =>
+    page.addInitScript(() => {
+      const frames: Array<number> = [];
+      let before = false;
+      Object.assign(globalThis, { pictureFrames: frames });
+      const tick = () => {
+        const scroller = document.querySelector<HTMLElement>(
+          'section[aria-label^="Session "] [aria-label="Conversation"]',
+        );
+        const shown =
+          scroller !== null &&
+          scroller.getClientRects().length > 0 &&
+          scroller.querySelector("[data-seqs]") !== null;
+        if (scroller !== null && shown && before) frames.push(scroller.scrollTop);
+        before = shown;
+        requestAnimationFrame(tick);
+      };
+      tick();
+    }),
+  );
+
+export const framesOf = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => (globalThis as unknown as { pictureFrames: Array<number> }).pictureFrames),
+  );
+
+export const spaceTitle = ({ page }: Window, n: number) =>
+  page.locator(".pico-space-title", { hasText: new RegExp(`^Space ${n}$`, "u") });

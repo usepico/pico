@@ -407,6 +407,23 @@ describe("a conversation scrolled up where the browser does not anchor, and the 
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "puts a row with its top 40 px above the view's top and keeps it there while rows above and below grow, and writes nothing while the view has no size",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* mounted(tall, true);
+        const row = w.row(2).item;
+        w.resize(0);
+        w.hold.place(row, { offset: 40 });
+        expect(w.writes).toStrictEqual([]);
+        w.resize(600);
+        expect(w.topOf(row)).toBeCloseTo(viewTop - 40, 0);
+        w.grow(w.p(3, 0), 400);
+        w.grow(w.p(0, 0), 250);
+        expect(w.topOf(row)).toBeCloseTo(viewTop - 40, 0);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps the first change after a place is let go", () =>
     Effect.gen(function* () {
       const w = yield* mounted(tall);

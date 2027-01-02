@@ -218,4 +218,20 @@ describe("a conversation whose tab kept a place", () => {
       expect(rowOf(element, two.seq)?.hasAttribute("data-arrived")).toBe(true);
     }).pipe(Effect.scoped),
   );
+
+  it.effect("looks for the kept row again when the element that held it is replaced", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const [one, two] = [said("one"), said("two")];
+      yield* daemon.commit([one, two]);
+      const memory = store({ atEnd: false, message: two.seq, offset: 40 });
+      const { element } = yield* show(daemon, s1, [], [], undefined, null, undefined, memory.place);
+      const { scrolled } = scrollerOf(element);
+      yield* settled(() => scrolled.length === 1);
+      const row = rowOf(element, two.seq) as HTMLElement;
+      row.replaceWith(row.cloneNode(true));
+      yield* settled(() => scrolled.length === 2);
+      expect(scrolled[1]).toStrictEqual({ top: -60, behavior: "instant" });
+    }).pipe(Effect.scoped),
+  );
 });

@@ -134,12 +134,16 @@ export const rowsOf = (window: Window) =>
     boxOf(window)
       .getByRole("listbox")
       .evaluate((list) =>
-        [...list.children].map((group) => ({
-          group: group.firstElementChild?.textContent ?? "",
-          rows: [...group.querySelectorAll("[role=option]")].map((row) => ({
-            text: row.textContent ?? "",
-            selected: row.hasAttribute("data-highlighted"),
-          })),
-        })),
+        [...list.children].map((group) => {
+          const heading = group.querySelector('[data-testid="palette-ui/group-heading"]');
+          if (heading === null) throw new Error("a group of the box has no heading");
+          return {
+            group: heading.textContent ?? "",
+            rows: [...group.querySelectorAll("[role=option]")].map((row) => ({
+              text: row.textContent ?? "",
+              selected: row.hasAttribute("data-highlighted"),
+            })),
+          };
+        }),
       ),
   );

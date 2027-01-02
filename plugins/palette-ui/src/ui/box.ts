@@ -144,8 +144,15 @@ export const BoxView = Html.component({
       const heading = (source: Source) =>
         source.type === openersType ? [styles.heading, styles.unseen] : [styles.heading];
       const content = (source: Source, row: Row) => [
-        h.span.class(styles.label).children(...pieces(h, row)),
-        row.detail !== undefined && h.span.class(styles.detail).children(row.detail),
+        h.span
+          .class(styles.label)
+          .attr("data-testid", "palette-ui/option-label")
+          .children(...pieces(h, row)),
+        row.detail !== undefined &&
+          h.span
+            .class(styles.detail)
+            .attr("data-testid", "palette-ui/option-detail")
+            .children(row.detail),
         source.type === commandsType &&
           KeyHint.render(h, {
             key: `hint-${row.id}`,
@@ -215,7 +222,10 @@ export const BoxView = Html.component({
                             .key(source.type)
                             .class(styles.group)
                             .children(
-                              h.div.class(...heading(source)).children(source.title),
+                              h.div
+                                .class(...heading(source))
+                                .attr("data-testid", "palette-ui/group-heading")
+                                .children(source.title),
                               h.p.class(styles.line).attr("role", "status").children(shown.text),
                             );
                         if (!shown.live)
@@ -224,7 +234,10 @@ export const BoxView = Html.component({
                             .class(styles.group)
                             .attr("aria-hidden", "true")
                             .children(
-                              h.div.class(...heading(source)).children(source.title),
+                              h.div
+                                .class(...heading(source))
+                                .attr("data-testid", "palette-ui/group-heading")
+                                .children(source.title),
                               ...shown.rows.map((row, at) =>
                                 h.div
                                   .key(row.id)
@@ -245,6 +258,7 @@ export const BoxView = Html.component({
                             ac
                               .groupLabel({ element: h.div, group: source.type })
                               .class(...heading(source))
+                              .attr("data-testid", "palette-ui/group-heading")
                               .children(source.title),
                             ...shown.rows.map((row) =>
                               ac

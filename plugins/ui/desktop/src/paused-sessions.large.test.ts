@@ -135,19 +135,23 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* markOf(window, sent)).toBe("paused");
 
         const field = conversation.getByRole("textbox", { name: "Message" });
-        yield* promise(() => field.fill("it prints now"));
+        yield* promise(() => field.fill(holding("it prints now")));
         yield* promise(() =>
           conversation.getByRole("button", { name: "Send", exact: true }).click(),
         );
-        yield* markIs(window, sent, "running").pipe(Effect.ignore);
-        yield* promise(() =>
-          conversation.getByText(replyTo("it prints now")).waitFor({ timeout: 30_000 }),
+        yield* markIs(window, sent, "running");
+        expect(yield* promise(() => conversation.getByText(pausedLine).count())).toBe(0);
+        yield* eventually(
+          Effect.sync(() => home.requests.length),
+          (count) => count === requests + 1,
         );
-        yield* markIs(window, sent, null);
         const body = asJson(home.requests.at(-1)?.body);
         expect(body).toContain("the printer is stuck");
         expect(body).toContain("it prints now");
-        expect(home.requests).toHaveLength(requests + 1);
+        yield* promise(() =>
+          conversation.getByRole("button", { name: "Stop", exact: true }).click(),
+        );
+        yield* markIs(window, sent, null);
         expect(yield* markOf(window, stopped)).toBe("paused");
 
         yield* promise(() => sessionRow(window, stopped).click());

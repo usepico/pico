@@ -251,7 +251,7 @@ describe("pico/unread/list", () => {
   );
 
   it.effect(
-    "marks a held notice's run paused though the session has an unread end, and running once a message goes on",
+    "marks a held notice's run paused in a session with nothing unread, and running once a message goes on",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -263,6 +263,8 @@ describe("pico/unread/list", () => {
             yield* started;
             yield* answer(models, text("done"));
             yield* a.row(S1, { mark: "unread" });
+            yield* Actions.call(read, { session: S1, through: yield* endOf(S1) });
+            yield* a.none(S1);
           }),
           { dir },
         );
@@ -271,7 +273,6 @@ describe("pico/unread/list", () => {
           held,
           Effect.gen(function* () {
             const a = yield* client;
-            yield* a.row(S1, { mark: "unread" });
             yield* Actions.call(notify, noticed);
             yield* a.row(S1, { mark: "paused" });
             yield* Actions.call(send, { session: S1, id: I3, text: "go on" });

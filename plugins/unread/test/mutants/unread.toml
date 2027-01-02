@@ -211,4 +211,4 @@ find = '''  if (state.paused) return "paused";
 replace = '''  if (state.end === null || state.end.seq <= readThrough) return null;
   if (state.paused) return "paused";
   if (state.running) return "running";'''
-catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a held notice's run paused though the session has an unread end, and running once a message goes on" }
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a held notice's run paused in a session with nothing unread, and running once a message goes on" }

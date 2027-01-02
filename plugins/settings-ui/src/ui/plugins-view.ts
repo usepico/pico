@@ -1,4 +1,4 @@
-import { failuresText } from "@usepico/daemon/restricted";
+import { failuresText } from "@usepico/daemon/api";
 import { undo } from "./bar-view.ts";
 import { icon } from "@usepico/ui/client";
 import { type H, PluginsMessage, type PluginsModel } from "./state.ts";

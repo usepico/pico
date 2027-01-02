@@ -5,8 +5,8 @@ import * as Command from "effect/ui/Command";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts, noWorkspace } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
-import { needsModel } from "./draft.ts";
-import { Change, ChangeDraft, drafts as sending } from "./drafts.ts";
+import { needsModel } from "../draft.ts";
+import { Change, ChangeDraft, drafts as sending } from "../drafts.ts";
 
 // Gives a session pico does not have yet a draft that holds text, in no workspace, and sends it as the
 // composer does when its send button is pressed. It answers the session at once: the message leaves in

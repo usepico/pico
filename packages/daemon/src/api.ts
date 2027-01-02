@@ -4,6 +4,9 @@ import { Action, Plugin } from "@usepico/kernel-api";
 import { Started, shellNames } from "@usepico/page-build/page";
 import { ShellPage } from "@usepico/page-build/shell-page";
 
+export { Restricted } from "@usepico/page-build/page";
+export { failuresText, restrictedReason } from "./restricted.ts";
+
 // As long as pico-launcher gives a start to become ready.
 const startTimeout = Duration.seconds(90);
 

@@ -14,7 +14,6 @@
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/daemon": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
-    "@usepico/page-build": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"

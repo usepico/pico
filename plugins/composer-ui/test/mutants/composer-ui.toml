@@ -81,6 +81,7 @@ find = '''
     Layer.mergeAll(
       Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels, row, popups, stopping])),
       MessageText.toLayer(MessageTextView),
+      SessionStarter.toLayer(SessionStarterView).pipe(Layer.provide(startWith)),
     ),
   ),
 '''
@@ -1983,14 +1984,14 @@ catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "
 
 [[mutant]]
 id = "composer-ui: StartWith claims a message that no model let go was sent"
-file = 'plugins/composer-ui/src/ui/start-with.ts'
+file = 'plugins/composer-ui/src/ui/session-starter/start-with.ts'
 find = 'sent: !needsModel(draft)'
 replace = 'sent: true'
 catcher = { test = 'plugins/restricted-ui/src/bar.test.ts', title = "keeps the text in the new session's field and says why when no model is chosen, and sends nothing" }
 
 [[mutant]]
 id = "composer-ui: StartWith starts the session in a workspace that is not chosen"
-file = 'plugins/composer-ui/src/ui/start-with.ts'
+file = 'plugins/composer-ui/src/ui/session-starter/start-with.ts'
 find = 'drafts.begin(session, noWorkspace)'
 replace = 'drafts.begin(session, null)'
 catcher = { test = 'plugins/restricted-ui/src/bar.test.ts', title = "starts one session with the failures as its first message when Ask pico to fix it is pressed twice at once, and shows that session" }

@@ -8,10 +8,9 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Popover from "effect/ui/kit/Popover";
-import { StartWith, startWith } from "@usepico/composer-ui/start";
+import { SessionStarter } from "@usepico/composer-ui/api";
 import { Conversation } from "@usepico/conversation-ui/api";
-import { DaemonApi } from "@usepico/daemon/api";
-import { Restricted } from "@usepico/page-build/page";
+import { DaemonApi, Restricted } from "@usepico/daemon/api";
 import { Copies, Daemon, Layout } from "@usepico/ui/client";
 import { RestrictedBar } from "../api.ts";
 import { askText, card, cardTitle, copiedText } from "../view.ts";
@@ -124,6 +123,8 @@ const Model = Schema.Struct({
   asking: Schema.Boolean,
   // The session Ask pico to fix it started for this restricted start, which another press shows again.
   asked: Schema.NullOr(Schema.String),
+  // How many times Ask pico to fix it started a session, which keys the starter of each.
+  asks: Schema.Int,
 });
 
 export const RestrictedBarView = Html.component({
@@ -141,6 +142,7 @@ export const RestrictedBarView = Html.component({
     restarting: false,
     asking: false,
     asked: null,
+    asks: 0,
   }),
   update: {
     Ticked: ($) => $.run(Learn.make({})),
@@ -181,11 +183,7 @@ export const RestrictedBarView = Html.component({
         ? $.model
         : $.model.asked !== null
           ? $.run(Layout.open(Conversation, { session: $.model.asked as never }))
-          : $.evolve({ asking: true, note: null }).run(
-              StartWith.make({ text: askText($.model.restricted) }).pipe(
-                Command.map(({ session, sent }) => Message.Asked({ session, sent })),
-              ),
-            ),
+          : $.evolve({ asking: true, asks: (n) => n + 1, note: null }),
     Asked: ($, { session, sent }) => {
       const open = Layout.open(Conversation, { session: session as never });
       return sent
@@ -219,6 +217,13 @@ export const RestrictedBarView = Html.component({
       },
       view: (popover) =>
         h.span.class(styles.item).children(
+          model.asking &&
+            SessionStarter.render(h, {
+              key: `starter-${model.asks}`,
+              props: { text: askText(restricted) },
+              onEmit: { Started: ({ session, sent }) => Message.Asked({ session, sent }) },
+              fallback: () => h.span,
+            }),
           popover
             .trigger({ element: h.button })
             .class(styles.pill)
@@ -247,4 +252,4 @@ export const RestrictedBarView = Html.component({
   },
 });
 
-export const restrictedServices = Layer.merge(services, startWith);
+export const restrictedServices = services;

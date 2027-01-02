@@ -81,7 +81,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByTestId("restricted-ui/card").waitFor());
         yield* promise(() => page.getByTestId("restricted-ui/button").click());
         yield* promise(async () => {
-          await page.getByRole("button", { name: "New session" }).first().click();
+          const chat = page.getByRole("button", { name: /^Chat/u });
+          if ((await chat.count()) > 0) await chat.click();
           const picker = page.getByRole("button", { name: /^(?:Model: |Select model)/u });
           await picker.waitFor();
           if (!(await picker.innerText()).startsWith("Select model")) return;
@@ -126,12 +127,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const note = page.getByTestId("restricted-ui/note");
         yield* promise(() => note.filter({ hasText: "Not sent" }).waitFor());
         expect(
-          yield* promise(() =>
-            page
-              .getByRole("textbox", { name: /message/iu })
-              .first()
-              .innerText(),
-          ),
+          yield* promise(() => page.getByRole("textbox", { name: /message/iu }).innerText()),
         ).toContain(clash);
         expect(home.requests).toHaveLength(0);
       }).pipe(Effect.scoped),

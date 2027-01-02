@@ -7,14 +7,14 @@ Shows every plugin's settings, and the plugins themselves, in two tabs of the de
 ## How it behaves
 
 - The Settings tab lists every setting pico has, grouped by plugin. The search box filters them.
-- A setting's type picks its control: a switch, a select, a number or text field, or a list or table of these. Any other type gets a JSON field.
-- Each tab's Save sends all its changes together, Plugins switches included. Nothing goes before, except secrets. The tab gets a mark while it holds unsaved changes.
-- Unsaved changes survive a reload and a closed and reopened tab, and go when the window closes.
-- The Plugins tab lists every plugin with a switch. This plugin, the plugins it requires and `pico/server` have none, and their rows say that `pico.toml` can turn them off.
-- In a restricted start the Plugins tab opens with why pico runs restricted, and a plugin that start turned off says so on its row.
-- A plugin row says why its UI did not load here. Its switch stays on, since the plugin still runs in pico.
-- A tab offers Restart pico while a saved change waits for one and the tab has no unsaved change. One restart applies both.
-- A secret has its own row. Set and Replace only open the field. Save and Remove on the row send at once, so a secret is never an unsaved change. The typed text stays in the page's memory only.
+- A setting's type picks its control: a switch, a select, a number or text field, or a list or table of these. Another type gets a JSON field.
+- Each tab's Save sends all its changes together, Plugins switches included, and only secrets go sooner. A tab with unsaved changes has a mark.
+- Unsaved changes survive a reload and a reopened tab, and go when the window closes.
+- The Plugins tab lists every plugin with a switch. This plugin, the plugins it requires and `pico/server` have none: their rows say `pico.toml` can turn them off.
+- In a restricted start the Plugins tab says why at its top, and each plugin that start turned off says so.
+- A plugin row says why its UI did not load here. Its switch stays on, as the plugin runs.
+- A tab offers Restart pico while a saved change waits and it has no unsaved change. One restart applies both.
+- A secret has its own row. Set and Replace only open the field. Save and Remove send at once, so a secret is never an unsaved change. The typed text stays in memory.
 
 ## Watch out
 

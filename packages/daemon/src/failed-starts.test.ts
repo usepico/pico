@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as FileSystem from "effect/FileSystem";
 import { failedStartsOf, rollbackMessage } from "@usepico/daemon/failed-starts";
-import { restrictedReason } from "@usepico/daemon/restricted";
+import { restrictedReason } from "@usepico/daemon/api";
 
 const home = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped()).pipe(
   Effect.provide(BunFileSystem.layer),

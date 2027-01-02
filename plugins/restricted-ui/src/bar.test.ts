@@ -9,6 +9,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import * as Query from "effect/ui/Query";
+import { composerUi } from "@usepico/composer-ui/testing";
 import { Daemon, Drafts, Layout, UiPlugin } from "@usepico/ui/client";
 import { type Kept, memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
@@ -98,7 +99,7 @@ const windowOn = (
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
     );
     const context = (yield* Layer.build(
-      restrictedUi.features.pipe(Layer.provide(services)),
+      Layer.merge(restrictedUi.features, composerUi.features).pipe(Layer.provide(services)),
     )) as Context.Context<RestrictedBar>;
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
@@ -221,7 +222,7 @@ describe("the Restricted button in the top bar", () => {
         expect(double.calls.map(({ name }) => name)).not.toContain("pico/loop/send");
         expect(window.byTestId("restricted-ui/note")?.textContent).toContain("no model is chosen");
         const [tab] = window.opened;
-        const session = (tab?.props as { session: string }).session;
+        const session = (tab?.props as { session: string } | undefined)?.session ?? "";
         const draft = yield* window.drafts.of(session as never);
         expect(draft.text).toContain('tool "count_things"');
         expect(draft.messages).toStrictEqual([]);

@@ -1,6 +1,5 @@
 import * as Html from "effect/ui/html/Html";
-import { failuresText } from "@usepico/daemon/restricted";
-import type { Restricted } from "@usepico/page-build/page";
+import { failuresText, type Restricted } from "@usepico/daemon/api";
 import styles from "./ui/restricted.module.css";
 
 export const cardTitle = "pico runs restricted";

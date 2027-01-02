@@ -2,6 +2,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { FailedStart } from "@usepico/page-build/page";
+
+export { FailedStart };
 import { failedStartLines } from "./restricted.ts";
 
 // state/failed-starts.json, which pico-launcher writes before it starts a restricted daemon.

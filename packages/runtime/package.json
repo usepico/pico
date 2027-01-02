@@ -6,7 +6,6 @@
     "@effect/platform-bun": "catalog:",
     "@usepico/daemon": "workspace:*",
     "@usepico/devices": "workspace:*",
-    "@usepico/page-build": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/settings": "workspace:*",
     "effect": "catalog:",

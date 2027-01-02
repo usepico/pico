@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { property } from "@usepico/kernel/testing";
-import { type BytesShown, FileView, FileViewer, FilesUi, readLimit } from "@usepico/files-ui/api";
+import { type BytesShown, FileView, FileViewer, FilesUi } from "@usepico/files-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { disk, found, nth, quiet, settled, sha256Of, show } from "../test/page.ts";
 
@@ -49,8 +49,8 @@ describe("a page over a file that grew", () => {
         undefined,
         { hash: sha256Of(first), length: first.length },
       ]);
-      expect(calls.at(-1)!.data).toStrictEqual(second);
-      expect(calls.at(-1)!.hash).toBe(sha256Of(second));
+      expect(calls.at(-1)?.data).toStrictEqual(second);
+      expect(calls.at(-1)?.hash).toBe(sha256Of(second));
     }),
   );
 
@@ -68,6 +68,10 @@ describe("a page over a file that grew", () => {
       yield* world.state(path, found(path, second.length, 2, "v2"));
       yield* settled(() => calls.at(-1)?.hash === sha256Of(second));
       yield* settled(() => world.kept.get(path)?.get("bytes")?.meta === sha256Of(second));
+      expect(world.reads.map(({ known }) => known?.length)).toStrictEqual([
+        undefined,
+        first.length,
+      ]);
       expect(world.kept.get(path)?.get("bytes")?.data).toStrictEqual(second);
     }),
   );
@@ -93,7 +97,7 @@ describe("a page over a file that grew", () => {
         4,
         undefined,
       ]);
-      expect(calls.at(-1)!.data).toStrictEqual(second);
+      expect(calls.at(-1)?.data).toStrictEqual(second);
     }),
   );
 
@@ -143,7 +147,7 @@ describe("a page over a file that grew", () => {
       yield* world.file(path, all);
       yield* world.state(path, found(path, all.length, 2, "v2"));
       yield* settled(() => calls.at(-1)?.hash === sha256Of(all));
-      expect(new TextDecoder().decode(calls.at(-1)!.data)).toBe("日志\n");
+      expect(new TextDecoder().decode(calls.at(-1)?.data)).toBe("日志\n");
     }),
   );
 });
@@ -188,9 +192,9 @@ const next = (file: Uint8Array, op: typeof Op.Type): Uint8Array<ArrayBuffer> => 
 
 describe("the bytes of a page", () => {
   it.effect.prop(
-    "equal the file after any sequence of appends, cuts, rewrites, replacements and same-length rewrites, and were each a version of it",
-    [Schema.Array(Op).check(Schema.isMaxLength(10))],
-    ([ops]) =>
+    "equal the file once it rests after any sequence of appends, cuts, rewrites, replacements and same-length rewrites, some of them following the last without a rest, and were each a version of it",
+    [Schema.Array(Op).check(Schema.isMaxLength(10)), Schema.Array(Schema.Boolean)],
+    ([ops, rests]) =>
       Effect.gen(function* () {
         const { plugin, calls } = growUi();
         const world = yield* disk;
@@ -201,17 +205,20 @@ describe("the bytes of a page", () => {
         yield* show({ path }, world, [plugin]);
         yield* settled(() => calls.at(-1)?.hash === sha256Of(file));
         let version = 1;
-        for (const op of ops) {
+        for (const [at, op] of ops.entries()) {
           file = next(file, op);
           version += 1;
           versions.add(sha256Of(file));
           yield* world.file(path, file);
           yield* world.state(path, found(path, file.length, version, `v${version}`));
-          yield* settled(() => calls.at(-1)?.hash === sha256Of(file));
-          expect(calls.at(-1)?.data).toStrictEqual(file);
+          if (rests[at] !== false) {
+            yield* settled(() => calls.at(-1)?.hash === sha256Of(file));
+            expect(calls.at(-1)?.data).toStrictEqual(file);
+          }
         }
+        yield* settled(() => calls.at(-1)?.hash === sha256Of(file));
+        expect(calls.at(-1)?.data).toStrictEqual(file);
         expect(calls.every(({ data }) => versions.has(sha256Of(data)))).toBe(true);
-        expect(readLimit).toBeGreaterThan(file.length);
       }),
     property({ runs: 100, dailyRuns: 2_000, size: 30 }),
   );

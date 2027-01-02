@@ -2481,3 +2481,10 @@ find = 'export const ReadAnswer = Schema.Union(['
 replace = '''export const ReadAnswer = Schema.Union([
   Schema.Struct({ hash: ContentHash }),'''
 catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA-256 of the bytes it reads, with those bytes from where they start" }
+
+[[mutant]]
+id = 'files-ui: a picture asks for the whole file though the bytes it drew are on screen'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'screen = { hash, data };'
+replace = 'screen = null;'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "asks for what follows the bytes it drew when a picture grows, and draws the file's bytes" }

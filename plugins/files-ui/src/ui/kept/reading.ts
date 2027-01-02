@@ -78,7 +78,7 @@ export const reading = (path: string, part: "text" | "bytes", screen: Screen | n
             }),
           );
       let base = held;
-      let shown: { readonly hash: ContentHash; readonly data: Uint8Array } | undefined;
+      let shown: Screen | undefined;
       while (shown === undefined) {
         const answer = yield* ask(base);
         if (!("data" in answer)) return yield* Queue.offer(queue, ReadMessage.Checked());

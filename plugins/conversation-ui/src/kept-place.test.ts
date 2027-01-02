@@ -24,7 +24,10 @@ const store = (first: Schema.Json | null) => {
 const scroll = (scroller: HTMLElement) => scroller.dispatchEvent(new Event("scroll"));
 
 // happy-dom lays nothing out: a row that a test does not stand somewhere is 100 px tall at the top.
-const rectOf = HTMLElement.prototype.getBoundingClientRect;
+const rectOf: (this: HTMLElement) => DOMRect = Reflect.get(
+  HTMLElement.prototype,
+  "getBoundingClientRect",
+);
 
 describe("a conversation whose tab kept a place", () => {
   beforeEach(() => {

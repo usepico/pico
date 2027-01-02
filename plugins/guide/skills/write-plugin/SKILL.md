@@ -26,7 +26,7 @@ A user plugin is a folder `<home>/user/plugins/<folder>/` with a `package.json` 
 | Something the user can @-mention in a message  | A mention type: a `pico/mentions/expand` handler, and a source in the page half        |
 | Something in pico's window                     | A page half: read `../../../ui/README.md`, then `../../../ui/docs/write-a-page.md`     |
 
-`head -n 3 <home>/versions/<version>/plugins/*/README.md` says what each of pico's plugins does. The `src/api.ts` beside a README has that plugin's actions and hooks, and their descriptions are the rules for using them, and the `docs/` files a README links hold the rules that span several of them. Before you write a handler, read the stages in `../../../../packages/kernel-api/docs/hook-stages.md`. Small plugins that define hooks, streams and calls between plugins are in `../../../../packages/kernel-api/example/`. pico uses Effect 4, documented in `../../../../packages/kernel-api/node_modules/effect/AGENTS.md`.
+`head -n 3 <home>/versions/<version>/plugins/*/README.md` says what each of pico's plugins does. The `src/api.ts` beside a README has that plugin's actions and hooks, and their descriptions are the rules for using them, and the `docs/` files a README links hold the rules that span several of them. Before you write a handler, read the stages in `../../../../packages/kernel-api/docs/missing-trial.md`. Small plugins that define hooks, streams and calls between plugins are in `../../../../packages/kernel-api/example/`. pico uses Effect 4, documented in `../../../../packages/kernel-api/node_modules/effect/AGENTS.md`.
 
 ## 2. Write the folder
 

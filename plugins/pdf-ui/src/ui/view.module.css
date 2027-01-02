@@ -172,14 +172,15 @@
   user-select: none;
 }
 
-/* Covers the page under the spans of every part, also where its own part has no text. */
+/* Covers the page under the spans of every part, also where its own part has no text. Were it text to
+   select, Safari on a phone would show a whole page as selected. */
 .gap {
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: auto;
-  user-select: text;
-  -webkit-user-select: text;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .text:has(> .gap) {

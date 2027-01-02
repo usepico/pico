@@ -346,11 +346,14 @@ const offListed = (report: string, listed: ReadonlyArray<string>) =>
   });
 
 // The daemon on the home until stop or the end of the scope, with its report of each plugin.
-export const startDaemon = (home: {
-  readonly home: string;
-  readonly release: string;
-  readonly env: Record<string, string>;
-}) =>
+export const startDaemon = (
+  home: {
+    readonly home: string;
+    readonly release: string;
+    readonly env: Record<string, string>;
+  },
+  flags: ReadonlyArray<string> = [],
+) =>
   Effect.gen(function* () {
     const child = yield* Effect.acquireRelease(
       Effect.sync(() =>
@@ -365,6 +368,7 @@ export const startDaemon = (home: {
             "--home",
             home.home,
             "daemon",
+            ...flags,
           ],
           {
             cwd: home.home,

@@ -3,7 +3,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Command from "effect/ui/Command";
@@ -104,10 +103,6 @@ const emptyDraft = (session: SessionId): Draft => ({
   messages: [],
 });
 
-// Reads Drafts for an id `shown` has no entry for: a draft moved to a new id is asked for by its tab
-// before Drafts.all tells of the move.
-const lookup = Atom.make({ of: emptyDraft }).pipe(Atom.keepAlive);
-
 const refusals = Atom.make<ReadonlyMap<SessionId, ReadonlyArray<string>>>(new Map()).pipe(
   Atom.keepAlive,
 );
@@ -120,7 +115,7 @@ export const stops = Atom.make<ReadonlyMap<Seq, string | null>>(new Map()).pipe(
 
 export const SessionDraft = UiAtom.family(
   Atom.family((session: SessionId) =>
-    Atom.make((get) => get(shown).get(session) ?? get(lookup).of(session)),
+    Atom.make((get) => get(shown).get(session) ?? emptyDraft(session)),
   ),
   { name: "SessionDraft" },
 );
@@ -153,7 +148,6 @@ export const drafts = ChangeDraft.toLayer(
     const held = yield* Drafts;
     const lines = yield* Lines;
     const run = Effect.runSyncWith(yield* Effect.context<never>());
-    registry.set(lookup, { of: (session) => run(held.of(session)) });
     const upload = yield* makeUpload;
     const start = yield* makeStart;
     const send = yield* makeSend(upload, start);

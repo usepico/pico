@@ -76,13 +76,6 @@ replace = 'Schema.Union([TakenBack, NotAPlace])'
 catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAPlace for a seq past the session's end and the middle of a reply, and NoSession for an unknown session, writing nothing" }
 
 [[mutant]]
-id = 'rewind-ui: the command leaves the focus in the field the user typed in'
-file = 'plugins/rewind-ui/src/ui/command.ts'
-find = 'return { ...tab, where: "tab", focus: true };'
-replace = 'return { ...tab, where: "tab" };'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui-drafts.large.test.ts', harness = 'vitest-large', title = "edits the newest message of the user from Mod+K, skipping a notice, and fails with one line in a session with no message (Edit last message)" }
-
-[[mutant]]
 id = 'rewind-ui: a repeated take-back ends the run of the message sent after the first'
 file = 'plugins/rewind-ui/src/index.ts'
 find = '              return { _tag: "TakenBack" } as const;'

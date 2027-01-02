@@ -24,7 +24,7 @@ export const ShownLine = Schema.Struct({
 });
 export type ShownLine = typeof ShownLine.Type;
 
-export const noLine: ShownLine = { live: true, announced: false, version: null, slot: null };
+const noLine: ShownLine = { live: true, announced: false, version: null, slot: null };
 
 const said = (line: Line) => {
   const data = line.entries.find(({ seq }) => seq === line.slot?.from)?.data as

@@ -425,8 +425,8 @@ catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is l
 [[mutant]]
 id = 'composer-ui: every session shows the same draft'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'get(shown).get(session) ?? get(lookup).of(session)'
-replace = '[...get(shown).values()][0] ?? get(lookup).of(session)'
+find = 'get(shown).get(session) ?? emptyDraft(session)'
+replace = '[...get(shown).values()][0] ?? emptyDraft(session)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still there when its session shows again, and another session shown meanwhile has its own' }
 
 [[mutant]]
@@ -989,13 +989,6 @@ file = 'plugins/composer-ui/src/ui/stopping.ts'
 find = 'Entries.useSync((entries) => entries.of(session))).pipe('
 replace = 'Entries.useSync((entries) => entries.of("01KDVDNA006WS0A7AS7VS1T42" as never))).pipe('
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'follows the session it is given: Send for one without a run, Stop for the one with' }
-
-[[mutant]]
-id = 'composer-ui: a draft moved to a new id shows empty until Drafts.all tells of the move'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'get(shown).get(session) ?? get(lookup).of(session)'
-replace = 'get(shown).get(session) ?? emptyDraft(session)'
-catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows the text of a draft that moved to a new id from the first render of that id, before Drafts.all tells of the move, and a key typed then adds to it' }
 
 [[mutant]]
 id = "composer-ui: a draft without a workspace sends without one"

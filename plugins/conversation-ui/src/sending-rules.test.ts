@@ -15,9 +15,6 @@ const answer = (text: string) => [
 
 type Dom = Parameters<typeof rowsOf>[0];
 type Clickable = { click: () => void };
-const dom = globalThis as unknown as {
-  document: { activeElement: Element | null };
-};
 
 const editButtons = (element: Dom) => element.querySelectorAll('[data-testid="rewind-ui/edit"]');
 const position = (element: Dom) =>

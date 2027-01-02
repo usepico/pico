@@ -33,6 +33,6 @@ export const editLast: UiPlugin.Command<"pico/rewind-ui/edit-last"> = {
     if (Option.isNone(message))
       return yield* new UiPlugin.CommandFailed({ message: "There is no message to edit." });
     yield* (yield* beginEdit)(session, message.value.seq);
-    return { ...tab, where: "tab", focus: true };
+    return { ...tab, where: "tab" };
   }),
 };

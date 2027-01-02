@@ -207,8 +207,8 @@ id = 'page-build: a shell names the files of its page with no name of their own'
 file = 'packages/page-build/src/shell.ts'
 find = 'readonly files: Readonly<Record<string, string | Uint8Array>>;'
 replace = 'readonly files: ReadonlyArray<string>;'
-catcher = { test = 'plugins/ui/desktop/src/shell.ts', harness = 'typecheck', lines = [
-  '    "wa-sqlite.wasm": wasm,',
+catcher = { test = 'packages/page-build/src/written.property.test.ts', harness = 'typecheck', lines = [
+  '  files: Object.fromEntries(entries(chosen, "own")),',
 ] }
 
 [[mutant]]

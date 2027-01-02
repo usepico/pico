@@ -47,9 +47,18 @@ export const savedHosts = (userData: string) => {
   };
 };
 
+// Ends with the exit code of the process, also for one that ended before the call.
 export const exited = (child: {
+  readonly exitCode: number | null;
   once: (event: "exit", listener: (code: number | null) => void) => unknown;
-}) => Effect.promise(() => new Promise<number | null>((done) => child.once("exit", done)));
+}) =>
+  Effect.promise(
+    () =>
+      new Promise<number | null>((done) => {
+        if (child.exitCode === null) child.once("exit", done);
+        else done(child.exitCode);
+      }),
+  );
 
 // The key of the host of a home, which the app gives it, and the row that the app's menu draws for it.
 const hostKey = (home: string) =>

@@ -118,7 +118,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   );
                   await frames();
                 }
-                return selection.toString();
+                // Chromium adds a line break when the end is the element in that space, and Safari on a phone does not.
+                return selection.toString().trimEnd();
               },
               { handle, by },
             ),

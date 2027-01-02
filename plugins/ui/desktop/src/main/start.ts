@@ -49,8 +49,21 @@ export interface Process {
   readonly platform: NodeJS.Platform;
 }
 
+// Closes the page as a window of its own would: its beforeunload, pagehide and unload handlers run, and a
+// handler that cancels keeps the view open. Resolves to whether the page is gone.
+const closePage = (view: ViewContents) =>
+  Effect.promise(
+    () =>
+      new Promise<boolean>((resolve) => {
+        view.once("destroyed", () => resolve(true));
+        view.once("will-prevent-unload", () => resolve(false));
+        view.close({ waitForBeforeUnload: true });
+      }),
+  );
+
 // A quit closes each window first, and a window that cancels its close cancels the quit; the last
-// window to close quits the app through window-all-closed.
+// window to close quits the app through window-all-closed. The window closes once its pages, written
+// and then closed, are gone: a BaseWindow does not close its pages first, as a BrowserWindow does.
 const closeOncePageWritten = <V>(window: HostWindow<V>, views: ReadonlyArray<ViewContents>) => {
   let closing: "no" | "waiting" | "now" = "no";
   window.on("close", (event) => {
@@ -67,10 +80,13 @@ const closeOncePageWritten = <V>(window: HostWindow<V>, views: ReadonlyArray<Vie
         ),
       { concurrency: "unbounded" },
     ).pipe(
-      Effect.andThen(
+      Effect.andThen(Effect.forEach(views, closePage, { concurrency: "unbounded" })),
+      Effect.andThen((gone) =>
         Effect.sync(() => {
-          closing = "now";
-          window.close();
+          if (gone.every(Boolean)) {
+            closing = "now";
+            window.close();
+          } else closing = "no";
         }),
       ),
       Effect.runFork,

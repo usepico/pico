@@ -18,7 +18,10 @@ declare global {
       show?: boolean;
     }
     interface WebContents {
-      once(event: "ready-to-show", listener: () => void): this;
+      once(
+        event: "ready-to-show" | "destroyed" | "will-prevent-unload",
+        listener: () => void,
+      ): this;
     }
   }
 }

@@ -79,7 +79,9 @@ export const fakeElectron = (
   const dialogsLeft: Array<Promise<{ canceled: boolean; filePaths: Array<string> }>> = [];
   const navigations: Array<Parameters<ReturnType<Parts["openView"]>["webContents"]["on"]>[1]> = [];
   const loaded: Array<string> = [];
-  const readyListeners: Array<() => void> = [];
+  const viewListeners: Array<[string, () => void]> = [];
+  // What a page does when it is asked to close: be gone, or cancel the close from a beforeunload handler.
+  const page = { answer: "destroyed" as "destroyed" | "will-prevent-unload" };
   const permissionHandlers: Array<
     Parameters<
       ReturnType<Parts["openView"]>["webContents"]["session"]["setPermissionRequestHandler"]
@@ -145,9 +147,9 @@ export const fakeElectron = (
         setBounds: (bounds) => void bounds_.push(bounds),
         webContents: {
           on: (_, listener) => void navigations.push(listener),
-          once: (_, listener) => void readyListeners.push(listener),
+          once: (event, listener) => void viewListeners.push([event, listener]),
           setWindowOpenHandler: (handler) => void openHandlers.push(handler),
-          executeJavaScript: () => Promise.resolve(),
+          executeJavaScript: () => Promise.resolve(void events.push("write page")),
           mainFrame,
           session: {
             setPermissionRequestHandler: (handler) => void permissionHandlers.push(handler),
@@ -169,7 +171,10 @@ export const fakeElectron = (
           },
           focus: () => void events.push("focus view"),
           isDevToolsFocused: () => false,
-          close: () => void events.push("close view"),
+          close: ({ waitForBeforeUnload }) => {
+            events.push(waitForBeforeUnload ? "close view after beforeunload" : "close view");
+            viewListeners.forEach(([event, listener]) => event === page.answer && listener());
+          },
         },
       } satisfies ReturnType<Parts["openView"]>;
       return view;
@@ -186,17 +191,23 @@ export const fakeElectron = (
     // Asks the app's scheme for a path, as the window does.
     fetch: (path: string) => handlers[0]?.(new Request(`app://pico${path}`)),
     // Tells that the view's page has loaded.
-    ready: () => readyListeners.forEach((listener) => listener()),
+    ready: () =>
+      viewListeners.forEach(([event, listener]) => event === "ready-to-show" && listener()),
+    page,
     views,
     partitions,
     bounds: bounds_,
     // What the window's content area measures from now on.
     content,
     // Emits an event of the window, as Electron does.
-    emit: (event: string) =>
+    emit: (event: string) => {
+      let prevented = false;
       windowListeners.forEach(
-        ([name, listener]) => name === event && listener({ preventDefault: () => {} }),
-      ),
+        ([name, listener]) =>
+          name === event && listener({ preventDefault: () => void (prevented = true) }),
+      );
+      return prevented;
+    },
     // Asks to open a WebSocket as a frame with the given origin (none for a request with no frame) and answers
     // whether the app refused it.
     socket: (url: string, origin?: string) =>

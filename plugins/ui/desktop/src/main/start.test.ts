@@ -281,6 +281,33 @@ describe("the desktop app's main process", () => {
     expect(electron.closes).toStrictEqual(["close"]);
   });
 
+  it("closes the window once its page has written and been closed with its unload handlers, and keeps it open when a handler cancels, writing and asking again at the next close", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: appDir,
+      platform: "darwin",
+    });
+    const unloading = () =>
+      electron.events.filter((event) => event === "write page" || event.startsWith("close view"));
+    electron.page.answer = "will-prevent-unload";
+    expect(electron.emit("close")).toBe(true);
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    expect(unloading()).toStrictEqual(["write page", "close view after beforeunload"]);
+    expect(electron.closes).toStrictEqual([]);
+    electron.page.answer = "destroyed";
+    expect(electron.emit("close")).toBe(true);
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    expect(unloading()).toStrictEqual([
+      "write page",
+      "close view after beforeunload",
+      "write page",
+      "close view after beforeunload",
+    ]);
+    expect(electron.closes).toStrictEqual(["close"]);
+  });
+
   it("opens a file in the system's default app when the page asks, and for no other frame", async () => {
     const dir = mkdtempSync(join(realpathSync(tmpdir()), "start-open-"));
     try {

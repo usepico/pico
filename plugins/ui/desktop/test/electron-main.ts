@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalTimers:off globalDate:off globalFetch:off
 import {
   app,
   BaseWindow,
@@ -11,7 +11,7 @@ import {
   shell,
   WebContentsView,
 } from "electron";
-import { renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, renameSync, writeFileSync } from "node:fs";
 import * as Schema from "effect/Schema";
 import { watchOwner } from "./owner.ts";
 
@@ -110,6 +110,88 @@ if (shownReport !== undefined)
       renameSync(`${shownReport}.part`, shownReport);
     });
   });
+// A page and its frames that send a request to app://pico/leave/<who>/<event> as they go are written here, one path
+// a line, as the request leaves. The file is appended to synchronously, as the process may end right after.
+const leaves = process.env["PICO_TEST_LEAVES"];
+if (leaves !== undefined)
+  app.on("web-contents-created", (_event, contents) =>
+    contents.session.webRequest.onSendHeaders({ urls: ["app://pico/leave/*"] }, ({ url }) =>
+      appendFileSync(leaves, `${new URL(url).pathname}\n`),
+    ),
+  );
+// With PICO_TEST_LEAVING set, and PICO_TEST_LEAVES for where to write: the first page that loads gets handlers for
+// beforeunload, pagehide and unload, in itself and in an iframe it adds, that each send a request to
+// app://pico/leave/<who>/<event>. Then, as the mode says, the window is asked to close ("close"), the app to quit
+// ("quit"), the window to close three times while the page cancels the first two ("cancel"), or the window to close
+// after the page's script stopped ending ("hang", and "hang without handlers" with no handlers). Each ask writes
+// "/asked <ms>", and a cancel writes "/alive <whether the page is still there>" after each ask. A page under
+// Playwright's connection is never given up on, so this runs in the app on its own.
+const leaving = process.env["PICO_TEST_LEAVING"];
+// Runs in a page or frame, which allows no eval, so the script is a function called in place.
+const install = (who: string, cancels: boolean) => {
+  for (const event of ["beforeunload", "pagehide", "unload"])
+    addEventListener(event, (leaving) => {
+      void fetch(`app://pico/leave/${who}/${event}`, { keepalive: true, mode: "no-cors" }).catch(
+        () => {},
+      );
+      if (
+        event === "beforeunload" &&
+        (globalThis as { cancelLeaving?: boolean }).cancelLeaving === true
+      )
+        leaving.preventDefault();
+    });
+  Object.assign(globalThis, { cancelLeaving: cancels });
+};
+const call = (who: string) =>
+  `(${install.toString()})(${JSON.stringify(who)}, ${leaving === "cancel"})`;
+// The frame is the page's own frame.html, sandboxed as the page sandboxes its frames.
+const frameUrl = process.env["PICO_TEST_LEAVING_FRAME"];
+const addFrame = `(() => {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-scripts allow-forms");
+  frame.src = ${JSON.stringify(frameUrl)};
+  document.body.append(frame);
+})()`;
+if (leaving !== undefined && leaves !== undefined) {
+  // The requests of the last frames to go are still on their way when the last window is gone.
+  app.on("will-quit", (event) => {
+    event.preventDefault();
+    setTimeout(() => app.exit(0), 500);
+  });
+  app.on("web-contents-created", (_event, contents) =>
+    contents.once("did-finish-load", async () => {
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+      const ask = () => {
+        appendFileSync(leaves, `/asked ${Date.now()}\n`);
+        if (leaving === "quit") app.quit();
+        else windowOf(contents)?.close();
+      };
+      if (leaving !== "hang without handlers") {
+        await contents.executeJavaScript(call("page"));
+        await contents.executeJavaScript(addFrame);
+        for (let tries = 0; tries < 100; tries += 1) {
+          const frame = contents.mainFrame.frames.find((each) => each.url.endsWith("/frame.html"));
+          if (frame !== undefined) {
+            await frame.executeJavaScript(call("frame"));
+            break;
+          }
+          await wait(100);
+        }
+      }
+      if (leaving.startsWith("hang"))
+        void contents.executeJavaScript(`setTimeout(() => { for (;;); }, 0)`);
+      await wait(1000);
+      ask();
+      if (leaving !== "cancel") return;
+      for (const round of [1, 2]) {
+        await wait(1500);
+        appendFileSync(leaves, `/alive ${!contents.isDestroyed()}\n`);
+        if (round === 2) await contents.executeJavaScript("globalThis.cancelLeaving = false");
+        ask();
+      }
+    }),
+  );
+}
 if (process.env["PICO_TEST_FRAMES"] !== undefined) {
   // The page runs in a partition of its own, so every session gets the recorder as it is made.
   const recorded = new WeakSet<Electron.Session>();

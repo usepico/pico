@@ -15,6 +15,21 @@ const fills = async (app: ElectronApplication, page: Page) => {
   return seen.content?.join("x") === seen.page.join("x");
 };
 
+// A runner that cannot enter full screen fails here, so that the comparison is never made on a window that
+// never changed.
+const fullScreen = async (app: ElectronApplication, on: boolean) => {
+  await app.evaluate(
+    ({ BaseWindow }, enter) => BaseWindow.getAllWindows()[0]?.setFullScreen(enter),
+    on,
+  );
+  await expect
+    .poll(() => app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.isFullScreen()), {
+      timeout: 10_000,
+      message: `this runner did not ${on ? "enter" : "leave"} full screen`,
+    })
+    .toBe(on);
+};
+
 layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
   "the page of a window",
   (it) => {
@@ -38,13 +53,9 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
               BaseWindow.getAllWindows()[0]?.setSize(1111, 700),
             );
             await settles("after a resize");
-            await app.evaluate(({ BaseWindow }) =>
-              BaseWindow.getAllWindows()[0]?.setFullScreen(true),
-            );
+            await fullScreen(app, true);
             await settles("in full screen");
-            await app.evaluate(({ BaseWindow }) =>
-              BaseWindow.getAllWindows()[0]?.setFullScreen(false),
-            );
+            await fullScreen(app, false);
             await settles("after full screen");
           });
         }).pipe(Effect.scoped),

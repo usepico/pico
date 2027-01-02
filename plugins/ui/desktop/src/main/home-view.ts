@@ -38,7 +38,10 @@ export interface ViewContents {
     event: "will-navigate",
     listener: (event: { readonly url: string; readonly preventDefault: () => void }) => void,
   ) => void;
-  readonly once: (event: "ready-to-show", listener: () => void) => void;
+  readonly once: (
+    event: "ready-to-show" | "destroyed" | "will-prevent-unload",
+    listener: () => void,
+  ) => void;
   readonly setWindowOpenHandler: (
     handler: (details: { readonly url: string }) => { readonly action: "deny" },
   ) => void;
@@ -57,7 +60,7 @@ export interface ViewContents {
   readonly loadURL: (url: string) => Promise<void>;
   readonly focus: () => void;
   readonly isDevToolsFocused: () => boolean;
-  readonly close: () => void;
+  readonly close: (options: { readonly waitForBeforeUnload: boolean }) => void;
 }
 
 export interface HomeView {
@@ -74,7 +77,6 @@ export interface HostWindow<V> {
   readonly on: {
     (event: "close", listener: (event: { readonly preventDefault: () => void }) => void): unknown;
     (event: "focus", listener: () => void): unknown;
-    (event: "closed", listener: () => void): unknown;
   };
   readonly show: () => void;
   readonly close: () => void;
@@ -189,6 +191,5 @@ export const openHomeView = <W extends HostWindow<V>, V extends HomeView>(
   window.on("focus", () => {
     if (!webContents.isDevToolsFocused()) webContents.focus();
   });
-  window.on("closed", () => webContents.close());
   return { view, url, load: () => webContents.loadURL(url) };
 };

@@ -135,7 +135,7 @@ describe("the view of a home", () => {
     }
   });
 
-  it("fills the window with the page, as its content area changes, and closes the page with the window", async () => {
+  it("fills the window with the page, as its content area changes", async () => {
     const electron = await started("/homes/a");
     expect(electron.bounds).toStrictEqual([{ x: 0, y: 0, width: 1024, height: 680 }]);
     electron.content.size = [1280, 720];
@@ -144,8 +144,6 @@ describe("the view of a home", () => {
       { x: 0, y: 0, width: 1024, height: 680 },
       { x: 0, y: 0, width: 1280, height: 720 },
     ]);
-    electron.emit("closed");
-    expect(electron.events).toContain("close view");
   });
 
   it("gives the page the focus when the window gets it", async () => {

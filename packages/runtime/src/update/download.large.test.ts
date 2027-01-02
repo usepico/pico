@@ -8,7 +8,7 @@ import {
   spawned,
   writeFile,
 } from "../../test/runtime-process.ts";
-import { platform, publish, writeStage } from "../../test/update-release.ts";
+import { faultBodyBytes, platform, publish, writeStage } from "../../test/update-release.ts";
 import {
   blob,
   index,
@@ -121,11 +121,11 @@ describe("usepico update", () => {
         w.served.faults.set(blob, { kind: "ignore-range" });
         const sentBefore = w.served.bodyBytes();
         yield* fails("not 206, so the server does not serve ranges");
-        expect(w.served.bodyBytes() - sentBefore).toBeLessThan(4 * 1024 * 1024);
+        expect(w.served.bodyBytes() - sentBefore).toBeLessThan(faultBodyBytes / 2);
         w.served.faults.set(blob, { kind: "long" });
         const longBefore = w.served.bodyBytes();
         yield* fails("sent more than the");
-        expect(w.served.bodyBytes() - longBefore).toBeLessThan(6 * 1024 * 1024);
+        expect(w.served.bodyBytes() - longBefore).toBeLessThan(faultBodyBytes / 2);
         yield* removed(`${w.cached}/${version}.partial`, true);
         w.served.faults.set(blob, { kind: "wrong-range" });
         yield* fails("answered with bytes");

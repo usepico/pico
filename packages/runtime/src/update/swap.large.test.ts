@@ -515,14 +515,7 @@ describe("usepico update, the swap", () => {
         expect((yield* w.update()).code).toBe(0);
         const asked = w.served.requests.length;
         const again = yield* w.update();
-        expect(
-          again.code,
-          again.stderr +
-            again.stdout +
-            (yield* fileText(`${w.home}/logs/launcher.log`).pipe(
-              Effect.orElseSucceed(() => "nolog"),
-            )),
-        ).toBe(0);
+        expect(again.code, again.stderr).toBe(0);
         expect(lines(again.stdout)).toEqual([
           `pico is not running for ${w.home}; the next \`usepico start\` runs ${version}`,
         ]);

@@ -5,6 +5,9 @@ import * as Effect from "effect/Effect";
 import { pack } from "@usepico/release-blob";
 
 // A stage is the folder that scripts/release-blob.ts packs: bin/, release/ and app/ with the files a test names.
+// A client that stops reading at once has received about the socket buffers, a few MB; only one that reads on gets near half of this.
+export const faultBodyBytes = 64 * 1024 * 1024;
+
 export const writeStage = (stage: string, files: Readonly<Record<string, string>>) => {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(stage, path)), { recursive: true });
@@ -34,8 +37,8 @@ export const publish = (dir: string, version: string, stage: string, pointed = t
 interface Served {
   readonly url: string;
   readonly requests: Array<{ readonly path: string; readonly range: string | null }>;
-  // How to answer a path other than the file: "404", "ignore-range" (200 with a body of at least 32 MB, counted as it is sent), "garbage" (200 with a page that is not the file), "stall" (headers and one byte, then
-  // nothing), "cut" (half of the body, then the connection closes), "flip" (one changed byte), "wrong-range", "long" (206 for the range asked, with its content-range, and a body that goes on to 8 MB, counted as it is sent).
+  // How to answer a path other than the file: "404", "ignore-range" (200 with a body of at least faultBodyBytes, counted as it is sent), "garbage" (200 with a page that is not the file), "stall" (headers and one byte, then
+  // nothing), "cut" (half of the body, then the connection closes), "flip" (one changed byte), "wrong-range", "long" (206 for the range asked, with its content-range, and a body that goes on to faultBodyBytes, counted as it is sent).
   // It applies from request number `skip` + 1 on that path, and `once` ends it after that request.
   readonly faults: Map<
     string,
@@ -110,7 +113,7 @@ export const serving = (dir: string) =>
             );
           if (fault === "ignore-range") {
             const chunk = new Uint8Array(64 * 1024);
-            let left = Math.max(all.length, 32 * 1024 * 1024);
+            let left = Math.max(all.length, faultBodyBytes);
             return new Response(
               new ReadableStream(
                 {
@@ -163,7 +166,7 @@ export const serving = (dir: string) =>
           }
           if (fault === "long") {
             const chunk = new Uint8Array(64 * 1024);
-            let left = Math.max(body.length, 8 * 1024 * 1024);
+            let left = Math.max(body.length, faultBodyBytes);
             let first = true;
             return new Response(
               new ReadableStream(

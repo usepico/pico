@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { roomChannels } from "@usepico/ui-desktop/bridge";
@@ -283,5 +284,51 @@ describe("the app's own page", () => {
       ),
     ).toStrictEqual(["zoom 0.5", "reload", "toggle developer tools"]);
     expect(electron.layers[0]?.zooms.at(-1)).toBeCloseTo(1.2 ** 0.5);
+  });
+
+  it("says that the hosts could not be read, with the path and why, and leaves the file as it was", async () => {
+    const first = await running();
+    const file = join(first.userData, "hosts.json");
+    writeFileSync(file, "{");
+    const electron = fakeElectron([], undefined, first.userData);
+    await start(electron.parts, {
+      argv: ["--home", "/homes/c"],
+      env: {},
+      dir: appDir,
+      layer: blankLayer,
+      platform: "darwin",
+    });
+    electron.ready();
+    const state = await stateOf(electron);
+    const shown = file.startsWith(homedir()) ? `~${file.slice(homedir().length)}` : file;
+    expect(state).toMatchObject({
+      hosts: [],
+      problem: `pico could not read its hosts from ${shown}: the file is damaged. Fix or delete it, then open pico again.`,
+    });
+    electron.secondStart({ home: "/homes/d", background: true });
+    await vi.waitFor(() => expect(electron.partitions).toHaveLength(2));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(readFileSync(file, "utf8")).toBe("{");
+  });
+
+  it("says that the hosts could not be saved, with the path and why, and switches all the same", async () => {
+    const first = await running();
+    const file = join(first.userData, "hosts.json");
+    chmodSync(file, 0o444);
+    const electron = fakeElectron([], undefined, first.userData);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/none" },
+      dir: appDir,
+      layer: blankLayer,
+      platform: "darwin",
+    });
+    electron.ready();
+    electron.key(0, { code: "Digit1", control: true });
+    expect(electron.partitions).toHaveLength(2);
+    await vi.waitFor(async () => expect((await stateOf(electron)).saveFailure).not.toBeNull());
+    expect((await stateOf(electron)).saveFailure).toMatch(
+      /^pico could not save its hosts to .*hosts\.json: permission denied\.$/u,
+    );
   });
 });

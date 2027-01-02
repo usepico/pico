@@ -95,7 +95,9 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
           Promise.all([
             first.app.waitForEvent("window"),
             first.app.evaluate(({ BrowserWindow, webContents }, url) => {
-              const [shown] = webContents.getAllWebContents();
+              const shown = webContents
+                .getAllWebContents()
+                .find((each) => each.getURL().startsWith("app://pico/"));
               if (shown === undefined) throw new Error("the app has no page");
               void new BrowserWindow({
                 show: false,

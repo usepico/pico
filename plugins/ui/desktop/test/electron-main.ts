@@ -96,6 +96,7 @@ if (shownReport !== undefined)
   app.on("web-contents-created", (_event, contents) => {
     const ready = new Promise<boolean>((done) => contents.once("ready-to-show", () => done(true)));
     contents.once("did-finish-load", async () => {
+      if (!contents.getURL().startsWith("app://pico/")) return;
       const readyToShow = await Promise.race([
         ready,
         new Promise<boolean>((done) => setTimeout(() => done(false), 10_000)),
@@ -162,6 +163,8 @@ if (leaving !== undefined && leaves !== undefined) {
   });
   app.on("web-contents-created", (_event, contents) =>
     contents.once("did-finish-load", async () => {
+      // The app's own page is not the page the modes are about.
+      if (!contents.getURL().startsWith("app://pico/")) return;
       const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
       const ask = () => {
         appendFileSync(leaves, `/asked ${Date.now()}\n`);
@@ -252,7 +255,9 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
       }
       void sample();
     };
-    contents.once("ready-to-show", () => void sample());
+    contents.once("ready-to-show", () => {
+      if (contents.getURL().startsWith("app://pico/")) void sample();
+    });
   });
 }
 // With PICO_TEST_LAUNCH_LOG set, each start of the app appends "start <pid> <whether it got the lock of its user

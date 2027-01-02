@@ -1,5 +1,12 @@
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { roomChannels } from "@usepico/ui-desktop/bridge";
@@ -330,5 +337,66 @@ describe("the app's own page", () => {
     expect((await stateOf(electron)).saveFailure).toMatch(
       /^pico could not save its hosts to .*hosts\.json: permission denied\.$/u,
     );
+  });
+
+  it("tells the page where the pico of a host listens once the host's page opened its WebSocket, and not for a sandboxed frame", async () => {
+    const home = mkdtempSync(join(realpathSync(tmpdir()), "layer-home-"));
+    mkdirSync(join(home, "data/@usepico/server"), { recursive: true });
+    writeFileSync(
+      join(home, "data/@usepico/server/server.json"),
+      JSON.stringify({ port: 5001, token: "t".repeat(43) }),
+    );
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: ["--home", home],
+      env: {},
+      dir: appDir,
+      layer: blankLayer,
+      platform: "darwin",
+    });
+    electron.ready();
+    expect((await stateOf(electron)).endpoints).toStrictEqual([]);
+    await electron.socket("ws://127.0.0.1:5001/", "null");
+    await electron.socket("ws://127.0.0.1:6000/", "app://pico");
+    expect((await stateOf(electron)).endpoints).toStrictEqual([]);
+    await electron.socket("ws://127.0.0.1:5001/", "app://pico");
+    await vi.waitFor(async () => {
+      const state = await stateOf(electron);
+      expect(state.endpoints).toStrictEqual([
+        { key: state.current, port: 5001, token: "t".repeat(43) },
+      ]);
+    });
+  });
+
+  it("saves the id a host's pico gave, also a different one than was saved, and takes nothing else", async () => {
+    const electron = await running();
+    const state = await stateOf(electron);
+    const [first, second] = state.hosts;
+    const id = (digit: string) => digit.repeat(64);
+    const saved = () =>
+      JSON.parse(readFileSync(join(electron.userData, "hosts.json"), "utf8")).hosts.map(
+        (host: { hostId: string | null }) => host.hostId,
+      );
+    await electron.askLayer(layerChannels.hostId, first?.key, id("a"));
+    await vi.waitFor(() => expect(saved()).toStrictEqual([id("a"), null]));
+    expect((await stateOf(electron)).hosts.map((host) => host.hostId)).toStrictEqual([
+      id("a"),
+      null,
+    ]);
+    await electron.askLayer(layerChannels.hostId, first?.key, id("b"));
+    await vi.waitFor(() => expect(saved()).toStrictEqual([id("b"), null]));
+    for (const bad of [
+      [first?.key, "abc"],
+      [first?.key, id("A")],
+      [first?.key, 5],
+      ["persist:none", id("c")],
+      [undefined, id("c")],
+    ])
+      await electron.askLayer(layerChannels.hostId, ...bad);
+    await expect(
+      electron.askLayerFrom(layerChannels.hostId, {}, second?.key, id("d")),
+    ).rejects.toThrow();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(saved()).toStrictEqual([id("b"), null]);
   });
 });

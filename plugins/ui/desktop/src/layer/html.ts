@@ -50,6 +50,7 @@ export const layerPage = ({ script, font }: { script: string; font: string }): L
   const policy = [
     "default-src 'none'",
     `script-src 'sha256-${createHash("sha256").update(script).digest("base64")}'`,
+    "connect-src ws://127.0.0.1:*",
     "style-src 'unsafe-inline'",
     "font-src data:",
   ].join("; ");

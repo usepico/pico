@@ -5,7 +5,7 @@ import { pageUrl, scheme } from "../launch.ts";
 import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
 import { openFile } from "./open-file.ts";
 import { indexOf, openPage, respond } from "./routes.ts";
-import { mayOpenSocket, partitionOf, serverPort } from "./socket-rule.ts";
+import { mayOpenSocket, partitionOf, reachesPico, serverPort } from "./socket-rule.ts";
 
 export interface ViewSession {
   readonly setPermissionRequestHandler: (
@@ -156,6 +156,8 @@ export interface HomeViewInput<W> {
   // to the page's own request then carries no content.
   readonly startsAgain: (code: string | undefined) => boolean;
   readonly relaunch: () => void;
+  // The page opens a WebSocket to its own pico/server, which it does each time it connects.
+  readonly reached: () => void;
 }
 
 // Everything bound to one pico: its partition with the scheme handler, the permission and socket rules and
@@ -163,7 +165,7 @@ export interface HomeViewInput<W> {
 // arguments, so a second home is a second call.
 export const openHomeView = <W extends HostWindow<V>, V extends HomeView>(
   parts: HomeViewParts<W, V>,
-  { window, home, preload, platform, startsAgain, relaunch }: HomeViewInput<W>,
+  { window, home, preload, platform, startsAgain, relaunch, reached }: HomeViewInput<W>,
 ) => {
   const launch = launchOf(home);
   const url = pageUrl(launch);
@@ -192,9 +194,10 @@ export const openHomeView = <W extends HostWindow<V>, V extends HomeView>(
     } catch {
       origin = undefined;
     }
-    void serverPort(launch).then((port) =>
-      callback({ cancel: !mayOpenSocket(details.url, origin, port) }),
-    );
+    void serverPort(launch).then((port) => {
+      callback({ cancel: !mayOpenSocket(details.url, origin, port) });
+      if (reachesPico(details.url, origin, port)) reached();
+    });
   });
   // A page that opens itself again, as it does for a new page of pico's, navigates too.
   webContents.on("will-navigate", (event) => {

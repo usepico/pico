@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
-import { layerBounds, layerPageOf } from "../test/hosts.ts";
+import { layerBounds, layerPageOf, savedHosts } from "../test/hosts.ts";
 import { launch, promise } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
@@ -17,7 +17,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
         yield* startDaemon(home);
-        const window = yield* launch(home.home, yield* tempDir);
+        const userData = yield* tempDir;
+        const window = yield* launch(home.home, userData);
         const { page } = window;
         yield* promise(async () => {
           await page.locator(".pico-bar").waitFor();
@@ -45,6 +46,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
                 BaseWindow.getAllWindows()[0]?.contentView.children[0]?.getBounds().y,
             ),
           ).toBe(0);
+          // Its pico says who it is to the app's page, which saves the id, and the icon stops being the blank one.
+          await expect
+            .poll(() => savedHosts(userData).hosts[0]?.hostId, { timeout: 20_000 })
+            .toMatch(/^[0-9a-f]{64}$/u);
+          await expect
+            .poll(() => button.locator("svg.host-mark").first().getAttribute("style"), {
+              timeout: 10_000,
+            })
+            .toContain("oklch");
           // The app's page wears the page's own sidebar color, as three numbers.
           const sidebar = () =>
             layerPage.evaluate(() =>

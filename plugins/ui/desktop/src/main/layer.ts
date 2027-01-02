@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { type Room, roomChannels } from "../bridge.ts";
 import {
   type Colors,
+  type HostEndpoint,
   type HostRow,
   layerChannels,
   type LayerState,
@@ -43,6 +44,8 @@ export interface LayerInput<W> {
   readonly onKey: (key: HostKey) => void;
   // The person chose a host in the menu.
   readonly choose: (key: string) => void;
+  // The page learned the id of a host from its pico.
+  readonly identify: (key: string, hostId: string) => void;
   // The menu closed, or the layout changed: the page that is shown has the keys, and the views are laid out again.
   readonly menuClosed: () => void;
   readonly relayout: () => void;
@@ -53,12 +56,24 @@ export interface LayerInput<W> {
 // colors of its theme go to this page as numbers.
 export const openLayer = <W extends HostWindow<V>, V extends HomeView>(
   open: (options: { readonly preload: string }) => V,
-  { window, preload, page, platform, zoomOf, onKey, choose, menuClosed, relayout }: LayerInput<W>,
+  {
+    window,
+    preload,
+    page,
+    platform,
+    zoomOf,
+    onKey,
+    choose,
+    identify,
+    menuClosed,
+    relayout,
+  }: LayerInput<W>,
 ) => {
   const view = open({ preload });
   const { webContents } = view;
   let shown: string | undefined;
   let hosts: HostsShown = { hosts: [], current: null, problem: null, saveFailure: null };
+  const endpoints = new Map<string, HostEndpoint>();
   const colors = new Map<string, Colors>();
   const says = new Map<string, { readonly start: boolean; readonly end: boolean }>();
   let measured: { readonly right: number; readonly room: number } | undefined;
@@ -77,6 +92,7 @@ export const openLayer = <W extends HostWindow<V>, V extends HomeView>(
   });
   const stateNow = (): LayerState => ({
     ...hosts,
+    endpoints: [...endpoints.values()],
     colors: (shown === undefined ? undefined : colors.get(shown)) ?? null,
     windowWidth: Math.round((window.getContentSize()[0] ?? 0) / zoom()),
     strip: needsStrip(shown),
@@ -134,6 +150,10 @@ export const openLayer = <W extends HostWindow<V>, V extends HomeView>(
     if (typeof key === "string") choose(key);
   });
 
+  fromLayer(layerChannels.hostId, (key, hostId) => {
+    if (typeof key === "string" && typeof hostId === "string") identify(key, hostId);
+  });
+
   webContents.on("before-input-event", hostKeyListener(platform, onKey));
   webContents.on("will-navigate", (event) => event.preventDefault());
   webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -186,6 +206,11 @@ export const openLayer = <W extends HostWindow<V>, V extends HomeView>(
     // The zoom of the page of this host changed.
     zoomed: (key: string) => {
       if (key === shown) layout();
+    },
+    // The page of a host reached its pico, which is now where this page can ask who the host is.
+    reached: (endpoint: HostEndpoint) => {
+      endpoints.set(endpoint.key, endpoint);
+      push();
     },
     showHosts: (next: HostsShown) => {
       hosts = next;

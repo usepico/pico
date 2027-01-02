@@ -15,6 +15,7 @@
     "./icon-styles": "./src/icons/icon-styles.ts",
     "./icons": "./src/icons/icons.ts",
     "./launch": "./src/launch.ts",
+    "./loopback": "./src/service/loopback.ts",
     "./menu": "./src/menu.ts",
     "./menu-keys": "./src/menu-keys.ts",
     "./roots": "./src/roots.ts",

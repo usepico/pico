@@ -17,6 +17,7 @@ const bridge: LayerBridge = {
   opening: (open) => ipcRenderer.invoke(layerChannels.opening, open),
   size: (size) => ipcRenderer.invoke(layerChannels.size, size),
   choose: (key) => ipcRenderer.invoke(layerChannels.choose, key),
+  hostId: (key, hostId) => ipcRenderer.invoke(layerChannels.hostId, key, hostId),
 };
 
 contextBridge.exposeInMainWorld(layerBridge, bridge);

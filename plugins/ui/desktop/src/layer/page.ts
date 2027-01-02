@@ -1,6 +1,7 @@
 // @effect-diagnostics globalTimers:off
 import { markElement, markStyles } from "@usepico/host-mark";
 import { moveByKeys } from "@usepico/ui-page/menu-keys";
+import { askHostId } from "./host-id.ts";
 import { nameMax } from "./name-width.ts";
 import {
   colorTokens,
@@ -84,6 +85,8 @@ document.head.append(style);
 let state: LayerState | undefined;
 let closedAt = -Infinity;
 let announcedProblem = false;
+// The hosts already asked who they are: each is asked once for a start of the app.
+const asked = new Set<string>();
 
 const isOpen = () => menu.matches(":popover-open");
 
@@ -119,6 +122,13 @@ const render = (next: LayerState) => {
     else root.style.setProperty(`--${token}`, `rgb(${color[0]} ${color[1]} ${color[2]})`);
   }
   strip.hidden = !next.strip;
+  for (const endpoint of next.endpoints) {
+    if (asked.has(endpoint.key)) continue;
+    asked.add(endpoint.key);
+    void askHostId(endpoint).then((id) =>
+      id === undefined ? undefined : bridge.hostId(endpoint.key, id),
+    );
+  }
   const host = next.hosts.find(({ key }) => key === next.current);
   const tooltip = next.platform === "darwin" ? "Control+0" : "Alt+0";
   button.title = `Hosts (${tooltip})`;

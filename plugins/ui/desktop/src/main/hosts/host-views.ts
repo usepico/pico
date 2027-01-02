@@ -20,6 +20,8 @@ export interface HostViewsInput<W, V> {
   readonly attach: (key: string, view: V) => void;
   readonly onShown: (key: string) => void;
   readonly onZoom: (key: string) => void;
+  // The page of a host opened a WebSocket to its pico/server.
+  readonly onReached: (key: string, home: Home) => void;
   // Whether something else holds the keys, as the app's menu does while it is open.
   readonly focusHeld: () => boolean;
   // Called when a view has painted its page for the first time.
@@ -50,6 +52,7 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
     attach,
     onShown,
     onZoom,
+    onReached,
     focusHeld,
   }: HostViewsInput<W, V>,
 ) => {
@@ -103,6 +106,7 @@ export const openHostViews = <W extends HostWindow<V>, V extends HomeView>(
       platform,
       startsAgain: (code) => startsAgain(home, code),
       relaunch,
+      reached: () => onReached(key, home),
     });
     const entry: Live<V> = { view, home, painted: false, crashed: false };
     live.set(key, entry);

@@ -15,6 +15,8 @@ export const layerChannels = {
   size: "pico:layer:size",
   // The page says which host the person chose.
   choose: "pico:layer:choose",
+  // The page says which id a host answered.
+  hostId: "pico:layer:host-id",
 } as const;
 
 // The colors of the shown page that the app's page wears: a name for each, and the red, green and blue of it.
@@ -39,8 +41,17 @@ export interface HostRow {
   readonly hostId: string | null;
 }
 
+// Where the pico of a host listens, once its page has reached it.
+export interface HostEndpoint {
+  readonly key: string;
+  readonly port: number;
+  readonly token: string;
+}
+
 export interface LayerState {
   readonly hosts: ReadonlyArray<HostRow>;
+  // The hosts whose page has reached their pico. The page asks each of them who it is, once.
+  readonly endpoints: ReadonlyArray<HostEndpoint>;
   readonly current: string | null;
   // Set when hosts.json could not be read: the whole line, and the hosts are then none.
   readonly problem: string | null;
@@ -64,4 +75,5 @@ export interface LayerBridge {
   readonly opening: (open: boolean) => Promise<void>;
   readonly size: (size: { readonly right: number; readonly room: number }) => Promise<void>;
   readonly choose: (key: string) => Promise<void>;
+  readonly hostId: (key: string, hostId: string) => Promise<void>;
 }

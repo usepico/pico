@@ -129,6 +129,7 @@ describe("the view of a home", () => {
           platform: "darwin",
           startsAgain: () => false,
           relaunch: () => {},
+          reached: () => {},
         });
       open(a.dir);
       open(b.dir);

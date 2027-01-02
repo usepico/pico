@@ -2,15 +2,18 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type * as Electron from "electron";
 import { hostNameOf } from "@usepico/devices/host-name";
-import { homeFrom } from "@usepico/ui-page/home";
+import { HostId } from "@usepico/devices/api";
+import { homeFrom, launchOf } from "@usepico/ui-page/home";
 import { hasOverlayTitleBar } from "../bridge.ts";
 import { scheme } from "../launch.ts";
 import { layerPreloadFile, preloadFile } from "../window-files.ts";
 import type { LayerPage } from "../layer/html.ts";
 import { type PageRole, templateOf } from "./menu.ts";
 import { type HostsShown, openLayer } from "./layer.ts";
+import { serverEndpoint } from "./socket-rule.ts";
 import { typed } from "./waiting.ts";
 import { codeIn } from "./code.ts";
 import { keptPreload } from "./kept-preload.ts";
@@ -157,6 +160,10 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
         platform,
         zoomOf: (key) => views.zoomOf(key),
         onKey,
+        identify: (key, id) => {
+          const decoded = Schema.decodeUnknownOption(HostId)(id);
+          if (Option.isSome(decoded)) hosts.identify(key, decoded.value);
+        },
         choose: (key) => {
           layer?.menu("close");
           hosts.switchTo(key);
@@ -204,6 +211,11 @@ export const start = <W extends HostWindow<V>, V extends HomeView>(
       },
       onShown: (key) => layer?.show(key),
       onZoom: (key) => layer?.zoomed(key),
+      onReached: (key, viewHome) =>
+        void serverEndpoint(launchOf(viewHome)).then((endpoint) => {
+          if (endpoint !== undefined && layer !== undefined)
+            layer.reached({ key, port: endpoint.port, token: endpoint.token });
+        }),
       focusHeld: () => layer?.isMenuOpen() ?? false,
       // Shown once the page has painted, so no frame of the window's own white comes first.
       onPainted: () => {

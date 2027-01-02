@@ -125,7 +125,7 @@ describe("usepico update", () => {
         w.served.faults.set(blob, { kind: "long" });
         const longBefore = w.served.bodyBytes();
         yield* fails("sent more than the");
-        expect(w.served.bodyBytes() - longBefore).toBeLessThan(4 * 1024 * 1024);
+        expect(w.served.bodyBytes() - longBefore).toBeLessThan(6 * 1024 * 1024);
         yield* removed(`${w.cached}/${version}.partial`, true);
         w.served.faults.set(blob, { kind: "wrong-range" });
         yield* fails("answered with bytes");

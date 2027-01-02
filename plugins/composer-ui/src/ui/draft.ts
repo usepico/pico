@@ -101,9 +101,18 @@ export const submitEdit = (
   });
 };
 
+// Whether another message that takes the conversation back is on its way: this one's take-back would
+// take that message's new version back.
+export const turnsElsewhere = ({ messages }: Pick<Draft, "messages">, message: DraftMessage) =>
+  message.continues !== undefined &&
+  messages.some(
+    ({ id, continues, state }) =>
+      id !== message.id && continues !== undefined && state._tag === "Sending",
+  );
+
 export const retry = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {
   const message = draft.messages.find((each) => each.id === id);
-  return message === undefined || message.state._tag === "Sending"
+  return message === undefined || message.state._tag === "Sending" || turnsElsewhere(draft, message)
     ? [undefined, draft]
     : sending(withoutMessage(draft, id), message);
 };

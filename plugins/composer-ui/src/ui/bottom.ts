@@ -1,6 +1,6 @@
 import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
-import type { Seq, SessionId } from "@usepico/transcript/api";
+import type { SessionId } from "@usepico/transcript/api";
 import type { Draft } from "@usepico/ui/client";
 import { itemTypes, type RowItem, type SendButton, type SendState } from "../api.ts";
 import { PastedFiles } from "./attaching.ts";
@@ -22,7 +22,6 @@ export const bottomForm = (
   h: Html.H<typeof ComposerMessage.Type>,
   {
     session,
-    edit,
     draft,
     line,
     folded,
@@ -33,7 +32,6 @@ export const bottomForm = (
     seen,
   }: {
     readonly session: SessionId;
-    readonly edit: { readonly place: Seq | null } | undefined;
     readonly draft: Draft;
     readonly line: ShownLine;
     readonly folded: boolean;
@@ -95,8 +93,7 @@ export const bottomForm = (
         .attr("data-testid", "composer-ui/row")
         .children(
           left,
-          edit === undefined &&
-            line.version !== null &&
+          line.version !== null &&
             h.span
               .class(styles.from)
               .attr("id", continuesId(session))

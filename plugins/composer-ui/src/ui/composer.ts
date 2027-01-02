@@ -28,8 +28,7 @@ import { slotView } from "./slot/slot.ts";
 import { unsentMessages } from "./slot/unsent.ts";
 import { Absent, PanelList } from "./panels.ts";
 import { LastRow, RowList } from "./row/list.ts";
-import { pressOf } from "./row/press.ts";
-import { buttonOf } from "./run.ts";
+import { buttonFor, pressOf } from "./row/press.ts";
 import { StopRun, WatchRun } from "./stopping.ts";
 
 export const ComposerView = Html.component({
@@ -187,9 +186,11 @@ export const ComposerView = Html.component({
     const takenOver =
       edit === undefined && line.live && listed.some(({ type }) => taking.includes(type));
     const started = draft.start !== null ? "" : undefined;
-    const run = open?.watched === session && line.live ? open.run : null;
-    const stopped = stop === null ? run : null;
-    const button = buttonOf(draft, run, stopped);
+    const button = buttonFor({
+      props: h.props,
+      model: { open, away, line },
+      reads: { draft, stop },
+    });
     const unavailable = button === "Stopping" || (button === "Stop" && away);
     const root = h.div
       .class(styles.root)
@@ -285,7 +286,6 @@ export const ComposerView = Html.component({
           !takenOver &&
             bottomForm(h, {
               session,
-              edit,
               draft,
               line,
               folded,

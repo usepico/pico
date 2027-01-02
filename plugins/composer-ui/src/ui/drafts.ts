@@ -327,7 +327,10 @@ export const drafts = ChangeDraft.toLayer(
         Retried: ({ id }) =>
           Effect.gen(function* () {
             const message = yield* take(session, (draft) => retry(draft, id));
-            if (message !== undefined) yield* deliver(session, message);
+            if (message === undefined) return;
+            // The window may have turned since the send: the conversation shows once the input is held.
+            if (message.continues !== undefined) yield* lines.sent(session, id);
+            yield* deliver(session, message);
           }),
         Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),
         Dismissed: ({ id }) =>

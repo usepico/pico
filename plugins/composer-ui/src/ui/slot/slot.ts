@@ -6,10 +6,11 @@ import type { Seq, SessionId } from "@usepico/transcript/api";
 import { type Draft, editAt, icon } from "@usepico/ui/client";
 import { PastedFiles } from "../attaching.ts";
 import styles from "../composer.module.css";
+import { turnsElsewhere } from "../draft.ts";
 import { ComposerMessage } from "../drafts.ts";
 import { MessageEditor, MessageField } from "../field/editor.ts";
 import { imageStrip } from "./images.ts";
-import { unsentBubble } from "./unsent.ts";
+import { discardLabel, unsentBubble } from "./unsent.ts";
 
 // The composer of a slot in the conversation, drawn in the user row of the message it started from: the
 // outlined bubble of the edit that is open, or the filled bubble of a message the session does not hold yet,
@@ -61,6 +62,7 @@ export const slotView = (
                 retried: (id) => ComposerMessage.Retried({ id }),
                 discarded: (id) => ComposerMessage.Discarded({ id }),
                 pager,
+                waiting: turnsElsewhere(draft, lost),
               })
           : [
               h.form
@@ -99,26 +101,29 @@ export const slotView = (
                     ...refusals.map((refusal) => h.p.class(styles.alert).children(refusal)),
                   ),
               h.div.class(styles.slotRow).children(
-                h.button
-                  .class(styles.quiet)
-                  .attrs({
-                    type: "button",
-                    "data-testid": "composer-ui/edit-discard",
-                  })
-                  .on("click", ComposerMessage.Dropped())
-                  .children("Discard"),
-                h.button
-                  .class(styles.pill)
-                  .attrs({
-                    type: "button",
-                    "data-testid": "composer-ui/edit-send",
-                    disabled:
-                      blocked || (held.text.trim() === "" && held.images.length === 0)
-                        ? ""
-                        : undefined,
-                  })
-                  .on("click", ComposerMessage.Submitted())
-                  .children(icon(h, "arrow-up", styles.icon), "Send"),
+                h.div.class(styles.slotActions).children(
+                  h.button
+                    .class(styles.quiet)
+                    .attrs({
+                      type: "button",
+                      "aria-label": "Discard",
+                      "data-testid": "composer-ui/edit-discard",
+                    })
+                    .on("click", ComposerMessage.Dropped())
+                    .children(discardLabel(h)),
+                  h.button
+                    .class(styles.pill)
+                    .attrs({
+                      type: "button",
+                      "data-testid": "composer-ui/edit-send",
+                      disabled:
+                        blocked || (held.text.trim() === "" && held.images.length === 0)
+                          ? ""
+                          : undefined,
+                    })
+                    .on("click", ComposerMessage.Submitted())
+                    .children(icon(h, "arrow-up", styles.icon), "Send"),
+                ),
                 pager,
               ),
             ]),

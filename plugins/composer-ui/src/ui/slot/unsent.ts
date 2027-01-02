@@ -3,11 +3,17 @@ import type * as View from "effect/ui/View";
 import type * as Html from "effect/ui/html/Html";
 import type { InputId } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
-import type { Draft, DraftMessage } from "@usepico/ui/client";
+import { type Draft, type DraftMessage, icon } from "@usepico/ui/client";
 import { CopiedChips, withChips } from "../chip/chip.ts";
 import styles from "../composer.module.css";
-import { hasContent } from "../draft.ts";
+import { hasContent, turnsElsewhere } from "../draft.ts";
 import { Recorded, thumbnail } from "../device.ts";
+
+// The words Discard, or only its icon where the panel is narrow.
+export const discardLabel = <M>(h: Html.H<M>) => [
+  icon(h, "x", styles.discardIcon),
+  h.span.class(styles.discardText).children("Discard"),
+];
 
 const reasonOf = ({ state }: DraftMessage) =>
   state._tag === "Failed" ? state.reason : "the window closed before pico answered";
@@ -35,6 +41,7 @@ export const unsentMessages = <M>(
     const { id, text, images, state } = message;
     if (state._tag === "Sending" || !hasContent(message) || message.continues?.at !== undefined)
       return [];
+    const waiting = turnsElsewhere(draft, message);
     return h.div
       .key(id)
       .class(styles.unsent)
@@ -56,7 +63,7 @@ export const unsentMessages = <M>(
             .children(...withChips(h, text, id)),
         h.button
           .class(styles.secondary)
-          .attr("type", "button")
+          .attrs({ type: "button", disabled: waiting ? "" : undefined })
           .on("click", retried(id))
           .children("Retry"),
         h.button
@@ -78,9 +85,12 @@ export const unsentBubble = <M, R>(
     retried,
     discarded,
     pager,
+    waiting,
   }: {
     readonly session: SessionId;
     readonly message: DraftMessage;
+    // Whether another message that takes the conversation back is on its way, which Retry waits for.
+    readonly waiting: boolean;
     readonly retried: (id: InputId) => M;
     readonly discarded: (id: InputId) => M;
     readonly pager: View.Input<M, R> | false;
@@ -108,20 +118,28 @@ export const unsentBubble = <M, R>(
         .attr("role", "alert")
         .children(`Sending failed: ${reasonOf(message)}`),
     state._tag !== "Sending" &&
-      h.div
-        .class(styles.slotRow)
-        .children(
+      h.div.class(styles.slotRow).children(
+        h.div.class(styles.slotActions).children(
           h.button
             .class(styles.quiet)
-            .attrs({ type: "button", "data-testid": "composer-ui/unsent-discard" })
+            .attrs({
+              type: "button",
+              "aria-label": "Discard",
+              "data-testid": "composer-ui/unsent-discard",
+            })
             .on("click", discarded(id))
-            .children("Discard"),
+            .children(discardLabel(h)),
           h.button
             .class(styles.pill)
-            .attrs({ type: "button", "data-testid": "composer-ui/unsent-retry" })
+            .attrs({
+              type: "button",
+              "data-testid": "composer-ui/unsent-retry",
+              disabled: waiting ? "" : undefined,
+            })
             .on("click", retried(id))
             .children("Retry"),
-          pager,
         ),
+        pager,
+      ),
   ];
 };

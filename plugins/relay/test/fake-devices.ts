@@ -37,6 +37,7 @@ export const fakeDevices = Effect.gen(function* () {
     setup: () =>
       Effect.succeed({
         offer: { run: () => Effect.die("the fake offers no link") },
+        host: { run: () => Effect.die("the fake says nothing of the host") },
         devices: { run: () => Effect.succeed([]) },
         watch: { run: () => Effect.succeed(Stream.empty) },
         revoke: { run: () => Effect.succeed(null) },

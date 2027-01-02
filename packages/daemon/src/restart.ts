@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import type * as Host from "@usepico/host";
 import { ActionFailed, Plugin } from "@usepico/kernel-api";
 import type { Started } from "@usepico/page-build/page";
-import { phoneFile, phonePage } from "@usepico/page-build/phone-page";
+import { shellFile, shellPage } from "@usepico/page-build/shell-page";
 import { DaemonApi, Restarting } from "./api.ts";
 
 export class Restart extends Schema.TaggedError<Restart, { readonly brand: unique symbol }>()(
@@ -64,9 +64,9 @@ export const daemonPlugin = (
             ),
         },
         page: {
-          run: () =>
+          run: ({ shell = "phone" }) =>
             Effect.flatMap(started, ({ page }) =>
-              inHome(phonePage(home, page)).pipe(
+              inHome(shellPage(home, page, shell)).pipe(
                 Effect.flatMap((found) =>
                   found === undefined
                     ? ActionFailed.failed(
@@ -78,8 +78,8 @@ export const daemonPlugin = (
             ),
         },
         "page-file": {
-          run: ({ id, path }: { readonly id: string; readonly path: string }) =>
-            inHome(phoneFile(home, id, path)).pipe(
+          run: ({ id, path, shell = "phone" }) =>
+            inHome(shellFile(home, id, shell, path)).pipe(
               Effect.map((file) =>
                 file._tag === "File"
                   ? ({

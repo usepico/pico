@@ -14,6 +14,7 @@ the phone connects again  →  refused: revoked
 ## How it behaves
 
 - `pico/devices/offer` makes a link for one device. A new link replaces the last, and a restart of pico voids it.
+- `pico/devices/host` answers `{ hostId, hostName }` with no link and with no transport. A client uses `hostId` to tell whether two routes lead to the same pico.
 - Revoking ends the device's connections and keeps it out. The phone needs a new link to pair again.
 - A transport plugin such as [relay](../relay/README.md) carries the connection. Without one, `offer` fails. [Pairing and transports](docs/pairing.md) has the terms and the rules for such a plugin.
 - A device shows this pico as the computer's name. A pico home other than `~/.pico-next` adds `/` and its folder name, such as `name/pico-dev`.

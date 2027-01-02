@@ -8,6 +8,7 @@ export default Effect.gen(function* () {
   session TEXT NOT NULL,
   automation TEXT NOT NULL,
   payload TEXT NOT NULL,
+  start INTEGER NOT NULL,
   stopped INTEGER NOT NULL DEFAULT 0
 ) STRICT`;
 });

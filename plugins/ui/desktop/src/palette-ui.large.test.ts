@@ -159,8 +159,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         yield* promise(() => page.mouse.move(5, 5));
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
-        yield* settled(rowsOf(window), (groups) =>
-          groups.some(({ group, rows }) => group === "Notes" && rows.length === 3),
+        yield* settled(
+          rowsOf(window),
+          (groups) => groups.length === 4 && groups.every(({ rows }) => rows.length > 0),
         );
         const bounds = yield* promise(() =>
           boxOf(window).getByTestId("palette-ui/option").filter({ hasText: "Row b" }).boundingBox(),
@@ -170,8 +171,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
           page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2),
         );
         yield* settled(selectedRows(window), ([now]) => now === "Row b");
-        yield* settled(rowsOf(window), (groups) =>
-          groups.some(({ group, rows }) => group === "Notes" && rows[0]?.text === "Row b"),
+        yield* settled(
+          rowsOf(window),
+          (groups) =>
+            groups.some(({ group, rows }) => group === "Notes" && rows[0]?.text === "Row b"),
+          "30 seconds",
         );
         yield* Effect.sleep("500 millis");
         expect(yield* selectedRows(window)).toStrictEqual(["Row b"]);

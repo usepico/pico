@@ -11,7 +11,7 @@ import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcr
 import { UiApi } from "@usepico/ui/api";
 import { newUlid } from "@usepico/ulid";
 import { AskApi, AskData, askKind, type Question } from "./api.ts";
-import { kindsRead, newestRewind, openAsk, standing } from "./open.ts";
+import { answerOf, kindsRead, openAsk, rewindsAfter, standing } from "./open.ts";
 import { answerInvalid, answerMessage, asked, invalid, refusals } from "./text.ts";
 
 const group: ToolGroup = {
@@ -169,10 +169,13 @@ export const ask = Plugin.define(AskApi, {
               if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
                 return { _tag: "NoSession" } as const;
               const entries = yield* entriesOf(session);
-              const id = answerId(session, seq, newestRewind(entries, seq));
-              const state = standing(entries, seq, id);
+              const ids = rewindsAfter(entries, seq).map((rewind) =>
+                answerId(session, seq, rewind),
+              );
+              const id = ids.at(-1) ?? answerId(session, seq, 0);
+              const state = standing(entries, seq, ids);
               if (state._tag === "Closed") {
-                const sent = entries.find(({ kind, key }) => kind === "input" && key === id);
+                const sent = answerOf(entries, ids);
                 return state.reason === "answered" && sent !== undefined
                   ? ({ _tag: "Sent", seq: sent.seq } as const)
                   : ({

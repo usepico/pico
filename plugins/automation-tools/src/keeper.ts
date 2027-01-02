@@ -87,7 +87,13 @@ export const keeper = (store: Store) => {
       const recorded = yield* retried(
         Actions.call(
           JobsApi.actions.start,
-          { id, session, title: automation, cancel: AutomationToolsApi.actions.cancel.name },
+          {
+            id,
+            session,
+            title: automation,
+            start: start.start,
+            cancel: AutomationToolsApi.actions.cancel.name,
+          },
           options,
         ),
       );

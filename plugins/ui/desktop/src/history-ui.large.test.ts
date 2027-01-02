@@ -532,9 +532,16 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
           session: layoutId,
           where: { _tag: "In", field: "kind", values: ["input"] },
         } as never)) as { entries: ReadonlyArray<{ seq: number }> };
+        const beforeFirst = (yield* script("pico/transcript/read", {
+          session: layoutId,
+          before: entries.entries[0]?.seq,
+          order: "desc",
+          limit: 1,
+        } as never)) as { entries: ReadonlyArray<{ seq: number }> };
         yield* script("pico/rewind/to", {
           session: layoutId,
-          input: entries.entries[0]?.seq,
+          id: "01KDVDNAZ9GMVY4WD7SYREWND1",
+          after: beforeFirst.entries[0]?.seq,
         } as never);
         const after = "Did the rewind go through?";
         yield* script("pico/transcript/write", {

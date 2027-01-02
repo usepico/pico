@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Kernel } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   asUi,
   begin,
@@ -27,6 +27,62 @@ const { start, finish } = JobsApi.actions;
 
 describe("start and finish", () => {
   it.effect(
+    "start records the seq the plugin gives, which may be behind the session's newest entry; a seq beyond the newest entry fails and records no job, except that a session that is gone answers NoSession and an id already recorded answers Duplicate with its first seq",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            const { last } = yield* Actions.call(TranscriptApi.actions.read, {
+              session: S1,
+              limit: 1,
+            });
+            const newest = last ?? Seq.make(0);
+            const behind = yield* begin({
+              id: J1,
+              session: S1,
+              title: "bun test",
+              start: Seq.make(0),
+            });
+            const beyond = yield* Kernel.call("acme/worker/begin", {
+              id: J2,
+              session: S1,
+              title: "bun lint",
+              start: newest + 1,
+            });
+            const again = yield* begin({
+              id: J1,
+              session: S1,
+              title: "bun test",
+              start: Seq.make(newest + 5),
+            });
+            const gone = yield* begin({
+              id: J3,
+              session: S2,
+              title: "bun build",
+              start: Seq.make(9),
+            });
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            return { newest, behind, beyond, again, gone, listed: listed.jobs };
+          }),
+        );
+        expect(seen.newest).toBeGreaterThan(0);
+        expect(seen.behind).toStrictEqual({ _tag: "Started" });
+        expect(seen.beyond).toMatchObject({
+          _tag: "Failure",
+          message: `start ${seen.newest + 1} is beyond the session's newest entry ${seen.newest}; pass the seq of the session's newest entry when the work began`,
+        });
+        expect(seen.again).toMatchObject({ _tag: "Duplicate", job: { id: J1, start: 0 } });
+        expect(seen.gone).toStrictEqual({ _tag: "NoSession" });
+        expect(seen.listed.map(({ id, start }) => ({ id, start }))).toStrictEqual([
+          { id: J1, start: 0 },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs; start fails when cancel names no action of the plugin that starts the job, and records no job, but answers Duplicate for an id that exists",
     () =>
       Effect.gen(function* () {
@@ -43,6 +99,7 @@ describe("start and finish", () => {
                 id,
                 session: S1,
                 title: "bun lint",
+                start: Seq.make(1),
                 cancel: "acme/worker/stop",
               } as typeof start.input.Type);
             const duplicate = yield* foreign(J1);
@@ -153,7 +210,7 @@ describe("start and finish", () => {
   );
 
   it.effect(
-    "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position",
+    "start lists the seq the plugin gave, 0 for a session with no entry, and a second start of the same id keeps the first seq",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;

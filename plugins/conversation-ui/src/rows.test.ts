@@ -37,12 +37,12 @@ const folded = (entries: ReadonlyArray<Entry>) => foldRows(seedRows(entries));
 
 describe("the seed rows", () => {
   it("are one row of pico/conversation-ui/entry for each entry, keyed by its seq, with its kind, key, at and data", () => {
-    expect(seedRows([entry(4, 1000, "rewind", { input: 2 }), input(5, 2000, "hi")])).toStrictEqual([
+    expect(seedRows([entry(4, 1000, "rewind", { after: 1 }), input(5, 2000, "hi")])).toStrictEqual([
       {
         key: "4",
         type: "pico/conversation-ui/entry",
         seqs: [4],
-        data: { kind: "rewind", key: null, at: 1000, data: { input: 2 } },
+        data: { kind: "rewind", key: null, at: 1000, data: { after: 1 } },
       },
       {
         key: "5",
@@ -300,7 +300,7 @@ describe("pico/conversation-ui's init handler", () => {
       entry(1, 0, "run-end", { _tag: "Interrupted" }),
       entry(2, 0, "run-end", { _tag: "Failed", error: "the model is gone" }),
       input(3, 0, "job done", true),
-      entry(4, 0, "rewind", { input: 1 }),
+      entry(4, 0, "rewind", { after: 0 }),
       entry(5, 0, "input", { text: 3 }, "01KDVDNAZ9GMVY4WD7SY5WW005"),
       entry(6, 0, "model-result", {
         _tag: "Error",
@@ -471,7 +471,7 @@ describe("pico/conversation-ui's init handler", () => {
       reply(2, 2000, [call("a")]),
       entry(3, 2500, "resume", {}),
       entry(4, 3000, "tool-result", { call: "a", failed: false, text: "one" }),
-      entry(5, 4000, "rewind", { input: 1 }),
+      entry(5, 4000, "rewind", { after: 0 }),
       reply(6, 5000, [call("b")]),
       entry(7, 6000, "tool-result", { call: "b", failed: false, text: "two" }),
       reply(8, 7000, [call("c")]),
@@ -559,9 +559,9 @@ describe("pico/conversation-ui's init handler", () => {
 
 describe("a row no plugin draws", () => {
   it("shows as one line: an entry's kind and data, or the row's type and data", () => {
-    const [seed] = seedRows([entry(4, 0, "rewind", { input: 2 })]);
+    const [seed] = seedRows([entry(4, 0, "rewind", { after: 1 })]);
     if (seed === undefined) throw new Error("no seed");
-    expect(textOf(seed)).toBe('rewind: {"input":2}');
+    expect(textOf(seed)).toBe('rewind: {"after":1}');
     expect(textOf(row("x", "acme/notes-ui/notes", [4], ["a", "b"]))).toBe(
       'acme/notes-ui/notes: ["a","b"]',
     );

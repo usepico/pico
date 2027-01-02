@@ -17,6 +17,7 @@ import { AutomationApi } from "@usepico/automation/api";
 import { JobId, JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolsApi } from "@usepico/tools/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { AutomationToolsApi } from "./api.ts";
 import { automationsGroup } from "./group.ts";
@@ -36,7 +37,7 @@ import { openStore } from "./store.ts";
 type RootServices = Actions | Uses<typeof AutomationApi.name> | Uses<typeof JobsApi.name>;
 
 export const automationTools = Plugin.define(AutomationToolsApi, {
-  requires: [KernelApi, AutomationApi, JobsApi, LoopApi, ToolsApi],
+  requires: [KernelApi, AutomationApi, JobsApi, LoopApi, ToolsApi, TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
@@ -85,11 +86,15 @@ export const automationTools = Plugin.define(AutomationToolsApi, {
         start: {
           run: ({ automation, payload, session }) =>
             Effect.gen(function* () {
+              const { last } = yield* Actions.call(TranscriptApi.actions.read, {
+                session,
+                limit: 1,
+              });
               const id = JobId.make(yield* newUlid);
               const answered = yield* Deferred.make<Answer>();
               const answer = yield* Effect.uninterruptibleMask((restore) =>
                 Effect.gen(function* () {
-                  const begun = { id, session, automation, payload };
+                  const begun = { id, session, automation, payload, start: last ?? Seq.make(0) };
                   yield* store.insert(begun);
                   yield* inBackground(keep(begun, answered));
                   return yield* Effect.onInterrupt(restore(Deferred.await(answered)), () =>

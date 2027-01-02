@@ -37,6 +37,30 @@ it.effect(
     }),
 );
 
+it.effect("names the chip of a file with brackets or a percent sign by the file's name", () =>
+  Effect.gen(function* () {
+    const double = yield* daemonDouble;
+    const names = ["[id].tsx", "100%.md"];
+    const marked = [
+      "[@%5Bid%5D.tsx](mention:acme/words/word?id=%5Bid%5D.tsx)",
+      "[@100%25.md](mention:acme/words/word?id=100.md)",
+    ];
+    yield* double.commit([
+      entry(
+        s1,
+        "input",
+        { from: "pico/server", text: marked.join(" ") },
+        "01KDVDNAZ9GMVY4WD7SY5WV002",
+      ),
+    ]);
+    const { element } = yield* show(double, s1);
+    const chips = () => [...element.querySelectorAll('[aria-label="User"] [data-mention]')];
+    yield* settled(() => chips().length === 2);
+    expect(chips().map((chip) => chip.getAttribute("aria-label"))).toStrictEqual(names);
+    expect(chips().map((chip) => chip.textContent)).toStrictEqual(names.map((name) => `@${name}`));
+  }),
+);
+
 it.effect(
   "gives the marker of a chip when a selection across it is copied, so that a paste gives the chip back",
   () =>

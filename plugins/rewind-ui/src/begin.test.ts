@@ -94,9 +94,13 @@ describe("the newest message of the user", () => {
   it("is the last input that is no notice, and none when every message was taken back", () => {
     expect(newestMessage(held)?.seq).toBe(5);
     expect(newestMessage([held[3] as Entry])).toBeUndefined();
-    const rewind = at(7, "rewind", { input: 5 });
+    const rewind = at(7, "rewind", { after: 4 });
     expect(newestMessage([...held, rewind])?.seq).toBe(2);
-    expect(newestMessage([...held, rewind, at(8, "rewind", { input: 2 })])).toBeUndefined();
+    const everything = at(8, "rewind", { after: 1 });
+    expect(newestMessage([...held, rewind, everything])).toBeUndefined();
+    expect(newestMessage([...held, rewind, everything, at(9, "rewind", { after: 7 })])?.seq).toBe(
+      2,
+    );
     expect(newestMessage([])).toBeUndefined();
   });
 });

@@ -13,6 +13,7 @@
     "@usepico/loop": "workspace:*",
     "@usepico/mentions": "workspace:*",
     "@usepico/models": "workspace:*",
+    "@usepico/rewind": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/settings": "workspace:*",
     "@usepico/transcript": "workspace:*",

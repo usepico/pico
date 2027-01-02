@@ -4,15 +4,15 @@ import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { runRefusingTools } from "@usepico/completion/api";
 import { textOf } from "@usepico/models/api";
-import { markerKind } from "@usepico/rewind/api";
+import { hiddenFrom, rangesOf } from "@usepico/rewind/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { DropReason } from "./api.ts";
 import { Compaction, compactionKind } from "./entry.ts";
+import { hiddenOn, newestCompaction, rewindsOf } from "./line.ts";
 import { refusalText, summarizeText, userMessage } from "./prompt.ts";
 
 type Rendered = Exclude<typeof LoopApi.actions.render.output.Type, { readonly _tag: "NoSession" }>;
 
-const isRewind = Schema.is(Schema.Struct({ input: Seq }));
 const isCompaction = Schema.is(Compaction);
 
 const summarize = (session: SessionId, rendered: Rendered) =>
@@ -39,27 +39,36 @@ const summarize = (session: SessionId, rendered: Rendered) =>
 const read = (input: typeof TranscriptApi.actions.read.input.Type) =>
   Actions.call(TranscriptApi.actions.read, input);
 
-const marksIn = (session: SessionId, after: Seq | null) =>
+// Whether the conversation still holds what the line held when the summary began: that is so when the
+// entry at through, a rewind included, is still on the line, since the line up to it is then the same.
+const dropReason = (
+  rewinds: ReadonlyArray<Entry>,
+  compactions: ReadonlyArray<Entry>,
+  through: Seq,
+): DropReason | undefined => {
+  const now = rangesOf(rewinds);
+  if (hiddenFrom(now, through) !== undefined) return "Rewound";
+  return compactions.some(({ seq }) => hiddenFrom(now, seq) === undefined)
+    ? "Superseded"
+    : undefined;
+};
+
+const sinceStart = (session: SessionId, after: Seq | null) =>
   Effect.gen(function* () {
-    const marks: Array<Entry> = [];
+    const { last } = yield* read({ session, order: "desc", limit: 1 });
+    const rewinds = yield* rewindsOf(session);
+    const compactions: Array<Entry> = [];
     while (true) {
-      const from = marks.at(-1)?.seq ?? after;
+      const from = compactions.at(-1)?.seq ?? after;
       const page = yield* read({
         session,
-        where: { _tag: "In", field: "kind", values: [markerKind, compactionKind] },
+        where: { _tag: "In", field: "kind", values: [compactionKind] },
         ...(from === null ? {} : { after: from }),
       });
-      if (page.entries.length === 0) return { marks, last: page.last };
-      marks.push(...page.entries);
+      if (page.entries.length === 0) return { rewinds, compactions, last };
+      compactions.push(...page.entries);
     }
   });
-
-const dropReason = (marks: ReadonlyArray<Entry>, through: Seq): DropReason | undefined =>
-  marks.some(({ kind, data }) => kind === markerKind && isRewind(data) && data.input <= through)
-    ? "Rewound"
-    : marks.some(({ kind }) => kind === compactionKind)
-      ? "Superseded"
-      : undefined;
 
 const dropped = (reason: DropReason) => ({ _tag: "Dropped", reason }) as const;
 
@@ -73,8 +82,8 @@ interface Start {
 const write = (session: SessionId, start: Start, compaction: Compaction) =>
   Effect.gen(function* () {
     while (true) {
-      const { marks, last } = yield* marksIn(session, start.last);
-      const reason = dropReason(marks, compaction.upTo);
+      const { rewinds, compactions, last } = yield* sinceStart(session, start.last);
+      const reason = dropReason(rewinds, compactions, compaction.upTo);
       if (reason !== undefined) return dropped(reason);
       const written = yield* Actions.call(TranscriptApi.actions.write, {
         session,
@@ -96,19 +105,13 @@ const write = (session: SessionId, start: Start, compaction: Compaction) =>
     }
   });
 
-// Whether the session's newest compaction already summarizes everything up to through, as when
+// Whether the conversation's newest compaction already summarizes everything up to through, as when
 // through is a reply's seen that came before that compaction was written.
 const covered = (session: SessionId, through: Seq) =>
-  Effect.map(
-    read({
-      session,
-      where: { _tag: "In", field: "kind", values: [compactionKind] },
-      order: "desc",
-      limit: 1,
-    }),
-    ({ entries: [newest] }) =>
-      newest !== undefined && isCompaction(newest.data) && newest.data.upTo >= through,
-  );
+  Effect.gen(function* () {
+    const newest = yield* newestCompaction(session, yield* hiddenOn(session));
+    return newest !== undefined && isCompaction(newest.data) && newest.data.upTo >= through;
+  });
 
 export const compactSession = (session: SessionId) =>
   Effect.gen(function* () {
@@ -117,7 +120,8 @@ export const compactSession = (session: SessionId) =>
     if ("_tag" in rendered) return rendered;
     if (!rendered.messages.some(({ role }) => role === "assistant"))
       return { _tag: "Empty" } as const;
-    const early = dropReason((yield* marksIn(session, started)).marks, rendered.through);
+    const since = yield* sinceStart(session, started);
+    const early = dropReason(since.rewinds, since.compactions, rendered.through);
     if (early !== undefined) return dropped(early);
     if (yield* covered(session, rendered.through)) return { _tag: "Empty" } as const;
     const summary = yield* summarize(session, rendered);

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
 import { SessionId } from "@usepico/transcript/api";
+import { announcing } from "./announcing.ts";
 import { arrive } from "./arrive.ts";
 import { holding } from "./hold.ts";
 import { keepInPlace } from "../motion.ts";
@@ -22,6 +23,7 @@ export const Scroller = Mount.make(
           turning(scroller),
           focusingForEdit(scroller),
           honouringHeir(scroller, session),
+          announcing(scroller, session),
         ],
         {
           concurrency: "unbounded",

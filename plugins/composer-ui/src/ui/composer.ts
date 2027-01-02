@@ -11,7 +11,7 @@ import { Seq, SessionId } from "@usepico/transcript/api";
 import { Composer, ComposerEvent, PanelView } from "../api.ts";
 import styles from "./composer.module.css";
 import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
-import { asksForWorkspace, needsModel } from "./draft.ts";
+import { asksForWorkspace, needsModel, isTurning } from "./draft.ts";
 import { editAt } from "@usepico/ui/client";
 import { LineOf, noLine, ShownLine } from "./slot/line.ts";
 import { Recorded } from "./device.ts";
@@ -208,9 +208,7 @@ export const ComposerView = Html.component({
     const noModel = needsModel(draft) ? h.id("no-model") : undefined;
     // A message that turns the conversation is on its way, or the slot on screen holds one that is not
     // in the session: the next send would take the wrong line back.
-    const turning = draft.messages.some(
-      ({ continues, state }) => continues !== undefined && state._tag === "Sending",
-    );
+    const turning = isTurning(draft);
     const describedBy =
       noModel ?? (edit === undefined && line.version !== null ? continuesId(session) : undefined);
     const sendProps = {

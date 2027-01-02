@@ -30,6 +30,7 @@ import { isImage, notAnImage, notAttached } from "./attaching.ts";
 import {
   fail,
   retry,
+  isTurning,
   submit,
   submitEdit,
   withoutEditImage,
@@ -277,10 +278,7 @@ export const drafts = ChangeDraft.toLayer(
           Effect.gen(function* () {
             yield* refuse(session, () => []);
             const id = InputId.make(yield* newUlid);
-            const blocked = (yield* held.of(session)).messages.some(
-              ({ continues, state }) => continues !== undefined && state._tag === "Sending",
-            );
-            if (blocked) return;
+            if (isTurning(yield* held.of(session))) return;
             const from =
               edit === undefined ? undefined : editAt(yield* held.of(session), edit.place)?.from;
             const after = from === undefined ? undefined : yield* lines.before(session, from);

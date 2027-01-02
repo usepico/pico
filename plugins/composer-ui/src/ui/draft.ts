@@ -101,6 +101,10 @@ export const submitEdit = (
   });
 };
 
+// Whether a message that takes the conversation back is on its way.
+export const isTurning = ({ messages }: Pick<Draft, "messages">) =>
+  messages.some(({ continues, state }) => continues !== undefined && state._tag === "Sending");
+
 // Whether another message that takes the conversation back is on its way: this one's take-back would
 // take that message's new version back.
 export const turnsElsewhere = ({ messages }: Pick<Draft, "messages">, message: DraftMessage) =>

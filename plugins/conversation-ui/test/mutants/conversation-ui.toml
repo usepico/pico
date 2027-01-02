@@ -3697,7 +3697,7 @@ catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = 
 
 [[mutant]]
 id = 'conversation-ui: the announcement of a turn is not shown'
-file = 'plugins/conversation-ui/src/ui/rows/slot.ts'
+file = 'plugins/conversation-ui/src/ui/scroll/announcing.ts'
 find = 'Stream.map((line) => line.announcement ?? ""),'
 replace = 'Stream.map(() => ""),'
 catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "changes the text of the announcement in a node that stays when an arrow turns" }

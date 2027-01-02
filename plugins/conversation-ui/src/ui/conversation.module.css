@@ -16,16 +16,6 @@
     calc(-1 * var(--pad-left));
 }
 
-.announcement {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .scroller {
   anchor-name: --conversation-scroller;
   flex: 1 1 auto;

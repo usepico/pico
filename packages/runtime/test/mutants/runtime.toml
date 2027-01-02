@@ -998,13 +998,6 @@ replace = ''
 catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "restart of a stopped pico with a pico.toml that a start fails on starts it restricted, names the file and the problem, and leaves the file as it was" }
 
 [[mutant]]
-id = 'runtime: a rollback text leaves out the last lines of a start'
-file = 'packages/runtime/src/lifecycle/rollback.ts'
-find = "...record.failures.flatMap((failure, index) =>"
-replace = "...record.failures.flatMap((failure, index) => [`- Start ${index + 1} ${failure.ended}`]), ...record.failures.flatMap((failure, index) =>"
-catcher = { test = 'packages/runtime/src/lifecycle/rollback.test.ts', title = 'names the version, what it rolled back to, each start with its problems or last lines, and where the record is' }
-
-[[mutant]]
 id = 'runtime: start prints no rollback text'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'yield* Console.error(yield* rollbackMessage(target.home, rolledBack.value, file));'

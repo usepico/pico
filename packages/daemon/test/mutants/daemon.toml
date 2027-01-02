@@ -733,3 +733,10 @@ file = 'packages/daemon/src/failed-starts.ts'
 find = 'pico-launcher left no record of why.'
 replace = 'pico-launcher left a record.'
 catcher = { test = 'packages/daemon/src/failed-starts.test.ts', title = 'says there is no record when the file is missing, empty or unreadable' }
+
+[[mutant]]
+id = 'daemon: a rollback text leaves out the start that failed'
+file = 'packages/daemon/src/failed-starts.ts'
+find = '...record.failures.flatMap((failure, index) =>'
+replace = '...record.failures.slice(1).flatMap((failure, index) =>'
+catcher = { test = 'packages/daemon/src/failed-starts.test.ts', title = 'names the version, what it rolled back to, each start with its problems or last lines, and where the record is' }

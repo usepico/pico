@@ -54,3 +54,34 @@ export const restrictedReason = (home: string) =>
       () => `pico runs restricted, and pico-launcher left no record of why. ${wayOut}.`,
     ),
   );
+
+// state/rolled-back.json, which pico-launcher writes when it rolls a version back.
+const RolledBack = Schema.fromJsonString(
+  Schema.Struct({
+    version: Schema.String,
+    rolledBackTo: Schema.String,
+    at: Schema.String,
+    failures: Schema.Array(FailedStart),
+  }),
+);
+
+const decodeRolledBack = Schema.decodeEffect(RolledBack);
+
+export const rollbackMessage = (text: string, file: string, log: string) =>
+  Effect.gen(function* () {
+    const record = yield* decodeRolledBack(text);
+    return [
+      `usepico: ${record.version} did not start and was rolled back to ${record.rolledBackTo}. Its starts, oldest first:`,
+      ...record.failures.flatMap((failure, index) =>
+        failedStartLines(
+          failure,
+          `${failure.restricted ? "Restricted" : "Normal"} start ${index + 1}`,
+        ),
+      ),
+      `The record is ${file}. The output of pico-launcher is in ${log}.`,
+    ].join("\n");
+  }).pipe(
+    Effect.orElseSucceed(
+      () => `usepico: a version was rolled back, but its record ${file} does not read as one`,
+    ),
+  );

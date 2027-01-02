@@ -6,10 +6,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { rollbackMessage } from "@usepico/daemon/failed-starts";
 import { pluginsOff } from "@usepico/daemon/plugins-off";
 import { pluginsOffText } from "@usepico/daemon/plugins-off-text";
 import { launcherStatus, type LauncherStatus, spawnBackground } from "./launcher.ts";
-import { rollbackMessage, rollbackText } from "./rollback.ts";
+import { rollbackFile, rollbackText } from "./rollback.ts";
 import { untilStopped } from "./stop.ts";
 import { ExitCode, ExitWith, failWith, type Target } from "./target.ts";
 
@@ -189,7 +190,9 @@ export const start = (target: Target) =>
       yield* Console.log(`pico is running: ${running(status)}`);
       const rolledBack = yield* rollbackText(target.home);
       if (Option.isSome(rolledBack) && rolledBack.value !== Option.getOrUndefined(rolledBackBefore))
-        yield* Console.error(yield* rollbackMessage(target.home, rolledBack.value, file));
+        yield* Console.error(
+          yield* rollbackMessage(rolledBack.value, yield* rollbackFile(target.home), file),
+        );
       const daemon = status.launcher?.daemon;
       if (daemon != null) yield* showPluginsOff(target.home, daemon.pid);
     }),

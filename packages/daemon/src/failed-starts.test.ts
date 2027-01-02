@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as FileSystem from "effect/FileSystem";
-import { restrictedReason } from "@usepico/daemon/failed-starts";
+import { restrictedReason, rollbackMessage } from "@usepico/daemon/failed-starts";
 
 const home = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped()).pipe(
   Effect.provide(BunFileSystem.layer),
@@ -88,6 +88,51 @@ describe("the reason a restricted start gives", () => {
       expect(yield* reasonFor(undefined)).toBe(general);
       expect(yield* reasonFor([])).toBe(general);
       expect(yield* reasonFor('{ "failures": [1] }')).toBe(general);
+    }),
+  );
+});
+
+const rolledBack = JSON.stringify({
+  version: "v2",
+  rolledBackTo: "v1",
+  at: "2027-01-01T00:00:00.000Z",
+  failures: [
+    start({
+      ended: "exited with code 79 before it was ready",
+      code: 79,
+      problems: ["tool x is in both a and b"],
+    }),
+    start({
+      restricted: true,
+      ended: "exited with code 1 before it was ready",
+      lines: ["TypeError: y"],
+    }),
+  ],
+});
+
+describe("the text of a rollback", () => {
+  it.effect(
+    "names the version, what it rolled back to, each start with its problems or last lines, and where the record is",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* rollbackMessage(rolledBack, "/h/state/rolled-back.json", "/h/logs/l.log")).toBe(
+          [
+            "usepico: v2 did not start and was rolled back to v1. Its starts, oldest first:",
+            "- Normal start 1 exited with code 79 before it was ready:",
+            "  - tool x is in both a and b",
+            "- Restricted start 2 exited with code 1 before it was ready:",
+            "  | TypeError: y",
+            "The record is /h/state/rolled-back.json. The output of pico-launcher is in /h/logs/l.log.",
+          ].join("\n"),
+        );
+      }),
+  );
+
+  it.effect("says the record does not read when it is not one", () =>
+    Effect.gen(function* () {
+      expect(yield* rollbackMessage("{}", "/h/state/rolled-back.json", "/h/logs/l.log")).toBe(
+        "usepico: a version was rolled back, but its record /h/state/rolled-back.json does not read as one",
+      );
     }),
   );
 });

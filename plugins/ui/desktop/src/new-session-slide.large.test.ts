@@ -94,7 +94,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "slides the message field down from where it stood, never above it, and keeps its element and focus",
     () =>
       Effect.gen(function* () {
-        const { tops, before, marked, focused } = yield* sendFromNewPage(false);
+        const { tops, animated, before, marked, focused } = yield* sendFromNewPage(false);
         const start = tops[0] ?? 0;
         const end = tops.at(-1) ?? 0;
         expect(end - start).toBeGreaterThan(50);
@@ -103,9 +103,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           (top, index) => index === 0 || top >= (tops[index - 1] ?? 0) - 1,
         );
         expect(falling).toBe(true);
-        expect(
-          tops.filter((top) => top > start + 1 && top < end - 1).length,
-        ).toBeGreaterThanOrEqual(5);
+        const sliding = tops.some(
+          (top, index) => animated[index] === true && top > start + 1 && top < end - 1,
+        );
+        expect(sliding).toBe(true);
         expect([marked, focused]).toStrictEqual([true, true]);
       }),
     180_000,

@@ -142,31 +142,44 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "sends an Enter that waited for a slow answer to its own session once, and sends nothing to the session that showed within a second",
+    "sends an Enter that waited a second for a slow answer to its own session once, and sends nothing when the field goes to another session within that second",
     () =>
       Effect.gen(function* () {
-        const { home, window } = yield* opened();
+        const { home, window, field } = yield* opened();
         const { page } = window;
-        yield* open(window, b);
-        yield* open(window, a);
+        // A reload right after a change of tab can bring back the tab from before (#833), so a is opened again after it.
         yield* slowPico(window, 700);
-        yield* promise(() => conversation(window, a).field.click());
+        yield* open(window, a);
+        yield* promise(() => sessionRow(window, b).waitFor());
+
+        yield* promise(() => field.click());
         yield* promise(() => page.keyboard.type("@kelp"));
         yield* promise(() => page.keyboard.press("Enter"));
-        yield* promise(() => sessionRow(window, b).click());
-        yield* promise(() => conversation(window, b).field.waitFor());
         yield* settled(inputsOf(home.home, a), (all) => all.length === 1, "20 seconds");
-        yield* promise(() => page.waitForTimeout(3000));
-        const sentToA = yield* inputsOf(home.home, a);
-        const sentToB = yield* inputsOf(home.home, b);
-        expect(sentToA).toStrictEqual(["@kelp +0"]);
-        expect(sentToB).toStrictEqual([]);
-        console.warn(
-          "RUN slow answer, Enter, another session: session a got",
-          Bun.inspect(sentToA),
-          "session b got",
-          Bun.inspect(sentToB),
+        yield* settled(shapeOf(field), (text) => text === "");
+        expect(yield* inputsOf(home.home, a)).toStrictEqual(["@kelp +0"]);
+
+        // The page itself leaves for b as the Enter is handled, so that no slow runner can make it late.
+        yield* promise(() => field.click());
+        yield* promise(() => page.keyboard.type("@kelp"));
+        yield* promise(() =>
+          page.evaluate((row) => {
+            addEventListener(
+              "keydown",
+              (event: KeyboardEvent) => {
+                if (event.key === "Enter") document.querySelector<HTMLElement>(row)?.click();
+              },
+              { once: true },
+            );
+          }, `[data-testid="workspaces-ui/session-opener"][data-session="${b}"]`),
         );
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() => conversation(window, b).field.waitFor());
+        yield* promise(() => page.waitForTimeout(3000));
+        yield* promise(() => sessionRow(window, a).click());
+        yield* settled(shapeOf(field), (text) => text === "@kelp");
+        expect(yield* inputsOf(home.home, a)).toStrictEqual(["@kelp +0"]);
+        expect(yield* inputsOf(home.home, b)).toStrictEqual([]);
       }).pipe(Effect.scoped),
     240_000,
   );

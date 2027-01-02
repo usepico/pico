@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import { optionLabeled } from "../test/mention-options.ts";
 import { a, inputsOf } from "../test/drafts.ts";
 import { BuiltApp } from "../test/electron.ts";
-import { promise, settled } from "../test/layout-window.ts";
+import { promise, settled, textsInRows } from "../test/layout-window.ts";
 import {
   closed,
   explained,
@@ -171,11 +171,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const body = (text ?? "").slice(0, (text ?? "").indexOf("<mention"));
         for (const name of ["[id].tsx", "100%.md"]) expect(body, name).toContain(`@${name}`);
         const sentChips = yield* settled(
-          promise(() =>
-            page
-              .getByTestId("conversation-ui/user-bubble")
-              .getByTestId("composer-ui/chip")
-              .allInnerTexts(),
+          textsInRows(
+            page.getByTestId("conversation-ui/user-bubble").getByTestId("composer-ui/chip"),
           ),
           (shown) => shown.length === names.length,
         );

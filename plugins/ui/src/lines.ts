@@ -332,7 +332,7 @@ export const lineFor = (
 };
 
 // What is said of the version a pager shows.
-export const announcementOf = ({ at, of, draft }: Pager) =>
+const announcementOf = ({ at, of, draft }: Pager) =>
   `Version ${at} of ${of}${draft ? ", not sent" : ""}`;
 
 // The window's view of each session, and the line it shows: cut from the session's entries before any

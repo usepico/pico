@@ -527,11 +527,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_restricted_
 [[mutant]]
 id = 'a rollback writes no record'
 file = 'packages/launcher/src/launcher.rs'
-find = 'if let (Some(rolled_back), Some(current)) = (&rolled_back, &current) {'
-replace = '''
-if let (Some(rolled_back), Some(current)) = (&rolled_back, &current)
-            && false
-        {'''
+find = '&& let Err(why) = failure::write_rollback('
+replace = '&& false && let Err(why) = failure::write_rollback('
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_rollback_leaves_a_record_with_each_start_and_what_it_printed_that_only_its_owner_reads' }
 
 [[mutant]]

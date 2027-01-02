@@ -215,15 +215,15 @@ impl Launcher {
         let current = read.current.clone();
         let (pick, rolled_back) = choose(&mut state, &mut self.failures)
             .ok_or_else(|| not_installed("names no current version"))?;
-        if let (Some(rolled_back), Some(current)) = (&rolled_back, &current) {
-            if let Err(why) = failure::write_rollback(
+        if let (Some(rolled_back), Some(current)) = (&rolled_back, &current)
+            && let Err(why) = failure::write_rollback(
                 &self.home,
                 &rolled_back.version,
                 current,
                 &rolled_back.failures,
-            ) {
-                self.output.note(format!("pico-launcher: {why}"));
-            }
+            )
+        {
+            self.output.note(format!("pico-launcher: {why}"));
         }
         if state != read {
             lock.write(&state)?;

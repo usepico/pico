@@ -2510,6 +2510,7 @@ find = '''      const onTouch = () => {
 replace = '''      const onTouch = () => {'''
 catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not put the place back once a finger is on the page" }
 
+[[mutant]]
 id = 'files-ui: a read leaves out the start of the part whatever it hashes to'
 file = 'plugins/files-ui/src/read.ts'
 find = 'hasher.copy().digest("hex") === prefix.hash'

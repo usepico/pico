@@ -1,9 +1,7 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as BunServices from "@effect/platform-bun/BunServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as TestClock from "effect/testing/TestClock";
 import {
   built,
   homeWith,
@@ -20,7 +18,6 @@ import {
   tempDir,
   writeFile,
 } from "../../test/runtime-process.ts";
-import { start } from "./start.ts";
 
 const running = [
   "starting pico for <home>",
@@ -609,7 +606,8 @@ esac
   );
 });
 
-// `usepico start` against a stub pico-launcher whose status the test writes, on a clock the test moves.
+// `usepico start` against a stub pico-launcher whose status the test writes while start waits. The
+// wait is two minutes, so the three cases run side by side and share the wait.
 describe("how long usepico start waits for the daemon", () => {
   const failed = {
     restricted: false,
@@ -619,113 +617,80 @@ describe("how long usepico start waits for the daemon", () => {
     lines: [],
   };
 
-  const stubbed = Effect.gen(function* () {
+  type Shown = {
+    readonly pid?: "LOOK";
+    readonly ready?: boolean;
+    readonly staged?: ReadonlyArray<object> | null;
+    readonly launcherFailures?: ReadonlyArray<object>;
+  };
+
+  // A home whose launcher shows the status in status.json, where LOOK is the number of looks so far.
+  const waiting = Effect.gen(function* () {
     const root = yield* tempDir;
     const launcher = `${root}/pico-launcher`;
     yield* writeFile(
       launcher,
       `#!/bin/sh
 echo >> "${root}/looks"
-looks=$(wc -l < "${root}/looks" | tr -d ' ')
-sed "s/LOOK/$looks/" "${root}/status.json"
+sed "s/LOOK/$(wc -l < "${root}/looks" | tr -d ' ')/" "${root}/status.json"
 `,
     );
     Bun.spawnSync(["chmod", "+x", launcher]);
-    const show = (fields: {
-      readonly pid?: number | "LOOK";
-      readonly ready?: boolean;
-      readonly staged?: ReadonlyArray<object> | null;
-      readonly launcherFailures?: ReadonlyArray<object>;
-    }) =>
+    const show = (shown: Shown) =>
       writeFile(
         `${root}/status.json`,
         JSON.stringify({
           current: "v1",
           previous: null,
-          staged: fields.staged == null ? null : { version: "v2", failures: fields.staged },
+          staged: shown.staged == null ? null : { version: "v2", failures: shown.staged },
           running: "v1",
           launcher: {
-            pid: fields.pid ?? 7,
-            daemon: fields.ready === true ? { pid: 8, ready: true } : null,
-            failures: fields.launcherFailures ?? [],
+            pid: shown.pid ?? 7,
+            daemon: shown.ready === true ? { pid: 8, ready: true } : null,
+            failures: shown.launcherFailures ?? [],
             stopping: false,
           },
           exited: null,
         }).replace('"LOOK"', "LOOK"),
       );
-    const looks = () => {
-      const text = Bun.spawnSync(["cat", `${root}/looks`]).stdout.toString();
-      return text.split("\n").length - 1;
-    };
-    let outcome: { readonly code: number } | "waiting" | "ready" = "waiting";
-    const begin = start({ home: `${root}/home`, launcher }).pipe(
-      Effect.match({
-        onSuccess: () => {
-          outcome = "ready";
-        },
-        onFailure: (error) => {
-          outcome = { code: error.code };
-        },
-      }),
-      Effect.provide(BunServices.layer),
-      Effect.forkChild,
-    );
-    // The clock moves 5 seconds, and the wait that it wakes looks at the status once.
-    const tick = Effect.gen(function* () {
-      const before = looks();
-      yield* TestClock.adjust("5 seconds");
-      for (let waited = 0; waited < 200 && outcome === "waiting" && looks() === before; waited++)
-        yield* Effect.promise(() => Bun.sleep(10));
-    });
-    const ticks = (seconds: number) =>
-      Effect.forEach(Array.from({ length: seconds / 5 }), () => tick, { discard: true });
-    return { show, begin, ticks, outcome: () => outcome };
+    return { root, launcher, show };
   });
 
-  it.effect(
-    "goes on past two minutes when a start failed in between, and ends once the daemon is ready",
-    () =>
-      Effect.gen(function* () {
-        const { show, begin, ticks, outcome } = yield* stubbed;
-        yield* show({ staged: [] });
-        yield* begin;
-        yield* ticks(100);
-        expect(outcome()).toBe("waiting");
-        yield* show({ staged: [failed] });
-        yield* ticks(100);
-        expect(outcome()).toBe("waiting");
-        yield* show({ staged: [failed], ready: true });
-        yield* ticks(10);
-        expect(outcome()).toBe("ready");
-      }).pipe(Effect.scoped),
-    60_000,
-  );
+  const started = (root: string, launcher: string) =>
+    spawned({
+      args: ["--home", `${root}/home`, "start"],
+      root,
+      env: { PICO_LAUNCHER: launcher },
+    });
 
-  it.effect(
-    "ends with exit 1 once the restricted start of the current version failed",
+  it.live(
+    "goes on past two minutes while starts keep failing, ends with exit 1 once the restricted start of the current version failed, and ends after two minutes when a new launcher takes the home on every look and nothing starts",
     () =>
       Effect.gen(function* () {
-        const { show, begin, ticks, outcome } = yield* stubbed;
-        yield* show({ launcherFailures: [failed, failed, { ...failed, restricted: true }] });
-        yield* begin;
-        yield* ticks(15);
-        expect(outcome()).toEqual({ code: 1 });
-      }).pipe(Effect.scoped),
-    60_000,
-  );
+        const extended = yield* waiting;
+        const restricted = yield* waiting;
+        const churning = yield* waiting;
+        yield* extended.show({ staged: [] });
+        yield* restricted.show({
+          launcherFailures: [failed, failed, { ...failed, restricted: true }],
+        });
+        yield* churning.show({ pid: "LOOK" });
+        const extendedStart = yield* started(extended.root, extended.launcher);
+        const restrictedStart = yield* started(restricted.root, restricted.launcher);
+        const churningStart = yield* started(churning.root, churning.launcher);
 
-  it.effect(
-    "ends after two minutes when another launcher takes the home on every look and nothing starts",
-    () =>
-      Effect.gen(function* () {
-        const { show, begin, ticks, outcome } = yield* stubbed;
-        yield* show({ pid: "LOOK" });
-        yield* begin;
-        yield* ticks(100);
-        expect(outcome()).toBe("waiting");
-        yield* ticks(40);
-        expect(outcome()).toEqual({ code: 1 });
+        expect(yield* Effect.timeout(restrictedStart.exited, "20 seconds")).toBe(1);
+        expect(restrictedStart.stderr()).toContain("not even restricted");
+        yield* Effect.sleep("100 seconds");
+        expect([extendedStart.exitCode(), churningStart.exitCode()]).toEqual([null, null]);
+        yield* extended.show({ staged: [failed] });
+        expect(yield* Effect.timeout(churningStart.exited, "40 seconds")).toBe(1);
+        expect(churningStart.stderr()).toContain("not ready within");
+        yield* Effect.sleep("5 seconds");
+        expect(extendedStart.exitCode()).toBeNull();
+        yield* extended.show({ staged: [failed], ready: true });
+        expect(yield* Effect.timeout(extendedStart.exited, "20 seconds")).toBe(0);
       }).pipe(Effect.scoped),
-    60_000,
+    240_000,
   );
 });

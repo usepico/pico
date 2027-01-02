@@ -1980,4 +1980,3 @@ replace = '''
         }
         if (!takesDraft'''
 catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks for the rows of the session its draft moved to, with the same text and the popup open" }
-

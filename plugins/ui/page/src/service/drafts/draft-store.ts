@@ -62,7 +62,10 @@ export class DraftStore extends Context.Service<
         const ids = new Map<SessionId, DraftId>();
         // The sessions each row had, kept while the row holds nothing, so that an id still leads to the
         // draft's session after the draft was sent and emptied.
-        const lineage = new Map<DraftId, Pick<Draft, "session" | "earlier">>();
+        const lineage = new Map<
+          DraftId,
+          { readonly session: SessionId; readonly earlier: ReadonlyArray<SessionId> | undefined }
+        >();
         const learn = ({ id, draft }: Held) => {
           for (const session of [...(draft.earlier ?? []), draft.session]) ids.set(session, id);
           lineage.set(id, { session: draft.session, earlier: draft.earlier });
@@ -71,8 +74,11 @@ export class DraftStore extends Context.Service<
         const idOf = (session: SessionId) => ids.get(session) ?? DraftId.make(session);
         const resolve = (session: SessionId) => lineage.get(idOf(session))?.session ?? session;
         const blankOf = (session: SessionId): Draft => {
-          const { session: head, earlier } = lineage.get(idOf(session)) ?? { session };
-          return { ...emptyOf(head), ...(earlier !== undefined && { earlier }) };
+          const row = lineage.get(idOf(session));
+          return {
+            ...emptyOf(row?.session ?? session),
+            ...(row?.earlier !== undefined && { earlier: row.earlier }),
+          };
         };
         // The sessions whose blank draft was discarded: pico never had them, and a draft that begins again
         // makes them a draft with a start, not a session that left it.

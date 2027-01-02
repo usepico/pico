@@ -47,13 +47,14 @@ const failedFetch = (kind: FetchFailed["kind"], message: string, status = 0) =>
   new FetchFailed({ kind, message, status });
 
 // The transport's own words: the cause of an HttpClientError's reason, else its message.
-const causeText = (error: unknown): string => {
+export const causeText = (error: unknown): string => {
   const reason =
     typeof error === "object" && error !== null && "reason" in error ? error.reason : error;
   const cause =
     typeof reason === "object" && reason !== null && "cause" in reason ? reason.cause : undefined;
-  if (cause instanceof Error) return cause.message;
-  return error instanceof Error ? error.message : String(error);
+  const text =
+    cause instanceof Error ? cause.message : error instanceof Error ? error.message : String(error);
+  return text.replace(/\s*For more information, pass `verbose: true`.*$/su, "");
 };
 
 const asFetchFailed = (url: string) => (error: unknown) =>
@@ -73,8 +74,12 @@ const fetchBytes = (options: {
   readonly range?: { readonly offset: number; readonly length: number };
   readonly idle?: Duration.Input;
   readonly onBytes?: (count: number) => void;
+  readonly refuse?: (reply: {
+    readonly status: number;
+    readonly contentRange: string | undefined;
+  }) => FetchFailed | undefined;
 }) => {
-  const { url, range, onBytes } = options;
+  const { url, range, onBytes, refuse } = options;
   const idle = options.idle ?? idleTimeout;
   const idled = () =>
     failedFetch(
@@ -98,6 +103,9 @@ const fetchBytes = (options: {
       );
     if (response.status < 200 || response.status >= 300)
       return yield* failedFetch("status", `${url} answered ${response.status}`, response.status);
+    const contentRange = response.headers["content-range"];
+    const refused = refuse?.({ status: response.status, contentRange });
+    if (refused !== undefined) return yield* refused;
     const chunks: Uint8Array[] = [];
     yield* response.stream.pipe(
       Stream.timeoutOrElse({ duration: idle, orElse: () => Stream.fail(idled()) }),
@@ -111,7 +119,7 @@ const fetchBytes = (options: {
     );
     return {
       status: response.status,
-      contentRange: response.headers["content-range"],
+      contentRange,
       bytes: new Uint8Array(Bun.concatArrayBuffers(chunks)),
     } satisfies Fetched;
   }).pipe(
@@ -121,34 +129,34 @@ const fetchBytes = (options: {
   );
 };
 
-// A reply that is not 206 for exactly the bytes asked for is an error, since a server that ignores the range would send
-// the whole blob.
+// A reply that is not 206 for exactly the bytes asked for is an error before its body is read, since a server that
+// ignores the range would send the whole blob.
 export const readRange = (url: string, onBytes: (count: number) => void, idle?: Duration.Input) =>
   Effect.gen(function* () {
     const read = (offset: number, length: number) =>
       Effect.gen(function* () {
         const last = offset + length - 1;
-        const { status, contentRange, bytes } = yield* fetchBytes({
+        const { bytes } = yield* fetchBytes({
           url,
           range: { offset, length },
           onBytes,
+          refuse: ({ status, contentRange }) =>
+            status !== 206
+              ? failedFetch(
+                  "status",
+                  `${url} answered ${status} to a request for bytes ${offset}-${last}, not 206, so the server does not serve ranges`,
+                  status,
+                )
+              : contentRange === undefined ||
+                  !new RegExp(`^bytes ${offset}-${last}/`, "u").test(contentRange)
+                ? failedFetch(
+                    "status",
+                    `${url} answered with ${contentRange ?? "no content range"} to a request for bytes ${offset}-${last}`,
+                    status,
+                  )
+                : undefined,
           ...(idle === undefined ? {} : { idle }),
         });
-        if (status !== 206)
-          return yield* failedFetch(
-            "status",
-            `${url} answered ${status} to a request for bytes ${offset}-${last}, not 206, so the server does not serve ranges`,
-            status,
-          );
-        if (
-          contentRange === undefined ||
-          !new RegExp(`^bytes ${offset}-${last}/`, "u").test(contentRange)
-        )
-          return yield* failedFetch(
-            "status",
-            `${url} answered with ${contentRange ?? "no content range"} to a request for bytes ${offset}-${last}`,
-            status,
-          );
         if (bytes.length !== length)
           return yield* failedFetch(
             "network",

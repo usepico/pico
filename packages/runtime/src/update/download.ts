@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schedule from "effect/Schedule";
 import {
   type Index,
   ReleaseBlobError,
@@ -15,6 +16,7 @@ import { Broken, attempt, attemptPromise, removal } from "./broken.ts";
 import {
   FetchFailed,
   assetUrl,
+  causeText,
   readIndexBytes,
   readRange,
   type Source,
@@ -31,6 +33,17 @@ export const indexFile = "index.json.gz";
 //   old                what an update moved aside, in bin/ and app/
 export const updateDir = (home: string) =>
   Path.Path.useSync((path) => path.join(home, "cache", "update"));
+
+// A rename that Windows refuses while a virus scanner or the search indexer holds a file it has just seen written is
+// tried again for ten seconds, as install.ps1 and pico-launcher's stage do. Other systems try once.
+export const renamed = (from: string, to: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.rename(from, to)).pipe(
+    Effect.retry({
+      schedule: Schedule.spaced("500 millis"),
+      times: process.platform === "win32" ? 19 : 0,
+      while: (error) => error.reason._tag === "Busy" || error.reason._tag === "PermissionDenied",
+    }),
+  );
 
 export const folderOf = (home: string, version: string, partial = false) =>
   Path.Path.useSync((path) =>
@@ -72,7 +85,7 @@ const noSpace = (error: unknown, depth = 0): boolean => {
 };
 
 const written = (error: unknown, home: string) => {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = causeText(error);
   return noSpace(error)
     ? failWith(
         ExitCode.failure,
@@ -176,7 +189,7 @@ export const download = (
           counter.requests++;
           const decoded = yield* attempt(() => decodeIndex(bytes));
           yield* fs.writeFile(`${indexPath}.tmp`, bytes);
-          yield* fs.rename(`${indexPath}.tmp`, indexPath);
+          yield* renamed(`${indexPath}.tmp`, indexPath);
           return decoded;
         }).pipe(Effect.catchTag("Broken", (error) => failed(error, version, home)));
     const onBytes = (count: number) => {
@@ -231,7 +244,7 @@ export const download = (
         `downloaded ${part}: ${size(counter.bytes - before)}, ${rebuilt.fetched} files new and ${rebuilt.reused} kept from the installed one`,
       );
     }
-    yield* fs.rename(partial, finished);
+    yield* renamed(partial, finished);
     yield* Console.log(
       `downloaded pico ${version}: ${size(counter.bytes)} in ${counter.requests} requests`,
     );

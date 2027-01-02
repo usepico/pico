@@ -34,7 +34,7 @@ export const publish = (dir: string, version: string, stage: string, pointed = t
 interface Served {
   readonly url: string;
   readonly requests: Array<{ readonly path: string; readonly range: string | null }>;
-  // How to answer a path other than the file: "404", "ignore-range" (200 with everything), "garbage" (200 with a page that is not the file), "stall" (headers and one byte, then
+  // How to answer a path other than the file: "404", "ignore-range" (200 with a body of at least 32 MB, counted as it is sent), "garbage" (200 with a page that is not the file), "stall" (headers and one byte, then
   // nothing), "cut" (half of the body, then the connection closes), "flip" (one changed byte), "wrong-range".
   // It applies from request number `skip` + 1 on that path, and `once` ends it after that request.
   readonly faults: Map<
@@ -92,10 +92,34 @@ export const serving = (dir: string) =>
               }),
               {
                 status: wanted === undefined ? 200 : 206,
-                headers: { "content-length": String(all.length) },
+                headers: {
+                  "content-length": String(all.length),
+                  ...(wanted === undefined
+                    ? {}
+                    : { "content-range": `bytes ${wanted.start}-${wanted.end}/${all.length}` }),
+                },
               },
             );
-          if (wanted === undefined || fault === "ignore-range") {
+          if (fault === "ignore-range") {
+            const chunk = new Uint8Array(64 * 1024);
+            let left = Math.max(all.length, 32 * 1024 * 1024);
+            return new Response(
+              new ReadableStream(
+                {
+                  pull(controller) {
+                    const next = chunk.subarray(0, Math.min(chunk.length, left));
+                    left -= next.length;
+                    sent += next.length;
+                    controller.enqueue(next.slice());
+                    if (left === 0) controller.close();
+                  },
+                },
+                { highWaterMark: 0 },
+              ),
+              { status: 200 },
+            );
+          }
+          if (wanted === undefined) {
             sent += all.length;
             return new Response(all);
           }

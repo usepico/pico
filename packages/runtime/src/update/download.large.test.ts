@@ -56,6 +56,20 @@ describe("usepico update", () => {
   );
 
   it.live(
+    "a download while pico is stopped says what the next start runs",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world();
+        const run = yield* w.update("--download");
+        expect(run.code, run.stderr).toBe(0);
+        expect(lines(run.stdout).at(-1)).toBe(
+          `run \`usepico update\` so that the next \`usepico start\` runs ${version}`,
+        );
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
     "keeps a part that finished when a later one fails, and the next run fetches only what is left",
     () =>
       Effect.gen(function* () {
@@ -64,6 +78,7 @@ describe("usepico update", () => {
         const failed = yield* w.update("--download");
         expect(failed.code).toBe(1);
         expect(failed.stderr).toContain("check the network and run `usepico update` again");
+        expect(failed.stderr).not.toContain("verbose");
         expect(yield* entries(`${w.cached}/${version}.partial`)).toEqual(["bin", "index.json.gz"]);
         const asked = w.served.requests.length;
 
@@ -104,7 +119,9 @@ describe("usepico update", () => {
         );
         expect(flipped.stderr).not.toMatch(/(\S+): \1:/u);
         w.served.faults.set(blob, { kind: "ignore-range" });
+        const sentBefore = w.served.bodyBytes();
         yield* fails("not 206, so the server does not serve ranges");
+        expect(w.served.bodyBytes() - sentBefore).toBeLessThan(4 * 1024 * 1024);
         w.served.faults.set(blob, { kind: "wrong-range" });
         yield* fails("answered with bytes");
         yield* removed(`${w.cached}/${version}.partial`, true);

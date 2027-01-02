@@ -247,6 +247,11 @@ describe("usepico update, the swap", () => {
 
           const failed = yield* run(["update"]);
           expect(failed.code).toBe(1);
+          if (pointer === "keeps") {
+            expect(failed.stderr).toContain(`the pico-launcher of ${version} does not work`);
+            expect(yield* entries(`${w.cached}/${version}`)).toContain("bin");
+            expect(yield* exists(`${w.cached}/old`)).toBe(false);
+          }
           expect(w.status().launcher?.daemon?.ready).toBe(true);
           if (pointer === "keeps") expect(daemonPid(w)).toBe(pid);
           expect(yield* fileText(`${w.home}/bin/usepico`)).toBe("old usepico\n");
@@ -273,6 +278,27 @@ describe("usepico update, the swap", () => {
     (real, flag) =>
       `#!/bin/sh\ncase "$1" in stage) touch "${flag}"; exec "${real}" "$@";; status) [ -e "${flag}" ] && exit 1; exec "${real}" "$@";; esac\nexit 1\n`,
     "restarts",
+  );
+
+  it.live(
+    "bin/ and app/ are the new version's when pico-launcher is told to stage",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world(newFiles(oldFiles));
+        const run = yield* installedLauncher(w);
+        expect((yield* run(["start"])).code).toBe(0);
+        const seen = `${w.root}/seen-at-stage`;
+        republished(
+          w,
+          newFiles({
+            "bin/pico-launcher": `#!/bin/sh\ncase "$1" in stage) echo "$(cat "${w.home}/bin/usepico")|$(cat "${w.home}/app/pico.app/Contents/Info.plist")" > "${seen}";; esac\nexec "${w.binaries.launcher}" "$@"\n`,
+          }),
+        );
+        const done = yield* run(["update"]);
+        expect(done.code, done.stderr).toBe(0);
+        expect(yield* fileText(seen)).toBe("new usepico|<plist new/>\n");
+      }).pipe(Effect.scoped),
+    240_000,
   );
 
   // The command is a child of something that dies: its stdout is a pipe that the test closes, and the command is killed.
@@ -452,11 +478,13 @@ describe("usepico update, the swap", () => {
         Effect.gen(function* () {
           const w = yield* world(newFiles(oldFiles));
           yield* writeFile(`${w.cached}/old/bin/usepico`, "put back usepico\n");
+          yield* writeFile(`${w.cached}/old/bin/usepico.copy`, "half a copy");
           yield* writeFile(`${w.cached}/old/app/pico.app/Contents/Info.plist`, "<plist back/>\n");
           yield* writeFile(`${w.cached}/2027.101.9.partial/index.json.gz`, "x");
           const run = yield* w.update("--download");
           expect(run.code, run.stderr).toBe(0);
           expect(yield* fileText(`${w.home}/bin/usepico`)).toBe("put back usepico\n");
+          expect(yield* exists(`${w.home}/bin/usepico.copy`)).toBe(false);
           expect(yield* fileText(`${w.home}/app/pico.app/Contents/Info.plist`)).toBe(
             "<plist back/>\n",
           );

@@ -3,8 +3,9 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as ChildProcess from "effect/process/ChildProcess";
 import { decodeIndex, differences } from "@usepico/release-blob";
-import { type LauncherStatus, launcherStatus } from "../lifecycle/launcher.ts";
+import { type LauncherStatus, launcherStatus, ran } from "../lifecycle/launcher.ts";
 import { stopThenStart } from "../lifecycle/restart.ts";
 import { stop } from "../lifecycle/stop.ts";
 import { start } from "../lifecycle/start.ts";
@@ -16,6 +17,7 @@ import {
   installedDir,
   oldDir,
   type Part,
+  renamed,
   updateDir,
   versionDir,
 } from "./download.ts";
@@ -37,7 +39,7 @@ const discarded = (path: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     yield* removed(`${path}.removing`);
-    yield* fs.rename(path, `${path}.removing`);
+    yield* renamed(path, `${path}.removing`);
     yield* removed(`${path}.removing`);
   }).pipe(Effect.ignore);
 
@@ -56,8 +58,8 @@ const exists = (path: string) =>
 const put = (from: string, to: string, aside: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    if (process.platform === "win32" && (yield* exists(to))) yield* fs.rename(to, aside);
-    yield* fs.rename(from, to);
+    if (process.platform === "win32" && (yield* exists(to))) yield* renamed(to, aside);
+    yield* renamed(from, to);
   });
 
 // Puts back what an update moved aside. With `into`, the new bin/ and app/ that this replaces go into that download
@@ -70,7 +72,7 @@ const restored = (home: string, into?: string) =>
     const old = yield* oldDir(home);
     const bin = yield* installedDir(home, "bin");
     for (const name of yield* entries(`${old}/bin`)) {
-      if (name.endsWith(".replaced")) continue;
+      if (name.endsWith(".replaced") || name.endsWith(".copy")) continue;
       if (
         into !== undefined &&
         (yield* exists(`${bin}/${name}`)) &&
@@ -80,8 +82,8 @@ const restored = (home: string, into?: string) =>
           Effect.gen(function* () {
             yield* fs.makeDirectory(`${into}/bin`, { recursive: true });
             yield* fs.copyFile(`${bin}/${name}`, `${into}/bin/${name}.copy`);
-            yield* fs.rename(`${into}/bin/${name}.copy`, `${into}/bin/${name}`);
-          }),
+            yield* renamed(`${into}/bin/${name}.copy`, `${into}/bin/${name}`);
+          }).pipe(Effect.onError(() => removed(`${into}/bin/${name}.copy`))),
         );
       yield* put(`${old}/bin/${name}`, `${bin}/${name}`, `${old}/bin/${name}.replaced`);
     }
@@ -90,9 +92,9 @@ const restored = (home: string, into?: string) =>
       if (yield* exists(app)) {
         if (yield* windowOpen(home)) return;
         if (into === undefined) yield* fs.remove(app, { recursive: true, force: true });
-        else yield* fs.rename(app, `${into}/app`);
+        else yield* renamed(app, `${into}/app`);
       }
-      yield* fs.rename(`${old}/app`, app);
+      yield* renamed(`${old}/app`, app);
     }
   });
 
@@ -189,6 +191,30 @@ const previous = (target: Target) =>
     return (yield* exists(aside)) ? { ...target, launcher: aside } : target;
   });
 
+// A launcher that cannot even report a status would leave nobody a way to start or update pico, so the download's own
+// launcher is asked before anything in the home changes. `status` only reads.
+const launcherWorks = (target: Target, version: string, download: Download) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const name = (yield* entries(`${download.folder}/bin`)).find(
+      (file) => path.parse(file).name === "pico-launcher",
+    );
+    if (name === undefined) return;
+    const run = yield* ran(
+      ChildProcess.make(`${download.folder}/bin/${name}`, ["status", "--home", target.home], {
+        stdin: "ignore",
+      }),
+    );
+    if (run.code !== 0)
+      return yield* failWith(
+        ExitCode.failure,
+        `the pico-launcher of ${version} does not work: \`status\` exited with code ${run.code}${
+          run.stderr === "" ? "" : `: ${run.stderr.trim()}`
+        }`,
+        "pico was not updated and keeps running; the published release may be damaged",
+      );
+  });
+
 // Takes the finished download into the home and stages it: the new programs come before the stage, so a home whose
 // current or staged version is the new one already has its bin/ and app/. Any failure before the stage puts the programs
 // back and the download whole again, and pico has not been touched.
@@ -197,11 +223,12 @@ const installed = (target: Target, version: string, download: Download) =>
     const { home } = target;
     const fs = yield* FileSystem.FileSystem;
     const rule = yield* appRule(home, download);
+    yield* launcherWorks(target, version, download);
     const partial = yield* folderOf(home, version, true);
     const old = yield* oldDir(home);
     const bin = yield* installedDir(home, "bin");
     const app = yield* installedDir(home, "app");
-    yield* fs.rename(download.folder, partial);
+    yield* renamed(download.folder, partial);
     const names = yield* entries(`${partial}/bin`);
     const wanted = [
       ...names.map((name) => `${partial}/bin/${name}`),
@@ -214,7 +241,7 @@ const installed = (target: Target, version: string, download: Download) =>
         if (Option.isSome(status) && startable(status.value, version)) return;
         yield* restored(home, partial);
         const whole = yield* Effect.forEach(wanted, exists);
-        if (whole.every(Boolean)) yield* fs.rename(partial, download.folder);
+        if (whole.every(Boolean)) yield* renamed(partial, download.folder);
         else yield* removed(partial);
         yield* removed(old);
         yield* tidied(home);
@@ -235,7 +262,7 @@ const installed = (target: Target, version: string, download: Download) =>
           for (const name of names)
             if (yield* exists(`${bin}/${name}`)) {
               yield* fs.copyFile(`${bin}/${name}`, `${old}/bin/${name}.copy`);
-              yield* fs.rename(`${old}/bin/${name}.copy`, `${old}/bin/${name}`);
+              yield* renamed(`${old}/bin/${name}.copy`, `${old}/bin/${name}`);
             }
         for (const name of names)
           yield* put(`${partial}/bin/${name}`, `${bin}/${name}`, `${old}/bin/${name}`);
@@ -244,11 +271,11 @@ const installed = (target: Target, version: string, download: Download) =>
         yield* Console.log("replacing app");
         yield* fs.makeDirectory(old, { recursive: true });
         if (yield* exists(app)) {
-          yield* fs.rename(app, `${old}/app`);
+          yield* renamed(app, `${old}/app`);
           if (yield* windowOpen(home))
             return yield* closeWindow("pico's window was opened while the update ran");
         }
-        yield* fs.rename(`${partial}/app`, app);
+        yield* renamed(`${partial}/app`, app);
       }
       const status = yield* launcherStatus(target);
       if (!startable(status, version))

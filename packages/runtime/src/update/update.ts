@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { refuseBadConfig } from "../lifecycle/config.ts";
 import { lifecycle } from "../lifecycle/commands.ts";
-import { launcherStatus } from "../lifecycle/launcher.ts";
+import { type LauncherStatus, launcherStatus } from "../lifecycle/launcher.ts";
 import { inOwnGroup } from "../lifecycle/restart.ts";
 import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import { type Built, builtFrom } from "./checkout.ts";
@@ -41,6 +41,11 @@ const fromCheckout = (target: Target, checkout: string) =>
     Effect.flatMap(builtFrom(checkout, target.home), (built) => installed(target, built)),
   );
 
+const next = (running: LauncherStatus["launcher"], version: string) =>
+  running === null
+    ? `run \`usepico update\` so that the next \`usepico start\` runs ${version}`
+    : `run \`usepico update\` to restart pico onto ${version}`;
+
 // Reads the pointer, downloads what this home lacks, and hands the rest to a helper in its own process group, with the
 // version it checked. The update lock is held until the helper starts, and the helper takes it again.
 const fromPointer = (target: Target, downloadOnly: boolean) =>
@@ -75,13 +80,13 @@ const fromPointer = (target: Target, downloadOnly: boolean) =>
             );
           if (downloadOnly) {
             yield* Console.log(`pico ${version} is already staged`);
-            yield* Console.log(`run \`usepico update\` to restart pico onto ${version}`);
+            yield* Console.log(next(status.launcher, version));
             return false;
           }
         } else {
           yield* download(target, source, version, old ?? undefined);
           if (downloadOnly) {
-            yield* Console.log(`run \`usepico update\` to restart pico onto ${version}`);
+            yield* Console.log(next(status.launcher, version));
             return false;
           }
         }

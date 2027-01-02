@@ -305,8 +305,8 @@ catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness
 [[mutant]]
 id = "update: a server that ignores the byte range is accepted"
 file = 'packages/runtime/src/update/source.ts'
-find = 'if (status !== 206)'
-replace = 'if (false)'
+find = 'status !== 206'
+replace = 'false'
 catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > refuses a changed byte, a server that ignores ranges, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone" }
 
 [[mutant]]
@@ -347,8 +347,8 @@ catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = '
 [[mutant]]
 id = 'update: a failed update leaves its download incomplete'
 file = 'packages/runtime/src/update/swap.ts'
-find = 'if (whole.every(Boolean)) yield* fs.rename(partial, download.folder);'
-replace = 'if (false) yield* fs.rename(partial, download.folder);'
+find = 'if (whole.every(Boolean)) yield* renamed(partial, download.folder);'
+replace = 'if (false) yield* renamed(partial, download.folder);'
 catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > a version that the launcher refuses to stage puts bin/ and app/ back in the same run, leaves the download whole, and pico keeps its pid" }
 
 [[mutant]]
@@ -505,11 +505,11 @@ file = 'packages/runtime/src/update/download.ts'
 find = '''
           const decoded = yield* attempt(() => decodeIndex(bytes));
           yield* fs.writeFile(`${indexPath}.tmp`, bytes);
-          yield* fs.rename(`${indexPath}.tmp`, indexPath);
+          yield* renamed(`${indexPath}.tmp`, indexPath);
           return decoded;'''
 replace = '''
           yield* fs.writeFile(`${indexPath}.tmp`, bytes);
-          yield* fs.rename(`${indexPath}.tmp`, indexPath);
+          yield* renamed(`${indexPath}.tmp`, indexPath);
           return yield* attempt(() => decodeIndex(bytes));'''
 catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > a damaged index is never kept: one answer that is not an index fails the run, and the next run fetches it again" }
 
@@ -562,3 +562,50 @@ file = 'packages/runtime/src/update/broken.ts'
 find = 'export const removal = (path: string) => attempt(() => removePartial(path));'
 replace = 'export const removal = (path: string) => attempt(() => undefined);'
 catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when a new one begins" }
+
+[[mutant]]
+id = "update: the download's launcher is not tried before the home changes"
+file = 'packages/runtime/src/update/swap.ts'
+find = '    yield* launcherWorks(target, version, download);'
+replace = ''
+catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > a new launcher that cannot even report its status is put back before anything stops, and pico keeps its pid" }
+
+[[mutant]]
+id = "update: an unfinished copy of an old program goes back into bin"
+file = 'packages/runtime/src/update/swap.ts'
+find = 'if (name.endsWith(".replaced") || name.endsWith(".copy")) continue;'
+replace = 'if (name.endsWith(".replaced")) continue;'
+catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > what an earlier update left behind > when another version is what starts, the old files go back, with their contents" }
+
+[[mutant]]
+id = "update: the body of a reply that is not the range is read before it is refused"
+file = 'packages/runtime/src/update/source.ts'
+find = '    if (refused !== undefined) return yield* refused;'
+replace = ''
+catcher = { test = 'packages/runtime/src/update/download.large.test.ts', harness = 'vitest-large', title = "usepico update > refuses a changed byte, a server that ignores ranges, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone" }
+
+[[mutant]]
+id = "update: the new app is not in place when the stage runs"
+file = 'packages/runtime/src/update/swap.ts'
+find = '''
+      if (rule === "replace") {
+        yield* Console.log("replacing app");
+'''
+replace = '''
+      if (rule === "replace" && process.pid < 0) {
+        yield* Console.log("replacing app");
+'''
+catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > bin/ and app/ are the new version's when pico-launcher is told to stage" }
+
+[[mutant]]
+id = "update: the new programs are not in place when the stage runs"
+file = 'packages/runtime/src/update/swap.ts'
+find = '''
+      if (names.length > 0) {
+        yield* Console.log("replacing bin");
+'''
+replace = '''
+      if (names.length > 0 && process.pid < 0) {
+        yield* Console.log("replacing bin");
+'''
+catcher = { test = 'packages/runtime/src/update/swap.large.test.ts', harness = 'vitest-large', title = "usepico update, the swap > bin/ and app/ are the new version's when pico-launcher is told to stage" }

@@ -26,7 +26,7 @@ const tall = (title: string) =>
   `<h1>${title}</h1><div style="height:3000px;background:#abc"></div><p id="end">The end of ${title}</p>`;
 
 const reply =
-  'Files: [log](harbor.txt) [notes](notes.md) [page-a](a.html) [page-b](b.html) [other](other.txt) [line](harbor.txt:300) [script](script.html) [slow](slow.html) [grows](grows.html) [halves](halves.html) [ends](ends.html) [overflow](overflow.html)\n\n```html\n<div style="height:2500px">reply page</div><p id="end">reply end</p>\n```';
+  'Files: [log](harbor.txt) [notes](notes.md) [page-a](a.html) [page-b](b.html) [other](other.txt) [line](harbor.txt:300) [script](script.html) [slow](slow.html) [grows](grows.html) [halves](halves.html) [ends](ends.html) [overflow](overflow.html) [paper](paper.pdf) [leaflet](leaflet.pdf)\n\n```html\n<div style="height:2500px">reply page</div><p id="end">reply end</p>\n```';
 
 const placesPlugin = {
   "package.json": JSON.stringify({
@@ -156,9 +156,20 @@ export const viewOf = (window: Window, name: string) =>
         wheelAt: () => body(window, name),
         top: () => body(window, name).evaluate((each) => each.scrollTop),
         ready: () =>
-          body(window, name)
-            .locator("text=" + (name === "notes.md" ? "Paragraph 150" : "line 400"))
-            .waitFor({ timeout: 20_000 }),
+          name.endsWith(".pdf")
+            ? body(window, name).evaluate(
+                (view) =>
+                  new Promise<void>((resolve) => {
+                    const look = () =>
+                      view.querySelector("canvas") === null
+                        ? requestAnimationFrame(look)
+                        : resolve();
+                    look();
+                  }),
+              )
+            : body(window, name)
+                .locator("text=" + (name === "notes.md" ? "Paragraph 150" : "line 400"))
+                .waitFor({ timeout: 20_000 }),
       };
 
 export const wheelBy = (window: Window, name: string, delta: number) =>

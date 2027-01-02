@@ -1,0 +1,203 @@
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  /* As it is while a mouse selects, so that the window does not style every span again when that begins. */
+  user-select: none;
+  animation: attached 1ms;
+}
+
+/* The animation starts again each time the element is attached, which nothing else tells Viewer. */
+@keyframes attached {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+
+.scroller:not(:empty) {
+  background: var(--muted);
+}
+
+.scroller:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.notice {
+  flex: none;
+  margin: 0;
+  padding: 6px 18px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* The page of a file puts a line of its own over the end of a view, which takes two lines where it is narrow. */
+.view:has(+ [role="status"]) .notice:last-child {
+  padding-bottom: 42px;
+}
+
+@container (max-width: 520px) {
+  .view:has(+ [role="status"]) .notice:last-child {
+    padding-bottom: 62px;
+  }
+}
+
+.pages {
+  position: relative;
+}
+
+.page {
+  position: absolute;
+  left: 12px;
+  overflow: clip;
+  contain: layout style;
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.broken {
+  margin: 0;
+  padding: 24px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+/* Over the drawing, which does not fill a page of an extreme shape. */
+.layers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--drawn-width);
+  height: var(--drawn-height);
+}
+
+.links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.link {
+  position: absolute;
+  display: block;
+  pointer-events: auto;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+/* A dense page comes in many parts. Each is contained, so that a frame lays out the newest only. Parts lie over each
+   other, and only their spans take the pointer.
+   The rest is from pdf.js's own stylesheet: TextLayer places each span in percent and gives it its size, its width and
+   its angle through these properties. */
+.text {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  contain: strict;
+  pointer-events: none;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: initial;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  transform-origin: 0 0;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --total-scale-factor: calc(var(--drawn-scale) * var(--user-unit));
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.asleep:not(.under, .selected) {
+  content-visibility: hidden;
+  pointer-events: auto;
+}
+
+.text[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.text[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.text[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.text [role="presentation"] {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  pointer-events: auto;
+  transform-origin: 0% 0%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.text span[role="presentation"] {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.text ::selection {
+  color: transparent;
+  background: color-mix(in oklab, var(--primary) 35%, transparent);
+}
+
+.text br::selection {
+  background: transparent;
+}
+
+.selecting {
+  user-select: none;
+}
+
+/* Covers the page under the spans of every part, also where its own part has no text. Were it text to
+   select, Safari on a phone would show a whole page as selected. */
+.gap {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.text:has(> .gap) {
+  z-index: 0;
+  clip-path: none !important;
+}
+
+.overLink .layers,
+.overLink .text [role="presentation"] {
+  cursor: pointer;
+}

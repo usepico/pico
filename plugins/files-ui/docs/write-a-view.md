@@ -36,6 +36,8 @@ The element around a `FileViewer.text` view scrolls, and the tab keeps how far i
 
 A view that scrolls inside itself, as a frame does, reads `top`, the pixels its reader left it at, and starts there. Each time it scrolls, it calls `Scrolled.emit(element, top)` from `@usepico/files-ui/api` on one of its elements, and sends none for its own restore.
 
+A view drawn from bytes keeps its place in a form of its own when pixels do not say it, such as a page and the part of it above the view. `OwnPlace.of(viewer, file.path)` from `@usepico/files-ui/api` gives it `last`, the JSON value it kept for this tab or `null`, and `keep`. `viewer` comes with the bytes. Decode `last` with a schema of your own.
+
 ## Subscriptions
 
 A view that holds a subscription of its own stops it while its tab is hidden, as `FileViewer.directory` does.

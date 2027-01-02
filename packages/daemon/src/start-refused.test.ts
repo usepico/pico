@@ -20,7 +20,7 @@ const messagesIn = (dir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(`${dir}/state/start-refused.json`);
-    const { problems } = yield* Schema.decodeUnknownEffect(
+    const { problems } = yield* Schema.decodeEffect(
       Schema.fromJsonString(
         Schema.Struct({ problems: Schema.Array(Schema.Struct({ message: Schema.String })) }),
       ),
